@@ -1,6 +1,6 @@
 [project]
 name = "md-doc-converter"
-version = "0.1.0"
+version = "1.0.0"
 description = "Convert Word, Excel and CSV documents to Markdown, and render Markdown to HTML and PDF"
 readme = "README.md"
 license = "MIT"
