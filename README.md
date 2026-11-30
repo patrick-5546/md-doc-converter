@@ -229,3 +229,8 @@ dependency, that the mirror has. For a checkout, see
 
 See [Development](docs/development.md) for the layout, the uv and make
 workflow, the test suites and continuous integration.
+
+## License
+
+md-doc-converter is released under the
+[MIT License](https://github.com/patrick-5546/md-doc-converter/blob/main/LICENSE).

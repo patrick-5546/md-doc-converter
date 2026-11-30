@@ -199,7 +199,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build
         run: uv build
-      - name: Check the wheel contents
+      - name: Check the wheel and sdist contents
         # The wheel is the same on every system.
         if: runner.os == 'Linux'
         run: |
@@ -216,10 +216,14 @@ jobs:
               md_doc_converter/toolchain/package-lock.json; do
             grep -q "^$file " wheel-contents.txt || { echo "missing from wheel: $file"; exit 1; }
           done
+          grep -qE '^md_doc_converter-[^/]+\.dist-info/licenses/LICENSE ' wheel-contents.txt ||
+            { echo "missing from wheel: LICENSE"; exit 1; }
           if grep -vE '^(File Name|md_doc_converter/|md_doc_converter-[^/]+\.dist-info/)' wheel-contents.txt; then
             echo "unexpected files in wheel"
             exit 1
           fi
+          tar -tzf dist/*.tar.gz | grep -qE '^md_doc_converter-[^/]+/LICENSE$' ||
+            { echo "missing from sdist: LICENSE"; exit 1; }
       - name: Install the wheel and run it outside the checkout
         env:
           UV_TOOL_DIR: ${{ runner.temp }}/tools

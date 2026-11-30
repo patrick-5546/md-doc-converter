@@ -75,7 +75,7 @@ def imports() -> dict[str, set[str]]:
     return graph
 
 
-def test_root_contains_only_the_project_manifests_and_readme() -> None:
+def test_root_contains_only_the_project_manifests_readme_and_license() -> None:
     result = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=PROJECT_ROOT,
@@ -88,7 +88,7 @@ def test_root_contains_only_the_project_manifests_and_readme() -> None:
         for name in result.stdout.splitlines()
         if Path(name).parent == Path() and not name.startswith(".")
     }
-    assert files == {"Makefile", "README.md", "pyproject.toml", "uv.lock"}
+    assert files == {"LICENSE", "Makefile", "README.md", "pyproject.toml", "uv.lock"}
 
 
 @pytest.mark.parametrize(

@@ -259,9 +259,9 @@ jobs:
   Homebrew;
 - `render-windows`: the same on Windows, with make, LibreOffice and Poppler from
   Chocolatey;
-- `package`: on Linux, macOS and Windows, builds the wheel and sdist, checks the
-  wheel's contents, installs it with `uv tool install` and runs the installed
-  command.
+- `package`: on Linux, macOS and Windows, builds the wheel and sdist, checks
+  their contents, installs the wheel with `uv tool install` and runs the
+  installed command.
 
 The lint and test jobs run the same make tasks on every system, in each runner's
 default shell: bash on Linux and macOS, and PowerShell on Windows. The `package`
