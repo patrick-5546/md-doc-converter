@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these checks on the tagged commit, and publishes the build job's
+  # files.
+  workflow_call:
 
 permissions:
   contents: read
@@ -186,8 +189,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # A release publishes this job's files, so it restores no cache that another run wrote.
+          enable-cache: false
       - name: Build
-        run: uv build
+        # As other build front ends would, without uv's tool.uv.sources.
+        run: uv build --no-sources
       - name: Check the wheel and sdist contents
         run: |
           python3 -m zipfile -l dist/*.whl > wheel-contents.txt

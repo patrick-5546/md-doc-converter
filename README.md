@@ -35,15 +35,16 @@ need neither Pandoc nor Node.js.
 
 ## Installation
 
-Install the command with [uv](https://docs.astral.sh/uv/) from a checkout, or
-from a built wheel by the wheel file's path:
+Install the command from [PyPI](https://pypi.org/project/md-doc-converter/)
+with [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv tool install ./md-doc-converter
+uv tool install md-doc-converter
 ```
 
-On a network that allows only a package mirror, see
-[Package mirrors](#package-mirrors).
+Other installers of Python commands, such as [pipx](https://pipx.pypa.io/),
+work too when they run Python 3.15. On a network that allows only a package
+mirror, see [Package mirrors](#package-mirrors).
 
 Install Node.js for rendering, and optionally LibreOffice and Poppler, from your
 distribution's packages; [nvm](https://github.com/nvm-sh/nvm) also installs
@@ -159,9 +160,11 @@ format some converted Markdown slightly differently.
 
 `setup` skips what is already current. It reinstalls the npm packages and the
 browser when a new md-doc-converter version changes them or a package is
-missing, and the browser alone when only it is missing. `setup --force`
-reinstalls everything. To remove the toolchain, delete its directory; to remove
-the command, run `uv tool uninstall md-doc-converter`.
+missing, and the browser alone when only it is missing. So after upgrading the
+command, with `uv tool upgrade md-doc-converter`, run `setup` again to bring
+the toolchain up to date. `setup --force` reinstalls everything. To remove the
+toolchain, delete its directory; to remove the command, run
+`uv tool uninstall md-doc-converter`.
 
 npm uses your npm configuration, including proxies and registry mirrors; see
 [Package mirrors](#package-mirrors). On a host that cannot reach GitHub,
@@ -194,7 +197,7 @@ of PyPI and npm, point each package manager at it:
   mirror's PyPI index as you install:
 
   ```sh
-  uv tool install --default-index https://mirror.example/pypi/simple/ ./md-doc-converter
+  uv tool install --default-index https://mirror.example/pypi/simple/ md-doc-converter
   ```
 
 - npm, which `setup` runs, fetches the locked packages from your configured
@@ -206,8 +209,9 @@ of PyPI and npm, point each package manager at it:
 
 A mirror that holds new releases for a week still has every package: the
 bundled npm lockfile names only releases at least a week old, and
-`uv tool install` takes the newest openpyxl, md-doc-converter's one Python
-dependency, that the mirror has. For a checkout, see
+`uv tool install` takes the newest md-doc-converter and openpyxl, its one
+Python dependency, that the mirror has; a new md-doc-converter release reaches
+the mirror a week after PyPI. For a checkout, see
 [Package mirrors](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md#package-mirrors)
 in the development guide.
 
@@ -230,8 +234,8 @@ in the development guide.
 ## Development
 
 See [Development](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md)
-for the layout, the uv and make workflow, the test suites and continuous
-integration.
+for the layout, the uv and make workflow, the test suites, continuous
+integration and releasing.
 
 ## License
 

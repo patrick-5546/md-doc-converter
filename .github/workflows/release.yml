@@ -1,0 +1,96 @@
+name: Release
+
+# Pushing a tag vX.Y.Z, for the version in pyproject.toml, publishes that version to PyPI and makes
+# its GitHub release; see Releasing in docs/development.md.
+on:
+  push:
+    tags: ["v*"]
+
+# Each job asks for what it needs.
+permissions: {}
+
+# No concurrency group: ci.yml's, which it names after this workflow and the tag, would deadlock
+# with it.
+
+jobs:
+  version:
+    name: Version check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # With main's history, to check that main has the tagged commit.
+          fetch-depth: 0
+      - name: Check that the tag names the version, on main
+        id: version
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::$GITHUB_REF_NAME does not name the version in pyproject.toml, $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME names a commit that is not on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    permissions:
+      contents: read
+    uses: $/.github/workflows/ci.yml
+
+  pypi:
+    name: PyPI upload
+    needs: [version, ci]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # The environment's rules hold the upload until it is approved, and allow only v* tags.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/md-doc-converter/${{ needs.version.outputs.version }}/
+    permissions:
+      id-token: write # trusted publishing: PyPI takes the run's OIDC token for an API token
+    steps:
+      # The files that CI's build job checked and every system installed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      # Uploads each file with its attestation, which ties it to this workflow run.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    name: GitHub Release
+    needs: [version, pypi]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to make the release and attach its files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # A version with a, b, rc or dev in it, such as 1.1.0rc1, is a pre-release.
+          prerelease=()
+          if [[ "$VERSION" =~ (a|b|rc)[0-9]+|\.dev[0-9]+ ]]; then
+            prerelease=(--prerelease)
+          fi
+          # With files, gh makes the release a draft until they are attached, since a published
+          # release's files cannot change.
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "${prerelease[@]}"

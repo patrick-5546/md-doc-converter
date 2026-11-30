@@ -71,8 +71,8 @@ test-all: test test-render ## Both suites
 coverage: setup-pandoc ## Core suite's line and branch coverage, with the lines it misses
 	$(UV_RUN) pytest -n auto --cov --cov-report=term-missing:skip-covered
 
-build: ## Build the wheel and sdist into dist/
-	uv build
+build: ## Build the wheel and sdist into dist/, as a release does
+	uv build --no-sources
 
 lock-npm: ## Refresh package-lock.json after editing the bundled package.json
 	cd src/md_doc_converter/toolchain && npm install --package-lock-only --ignore-scripts \
