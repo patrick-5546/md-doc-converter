@@ -1,4 +1,4 @@
-"""The docs name the versions, limits, commands and options that the code has.
+"""The docs name the versions, limits, commands, options and files that the project has.
 
 `--help` is the reference for the options: the docs name an option only where they explain it,
 so these tests check that each option they name exists, not that they list them all.
@@ -32,6 +32,9 @@ CONTRIBUTORS = "docs/development.md"
 # The options of other programs that the user docs show: uv's, to install through a mirror, and
 # Homebrew's, to install LibreOffice.
 OTHER_OPTIONS = {"--default-index", "--cask"}
+# A fenced code block, which can show Markdown with headings of its own.
+FENCED_CODE = re.compile(r"^ *(`{3,}|~{3,}).*?^ *\1", re.MULTILINE | re.DOTALL)
+HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
 
 
 def user_docs() -> dict[str, str]:
@@ -75,6 +78,12 @@ def mentions(pattern: str) -> dict[str, set[str]]:
     found = {name: matches for name, matches in found.items() if matches}
     assert found, f"no doc matches {pattern!r}: update the docs or this test"
     return found
+
+
+def github_anchors(markdown: str) -> set[str]:
+    """The anchors that GitHub gives the headings of a page."""
+    headings = HEADING.findall(FENCED_CODE.sub("", markdown))
+    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 
 def test_the_pandoc_version_is_the_pinned_one() -> None:
@@ -123,6 +132,31 @@ def test_the_readme_points_every_command_to_its_guide() -> None:
     named = set(re.findall(r"`([a-z]+(?:-to-[a-z]+)?)`", section))
     assert named >= set(COMMANDS)
     assert {name for name in named if "-to-" in name} <= set(COMMANDS)
+
+
+def test_the_readme_links_to_files_by_their_address_on_github() -> None:
+    # The README is also the package's PyPI page, where a link relative to the repository leads
+    # nowhere. So it links to a file on GitHub, which rumdl does not follow: this test checks the
+    # link as rumdl checks a relative one, that the file is tracked and has the named heading.
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    files = project["project"]["urls"]["Repository"] + "/blob/main/"
+    tracked = set(
+        subprocess.run(
+            ["git", "ls-files"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+    )
+    linked = []
+    for target in re.findall(r"\]\(([^)\s]+)", docs()["README.md"]):
+        if target.startswith("#"):
+            continue  # a heading of the README itself, which rumdl checks
+        assert re.match(r"[a-z][a-z0-9+.-]*:", target), f"README.md: relative link {target}"
+        if target.startswith(files):
+            path, _, anchor = target.removeprefix(files).partition("#")
+            assert path in tracked, f"README.md: {target} names no tracked file"
+            text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
+            assert not anchor or anchor in github_anchors(text), f"README.md: no heading {target}"
+            linked.append(path)
+    assert linked, "README.md links to no file of the repository: update the docs or this test"
 
 
 def test_each_example_gives_its_command_only_that_commands_options(

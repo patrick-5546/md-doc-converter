@@ -93,6 +93,11 @@ tell how each part works.
 - Say each thing in one place, and link to it from the others. Name a version
   only where readers need it; `tests/unit/test_docs.py` checks the versions,
   limits, commands and options that the docs name against the code.
+- The README is also the package's page on PyPI, where a link relative to the
+  repository leads nowhere, so it links to another file by its address on
+  GitHub, under `https://github.com/patrick-5546/md-doc-converter/blob/main/`;
+  `tests/unit/test_docs.py` checks that the file and the heading it names
+  exist. The guides link to each other and to the README relatively.
 
 ## Environment
 

@@ -94,15 +94,16 @@ and never changes its input.
 `md-doc-converter COMMAND --help` a command's options. What each command does
 is described in:
 
-- [Word conversion](docs/word-conversion.md), for `docx-to-md`: what the
-  Markdown holds, the report, and converting again;
-- [Excel and CSV conversion](docs/excel-and-csv.md), for `excel-to-md`,
-  `excel-to-csv` and `csv-to-md`: how worksheets and CSV files become pages,
-  and what makes clean output;
-- [Rendering](docs/rendering.md), for `md-to-html` and `md-to-pdf`: output
-  names, folder input, how Markdown is read, images from elsewhere, Mermaid
-  diagrams, math, the page header and footer, the document language, extra
-  stylesheets, the PDF time limit and table styling;
+- [Word conversion](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/word-conversion.md),
+  for `docx-to-md`: what the Markdown holds, the report, and converting again;
+- [Excel and CSV conversion](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/excel-and-csv.md),
+  for `excel-to-md`, `excel-to-csv` and `csv-to-md`: how worksheets and CSV
+  files become pages, and what makes clean output;
+- [Rendering](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/rendering.md),
+  for `md-to-html` and `md-to-pdf`: output names, folder input, how Markdown is
+  read, images from elsewhere, Mermaid diagrams, math, the page header and
+  footer, the document language, extra stylesheets, the PDF time limit and
+  table styling;
 - [Installation](#installation) and [Toolchain](#toolchain), for `setup` and
   `doctor`.
 
@@ -182,7 +183,7 @@ Testing downloads. Conversion and rendering run locally and upload nothing.
 Rendering downloads only the files that your `--extra-css` stylesheet names by
 URL and, with `--download-images`, the images that a document shows by URL. It
 is safe for documents from elsewhere; see
-[Images and documents from elsewhere](docs/rendering.md#images-and-documents-from-elsewhere).
+[Images and documents from elsewhere](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/rendering.md#images-and-documents-from-elsewhere).
 
 ## Package mirrors
 
@@ -207,7 +208,8 @@ A mirror that holds new releases for a week still has every package: the
 bundled npm lockfile names only releases at least a week old, and
 `uv tool install` takes the newest openpyxl, md-doc-converter's one Python
 dependency, that the mirror has. For a checkout, see
-[Package mirrors](docs/development.md#package-mirrors) in the development guide.
+[Package mirrors](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md#package-mirrors)
+in the development guide.
 
 ## Troubleshooting
 
@@ -227,8 +229,9 @@ dependency, that the mirror has. For a checkout, see
 
 ## Development
 
-See [Development](docs/development.md) for the layout, the uv and make
-workflow, the test suites and continuous integration.
+See [Development](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md)
+for the layout, the uv and make workflow, the test suites and continuous
+integration.
 
 ## License
 

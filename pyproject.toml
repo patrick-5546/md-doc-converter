@@ -5,21 +5,33 @@ description = "Convert Word, Excel and CSV documents to Markdown, and render Mar
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Patrick Creighton" }]
 requires-python = ">=3.15,<3.16"
 keywords = ["markdown", "docx", "excel", "csv", "pdf", "html", "pandoc", "mermaid", "katex"]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.15",
+    "Topic :: Office/Business",
+    "Topic :: Text Processing :: Markup :: HTML",
     "Topic :: Text Processing :: Markup :: Markdown",
 ]
 dependencies = [
     "openpyxl>=3.1.5",
 ]
+
+[project.urls]
+Repository = "https://github.com/patrick-5546/md-doc-converter"
+Documentation = "https://github.com/patrick-5546/md-doc-converter#readme"
+Issues = "https://github.com/patrick-5546/md-doc-converter/issues"
+Changelog = "https://github.com/patrick-5546/md-doc-converter/releases"
 
 [project.scripts]
 md-doc-converter = "md_doc_converter.__main__:main"
