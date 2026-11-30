@@ -22,9 +22,17 @@ jobs:
     name: Lint and core tests (${{ matrix.os }})
     strategy:
       fail-fast: false
+      # Each job's name gives its system's family, which stays the same when the runner changes;
+      # a job's name cannot read runner.os.
       matrix:
-        os: [ubuntu-26.04, macos-26, windows-2025]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: Linux
+            runner: ubuntu-26.04
+          - os: macOS
+            runner: macos-26
+          - os: Windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,8 +64,8 @@ jobs:
         # Installs the pinned Pandoc first (setup --no-render), unless it is cached.
         run: make test
 
-  render:
-    name: Rendering tests
+  render-linux:
+    name: Rendering tests (Linux)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
@@ -172,8 +180,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, macos-26, windows-2025]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: Linux
+            runner: ubuntu-26.04
+          - os: macOS
+            runner: macos-26
+          - os: Windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     defaults:
       run:

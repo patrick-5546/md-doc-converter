@@ -253,8 +253,8 @@ jobs:
 - `lint-and-core`: on Linux, macOS and Windows, lint, then the core suite, with
   the pinned Pandoc cached, GNU make from Homebrew on macOS and make from
   Chocolatey on Windows;
-- `render`: installs Node.js, LibreOffice and Poppler, runs `setup` (cached)
-  and the render suite;
+- `render-linux`: on Linux, installs Node.js, LibreOffice and Poppler, runs
+  `setup` (cached) and the render suite;
 - `render-macos`: the same on macOS, with GNU make, LibreOffice and Poppler from
   Homebrew;
 - `render-windows`: the same on Windows, with make, LibreOffice and Poppler from
