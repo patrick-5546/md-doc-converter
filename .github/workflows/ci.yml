@@ -175,23 +175,12 @@ jobs:
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
 
-  package:
-    name: Build and install check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: Linux
-            runner: ubuntu-26.04
-          - os: macOS
-            runner: macos-26
-          - os: Windows
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+  build:
+    name: Package build
+    # The wheel is pure Python, the same on every system, so one build is what each install job
+    # installs.
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,8 +189,6 @@ jobs:
       - name: Build
         run: uv build
       - name: Check the wheel and sdist contents
-        # The wheel is the same on every system.
-        if: runner.os == 'Linux'
         run: |
           python3 -m zipfile -l dist/*.whl > wheel-contents.txt
           for file in \
@@ -224,7 +211,42 @@ jobs:
           fi
           tar -tzf dist/*.tar.gz | grep -qE '^md_doc_converter-[^/]+/LICENSE$' ||
             { echo "missing from sdist: LICENSE"; exit 1; }
-      - name: Install the wheel and run it outside the checkout
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    name: Package install (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Linux
+            runner: ubuntu-26.04
+          - os: macOS
+            runner: macos-26
+          - os: Windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    # No checkout: the installed command runs without the source tree.
+    steps:
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # Without a checkout, there are no files to key a cache on.
+          enable-cache: false
+          ignore-empty-workdir: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Install the wheel and run it
         env:
           UV_TOOL_DIR: ${{ runner.temp }}/tools
           UV_TOOL_BIN_DIR: ${{ runner.temp }}/bin
