@@ -228,6 +228,16 @@ def test_the_only_row_keeps_its_lines() -> None:
     )
 
 
+def test_a_list_in_the_header_becomes_spaces() -> None:
+    assert (
+        pipe_table(
+            "<table><thead><tr><th><p>Modes</p><ul><li>Off</li><li>On<br />\nlater</li></ul></th>"
+            "<th>Value</th></tr></thead><tbody><tr><td>a</td><td>1</td></tr></tbody></table>"
+        )
+        == "| Modes • Off • On later | Value |\n| --- | --- |\n| a | 1 |\n"
+    )
+
+
 def test_inline_code_uses_markdown_and_preserves_pipes_and_backticks(pandoc: str) -> None:
     source = (
         "<table><tbody><tr><td>Code</td></tr>"

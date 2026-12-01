@@ -436,7 +436,8 @@ def table_inline(
         # Markdown has no syntax for these, so they stay HTML tags around Markdown text, as
         # Pandoc writes them in prose; every Markdown renderer reads them in a table cell.
         return None if node.attrib else f"<{node.tag}>{content}</{node.tag}>"
-    # Pandoc renders a link nested in another link as an attribute-less span.
+    # A paragraph, a cell, a caption, and a list item's content, which _cell_lines passes as a
+    # span, are their content.
     if node.tag in {"p", "td", "th", "caption", "span"} and not node.attrib:
         return content
     return None
@@ -494,8 +495,9 @@ def _table_presentation(table: ET.Element) -> ET.Element:
 _CELL_BULLET = "\u2022"
 
 
-def _cell_lines(cell: ET.Element) -> tuple[str | None, str | None]:
-    """Render a cell of paragraphs and lists as lines joined with <br>, or give the reason not.
+def _cell_lines(cell: ET.Element, *, header: bool = False) -> tuple[str | None, str | None]:
+    """Render a cell of paragraphs and lists as lines joined with <br>, or with spaces in a
+    *header* cell, or give the reason not.
 
     A pipe-table cell cannot hold a list, so each list item becomes a line that starts with
     a bullet or its number (Word's letters and Roman numerals become numbers, as elsewhere),
@@ -507,7 +509,7 @@ def _cell_lines(cell: ET.Element) -> tuple[str | None, str | None]:
     lines: list[str] = []
     for child in cell:
         if child.tag == "p":
-            rendered = table_inline(child)
+            rendered = table_inline(child, header=header)
             if rendered is None:
                 return None, "unsupported cell content"
             lines.append(rendered.strip())
@@ -536,12 +538,12 @@ def _cell_lines(cell: ET.Element) -> tuple[str | None, str | None]:
                 inline = copy.deepcopy(content)
                 inline.tag = "span"
                 inline.attrib.clear()
-                rendered = table_inline(inline)
+                rendered = table_inline(inline, header=header)
                 if rendered is None:
                     return None, "unsupported cell content"
                 prefix = "" if position else f"{marker} "
                 lines.append(f"{prefix}{rendered.strip()}".rstrip())
-    return "<br>".join(lines), None
+    return (" ".join(filter(None, lines)) if header else "<br>".join(lines)), None
 
 
 def _without_quotes(cell: ET.Element) -> ET.Element:
@@ -617,7 +619,7 @@ def _pipe_table(root: ET.Element) -> tuple[str | None, str | None]:
                 lines = [value.strip() for value in paragraphs if value is not None]
                 rendered = " ".join(filter(None, lines)) if header else "<br>".join(lines)
             elif any(child.tag in {"ul", "ol"} for child in cell):
-                rendered, reason = _cell_lines(cell)
+                rendered, reason = _cell_lines(cell, header=header)
                 if rendered is None:
                     return None, reason
             else:
