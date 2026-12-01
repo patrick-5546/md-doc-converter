@@ -476,11 +476,16 @@ def render_markdown(
                 text=True,
                 check=False,
             )
+            stderr = converted.stderr or ""
+            # The error that stops Pandoc, which it writes last, is the render's, not a warning.
+            logged, error = _pandoc.failure(stderr) if converted.returncode else (stderr, "")
             # Pandoc read the prepared document, not the Markdown, so its messages name no line.
-            for message in pandoc_messages(converted.stderr or "", prepared.unembedded):
+            for message in pandoc_messages(logged, prepared.unembedded):
                 active().warning(message, kind=_pandoc.message_kind(message), where=shown(source))
             if converted.returncode:
-                raise subprocess.CalledProcessError(converted.returncode, command)
+                raise RenderError(
+                    _failed_step(command, converted.returncode, _pandoc.messages(error))
+                )
             if prepared.images:
                 active().status("embedding images")
                 # Pandoc read a short placeholder for each embedded image's data.
@@ -516,11 +521,12 @@ def render_markdown(
     return destination
 
 
-def _failed_step(error: subprocess.CalledProcessError) -> str:
-    command = error.cmd[0] if isinstance(error.cmd, list) and error.cmd else error.cmd
-    return (
-        f"{Path(str(command)).name.removesuffix('.exe')} failed with exit status {error.returncode}"
-    )
+def _failed_step(command: object, status: int, messages: list[str] | None = None) -> str:
+    """That *command* failed with exit status *status*, then its *messages*, which say why,
+    each on a line of its own."""
+    program = command[0] if isinstance(command, list) and command else command
+    failed = f"{Path(str(program)).name.removesuffix('.exe')} failed with exit status {status}"
+    return "\n  ".join([f"{failed}:", *messages]) if messages else failed
 
 
 def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> int:
@@ -612,7 +618,7 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
             destination = render_markdown(arguments.input, output_format, arguments.output, options)
         except subprocess.CalledProcessError as error:
             console.finish()
-            console.error(_failed_step(error))
+            console.error(_failed_step(error.cmd, error.returncode))
             return 1
         except (RenderError, OSError) as error:
             console.finish()

@@ -47,13 +47,15 @@ class FakeRenderer:
     Programs that rendering resolves are found at /found/<name>; git, which rendering may also
     find on PATH, is recognized by its name. git reports whether the input is in a work tree,
     and whether it ignores the input. pandoc records the metadata of the prepared document it
-    gets, writes *html*, or fails with status 7; the PDF printer records the HTML it gets and
-    writes a placeholder PDF. Any other command fails the test.
+    gets and writes *html*, or, if *pandoc_fails*, writes *pandoc_errors* to standard error and
+    exits with status 7; the PDF printer records the HTML it gets and writes a placeholder PDF.
+    Any other command fails the test.
     """
 
     git_work_tree: bool = False
     git_ignored: bool = False
     pandoc_fails: bool = False
+    pandoc_errors: str = ""
     preparation: preprocess.PreparedDocument = field(
         default_factory=lambda: preprocess.PreparedDocument(
             document(
@@ -93,7 +95,7 @@ class FakeRenderer:
         if command[0] == found("pandoc"):
             self.prepared.append(Path(command[-1]))
             if self.pandoc_fails:
-                raise subprocess.CalledProcessError(7, command)
+                return subprocess.CompletedProcess(command, 7, "", self.pandoc_errors)
             prepared = json.loads(self.prepared[-1].read_text(encoding="utf-8"))
             # Rendering may add metadata, such as a title.
             self.metas.append(prepared.pop("meta"))
@@ -620,7 +622,7 @@ def test_conversion_failure_leaves_previous_deliverable_and_cleans_scratch(
     destination = tmp_path / "cache.v2 spec.pdf"
     destination.write_text("previous", encoding="utf-8")
     fake.pandoc_fails = True
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(render.RenderError, match=r"^pandoc failed with exit status 7$"):
         render.render_markdown(source, FORMAT.PDF, tools=tools)
     assert destination.read_text(encoding="utf-8") == "previous"
     assert sorted(path.name for path in tmp_path.iterdir()) == [
@@ -628,6 +630,58 @@ def test_conversion_failure_leaves_previous_deliverable_and_cleans_scratch(
         "cache.v2 spec.pdf",
     ]
     assert all(not path.exists() for path in fake.prepared)
+
+
+@pytest.mark.parametrize("options", [[], ["-q"]], ids=["normal", "quiet"])
+def test_a_pandoc_failure_says_why_at_every_verbosity(
+    options: list[str],
+    fake: FakeRenderer,
+    tmp_path: Path,
+    source: Path,
+    tools: Toolchain,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def installed() -> Toolchain:
+        return tools
+
+    monkeypatch.setattr(render, "toolchain", installed)
+    monkeypatch.chdir(tmp_path)
+    fake.pandoc_fails = True
+    # Pandoc writes its warnings as it goes, each one's further lines indented, and last,
+    # untagged, the error that stopped it; a filter may write lines of its own.
+    fake.pandoc_errors = (
+        "[WARNING] Could not fetch resource clip.mp4\n"
+        "written by a filter\n"
+        "[WARNING] Scripting warning at mermaid.lua line 9 column 3: two\n"
+        "  lines\n"
+        "Error running filter mermaid.lua:\n"
+        "mermaid.lua: Mermaid diagram 1 of 1 (flowchart LR) could not be rendered:\n"
+        "\n"
+        "Error: Parse error on line 3:\n"
+        "stack traceback:\n"
+        "\tmermaid.lua:276: in function 'Pandoc'\n"
+    )
+
+    assert render.main([source.name, *options], action="html") == 1
+
+    shown = [
+        f"md-to-html: rendering {source.name}",
+        f"md-to-html: warning: {source.name}: Could not fetch resource clip.mp4",
+        f"md-to-html: warning: {source.name}: written by a filter",
+        (
+            f"md-to-html: warning: {source.name}: "
+            "Scripting warning at mermaid.lua line 9 column 3: two lines"
+        ),
+    ]
+    assert capsys.readouterr().err.splitlines() == [
+        *([] if options else shown),
+        "md-to-html: error: pandoc failed with exit status 7:",
+        "  Error running filter mermaid.lua:",
+        "  mermaid.lua: Mermaid diagram 1 of 1 (flowchart LR) could not be rendered:",
+        "  Error: Parse error on line 3:",
+        "  stack traceback: mermaid.lua:276: in function 'Pandoc'",
+    ]
 
 
 @pytest.mark.usefixtures("source")
@@ -713,7 +767,7 @@ def test_intermediates_are_kept_on_request_even_when_rendering_fails(
 
     failed = tmp_path / "failed"
     fake.pandoc_fails = True
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(render.RenderError, match=r"^pandoc failed"):
         render.render_markdown(
             source, FORMAT.HTML, options=Options(keep_intermediates=failed), tools=tools
         )

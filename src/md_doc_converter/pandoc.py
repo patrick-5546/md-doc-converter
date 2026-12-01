@@ -40,6 +40,18 @@ def messages(stderr: str) -> list[str]:
     return found
 
 
+def failure(stderr: str) -> tuple[str, str]:
+    """The *stderr* of a Pandoc run that failed, as what it logged, up to its last message tagged
+    such as [WARNING], and the error that stopped it, which Pandoc writes last, untagged."""
+    lines = stderr.splitlines()
+    logged = 0
+    for index, line in enumerate(lines):
+        # A tagged message's further lines are indented.
+        if _LEVEL.match(line) or (index == logged > 0 and line[:1].isspace()):
+            logged = index + 1
+    return "\n".join(lines[:logged]), "\n".join(lines[logged:])
+
+
 def message_kind(message: str) -> str:
     """*message* without its specifics, which messages of one kind share."""
     return re.sub(r"\s+", " ", _SPECIFICS.sub("...", message)).strip()
