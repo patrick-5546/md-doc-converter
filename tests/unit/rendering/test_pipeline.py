@@ -206,14 +206,23 @@ def test_output_cannot_alias_a_source_file(tmp_path: Path, source: Path) -> None
     assert source.read_text(encoding="utf-8") == "# Canonical Markdown\n"
 
 
-@pytest.mark.parametrize("kind", ["symlink", "directory"])
+@pytest.mark.parametrize(
+    ("kind", "message"),
+    [
+        pytest.param("symlink", "must not be a symlink", id="symlink"),
+        pytest.param("directory", "is not a regular file", id="directory"),
+    ],
+)
 def test_output_symlinks_and_directories_are_rejected(
-    kind: str, tmp_path: Path, source: Path
+    kind: str, message: str, tmp_path: Path, source: Path
 ) -> None:
+    # A link to a file that is no input, which only the symlink check rejects.
+    other = tmp_path / "other.html"
+    other.write_text("<p>Other</p>\n", encoding="utf-8")
     alias = tmp_path / "alias.html"
-    alias.symlink_to(source)
+    alias.symlink_to(other)
     destination = alias if kind == "symlink" else tmp_path
-    with pytest.raises(render.RenderError):
+    with pytest.raises(render.RenderError, match=message):
         render.validate_destinations((destination,), (source,))
 
 
