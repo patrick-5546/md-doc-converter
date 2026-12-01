@@ -192,7 +192,7 @@ with pytest-xdist; `uv run pytest -k NAME` runs matching tests on their own.
 
 `tests/conftest.py` applies the suites' policies, defined in
 `tests/support/suites.py`. Tests use `.toolchain/` unless `MD_DOC_CONVERTER_HOME`
-is set, with its `bin/` first on `PATH`, as the command does, and none of the
+is set, with its `bin/` first on `PATH`, as the command does. They leave out the
 other [settings](../README.md#settings), such as `MD_DOC_CONVERTER_LANG`, so
 that yours cannot change their results. A run stops before collecting when the
 selected suites miss a prerequisite, and a skipped test fails, so a missing tool

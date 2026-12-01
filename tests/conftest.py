@@ -67,8 +67,7 @@ def _fail_if_skipped(report: pytest.TestReport | pytest.CollectReport) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def without_user_settings() -> Iterator[None]:
-    """Leave out the user's MD_DOC_CONVERTER_ settings, such as a default header or language,
-    which change what the commands do; MD_DOC_CONVERTER_HOME, the tests' toolchain, stays.
+    """Leave out the user's settings but MD_DOC_CONVERTER_HOME, as docs/development.md describes.
 
     Session-scoped, so that the module-scoped fixtures that run a command go without them too.
     """

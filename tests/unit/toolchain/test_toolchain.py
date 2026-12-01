@@ -433,9 +433,8 @@ def test_the_toolchain_is_on_path_once_whatever_its_separators_and_on_windows_it
     entries = [folder + os.sep, folder.upper(), "other"]
     environment = {"MD_DOC_CONVERTER_HOME": str(tools.root), "PATH": os.pathsep.join(entries)}
     prefer_installed_tools(environment)
-    # Only on Windows does os.path.normcase ignore case. Elsewhere the upper-case spelling
-    # stays, even on macOS, whose file system usually ignores case too, so that PATH can name
-    # the toolchain twice there; the first entry wins.
+    # Outside Windows the upper-case spelling stays, even on macOS, whose file system usually
+    # ignores case; the first entry wins.
     others = ["other"] if os.name == "nt" else [folder.upper(), "other"]
     assert environment["PATH"].split(os.pathsep) == [folder, *others]
 
