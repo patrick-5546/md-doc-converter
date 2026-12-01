@@ -31,6 +31,7 @@ ASSETS = (
     "pandoc-defaults.yaml",
     "gfm-math.lua",
     "mermaid-config.json",
+    "puppeteer-config.json",
     "mermaid.lua",
     "katex.lua",
     "katex-render.mjs",

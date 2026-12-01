@@ -233,6 +233,9 @@ def test_render_environment_puts_the_toolchain_first(fake_tools: FakeTools, tmp_
     mmdc = tools.node_modules / "@mermaid-js" / "mermaid-cli" / "src" / "cli.js"
     assert environment["MD_DOC_CONVERTER_MMDC"] == str(mmdc)
     assert environment["MD_DOC_CONVERTER_MERMAID_CONFIG"] == str(asset_path("mermaid-config.json"))
+    assert environment["MD_DOC_CONVERTER_PUPPETEER_CONFIG"] == str(
+        asset_path("puppeteer-config.json")
+    )
     assert environment["MD_DOC_CONVERTER_NODE_MODULES"] == str(tools.node_modules)
     assert environment["OTHER"] == "kept"
     assert base["PATH"] == str(fake_tools.bin)

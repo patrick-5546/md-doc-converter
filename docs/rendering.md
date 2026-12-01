@@ -165,6 +165,11 @@ Diagrams are shown at 75% of their natural size, and no wider than the page. A
 diagram that Mermaid cannot draw stops the render with Mermaid's message and
 the diagram's position, such as `Mermaid diagram 2 of 3 (flowchart LR)`.
 
+Mermaid draws diagrams without the network, even with `--download-images`, so
+a diagram from elsewhere cannot make rendering request a URL. An image that a
+diagram shows by URL, such as in a label, is not shown, and Mermaid cannot draw
+an image shape whose image is a URL.
+
 A diagram's alt text, which screen readers read and the PDF keeps, is its
 accessible title and description, given with `accTitle` and `accDescr`; or else
 the title in its front matter; or else its type, such as `Flowchart`:

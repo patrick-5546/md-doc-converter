@@ -81,6 +81,7 @@ def convert(pandoc: str, fake_tools: FakeTools) -> Convert:
             "MD_DOC_CONVERTER_NODE": str(fake_tools.path("node")),
             "MD_DOC_CONVERTER_MMDC": str(mmdc),
             "MD_DOC_CONVERTER_MERMAID_CONFIG": "/config/mermaid.json",
+            "MD_DOC_CONVERTER_PUPPETEER_CONFIG": "/config/puppeteer.json",
         }
         return subprocess.run(
             [pandoc, "--from=markdown", "--to=json", f"--lua-filter={asset_path('mermaid.lua')}"],
@@ -122,6 +123,7 @@ def test_all_diagrams_render_in_one_run_and_keep_their_place(
     assert document["blocks"][1]["t"] == "CodeBlock"
     [call] = mmdc_calls(fake_tools)
     assert call[call.index("--configFile") + 1] == "/config/mermaid.json"
+    assert call[call.index("--puppeteerConfigFile") + 1] == "/config/puppeteer.json"
     assert "--quiet" in call
     assert "--artefacts" in call
 

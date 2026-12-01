@@ -13,7 +13,9 @@ from urllib.parse import unquote
 
 import pytest
 
+from tests.support.docx import PNG
 from tests.support.suites import poppler
+from tests.support.web_server import WebServer
 
 CLI = (sys.executable, "-m", "md_doc_converter")
 # One diagram of each common type. Their labels hold letters, such as "l" and "0", that Chrome
@@ -177,6 +179,37 @@ def test_zenuml_diagrams_are_drawn(tmp_path: Path) -> None:
     )
     assert 'aria-roledescription="zenuml"' in svg
     assert "request" in svg
+
+
+def test_diagrams_request_no_url(web: WebServer, tmp_path: Path) -> None:
+    # A diagram from elsewhere could tell its author when and where it was rendered, with the
+    # document's text in the address, and make rendering request addresses inside the network.
+    [svg] = diagrams(
+        "```mermaid\n---\nconfig:\n"
+        f'  themeCSS: ".node rect {{ fill: url({web.url}/theme.png); }}"\n'
+        "---\nflowchart LR\n"
+        f"  A[\"<img src='{web.url}/label.png'> Start\"] --> B[End]\n```\n",
+        tmp_path,
+    )
+    assert "Start" in svg
+    assert web.requests == []
+
+
+def test_an_image_shape_cannot_show_an_image_by_url(web: WebServer, tmp_path: Path) -> None:
+    # Mermaid sizes the shape from its image, which it cannot download.
+    web.files["/shape.png"] = (PNG, "image/png")
+    source = tmp_path / "page.md"
+    source.write_text(
+        "```mermaid\nflowchart LR\n"
+        f'  A@{{ img: "{web.url}/shape.png", label: "Shape", pos: "t", w: 40, h: 40 }}\n```\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [*CLI, "md-to-html", str(source)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1
+    assert "Mermaid diagram 1 of 1 (flowchart LR) could not be rendered:" in result.stderr
+    assert web.requests == []
 
 
 MINDMAP = "mindmap\n  root((Root))\n    Alpha\n      One\n      Two\n    Beta\n      Three\n"

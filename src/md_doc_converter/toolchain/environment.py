@@ -208,4 +208,5 @@ def render_environment(tools: Toolchain, base: Mapping[str, str] | None = None) 
     environment["MD_DOC_CONVERTER_MMDC"] = "" if mmdc is None else str(mmdc)
     environment["MD_DOC_CONVERTER_NODE_MODULES"] = str(tools.node_modules)
     environment["MD_DOC_CONVERTER_MERMAID_CONFIG"] = str(asset_path("mermaid-config.json"))
+    environment["MD_DOC_CONVERTER_PUPPETEER_CONFIG"] = str(asset_path("puppeteer-config.json"))
     return environment
