@@ -655,8 +655,8 @@ def _prepare_headings(
     MD001 would report it; headings in tables are left out of that.
 
     A paragraph in Word's Title style before the first heading is the only level 1 heading,
-    and the headings outside tables move down one level; a level 6 one, which has no level
-    left, is a paragraph. Return the headings, and the title.
+    and every other heading, in a table too, moves down one level; a level 6 one, which has no
+    level left, is a paragraph. Return the headings, and the title.
     """
     levels: dict[ET.Element, int] = {}
     title: ET.Element | None = None
@@ -723,7 +723,7 @@ def _prepare_headings(
         previous = level
     if title is not None:
         moved = 0
-        for paragraph in body:
+        for paragraph in [paragraph for paragraph in levels if paragraph is not title]:
             if levels[paragraph] < 6:
                 levels[paragraph] += 1
                 moved += 1

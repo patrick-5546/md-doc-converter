@@ -2849,6 +2849,26 @@ def test_a_level_6_heading_under_the_word_title_becomes_a_paragraph(convert: Con
     assert report.status("checks") == "applied"
 
 
+def test_headings_in_tables_move_down_below_the_word_title(convert: Converter) -> None:
+    result, report, _warnings = convert.reported(
+        [
+            paragraph("Cache Controller", "Title"),
+            paragraph("Overview", "Heading1"),
+            table(
+                row(cell(paragraph("Register map", "Heading1"), "Fields"), cell("Bits")),
+                row(cell("a"), cell("b")),
+            ),
+        ],
+        styles=(word_style("Title"),),
+    )
+    assert result == (
+        "# Cache Controller\n\n## Overview\n\n<table>\n<tbody>\n<tr>\n"
+        "<td><h2>Register map</h2>\n<p>Fields</p></td>\n<td>Bits</td>\n</tr>\n<tr>\n"
+        "<td>a</td>\n<td>b</td>\n</tr>\n</tbody>\n</table>\n"
+    )
+    assert "  title: applied (2 heading(s) moved down one level)" in report.summary()
+
+
 def test_a_word_title_and_a_heading_of_the_same_text_keep_their_ids(convert: Converter) -> None:
     result, report, _warnings = convert.reported(
         [
