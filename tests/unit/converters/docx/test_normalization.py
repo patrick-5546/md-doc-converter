@@ -109,12 +109,13 @@ def test_ordered_list_spacing_leaves_literal_regions_and_code_items() -> None:
     assert _normalization.normalize_ordered_list_spacing(text) == (text, 0)
 
 
-# An autolink is not an HTML tag, so it does not start a raw HTML block.
+# Neither an autolink, which is no HTML tag, nor an inline tag that text follows on its line
+# starts a raw HTML block.
 @pytest.mark.parametrize(
     "link",
     [
         pytest.param("<https://example.test/spec>", id="url-autolink"),
-        pytest.param("<a@example.test>", id="email-autolink"),
+        pytest.param("<a@example.test>", id="e-mail-autolink"),
         pytest.param("<b>Bold</b> text", id="inline-html"),
     ],
 )
@@ -247,7 +248,7 @@ def test_angle_brackets_lose_the_escapes_that_nothing_needs(pandoc: str) -> None
 
 
 def test_angle_brackets_that_could_start_markup_stay_escaped(pandoc: str) -> None:
-    # A tag, a comment, a processing instruction, a block quote, and an email autolink, which
+    # A tag, a comment, a processing instruction, a block quote, and an e-mail autolink, which
     # a < and a > make only together.
     text = (
         r"Kept: \<open, \<!-- and \<?x." + "\n\n"

@@ -33,9 +33,8 @@ EMBEDDED = "data:image/png;base64," + base64.b64encode(PNG).decode("ascii")
 
 
 def test_words_quotes_reach_the_html_as_the_author_typed_them(tmp_path: Path, pandoc: str) -> None:
-    # Pandoc reads the prepared document as it parsed it. Written back to Markdown, a curly
-    # quote became a straight one, which read back as an apostrophe: the left quote of
-    # "Set to \u20181\u20191:" became a right one.
+    # Pandoc reads the prepared document as parsed; written back to Markdown, the left quote of
+    # "Set to \u20181\u20191:" would read back as a right one.
     text = "Set to \u20181\u20191: on."
     source = tmp_path / "input.md"
     source.write_text(f"# Bits\n\n{text} See [bits](#bits).\n", encoding="utf-8")
@@ -63,8 +62,9 @@ def test_a_page_shows_an_image_from_a_shared_folder_of_its_repository(
     assert prepared.unembedded == frozenset()
 
 
-def test_a_split_word_document_outside_git_shows_its_images(tmp_path: Path, pandoc: str) -> None:
-    # docx-to-md's layout: the title page and the images beside the folder of pages.
+def test_a_folder_outside_git_shows_images_from_its_parent(tmp_path: Path, pandoc: str) -> None:
+    # A title page beside its folder of pages, with the title page's Word images beside it, in
+    # the folder's parent.
     (tmp_path / ".images" / "guide").mkdir(parents=True)
     (tmp_path / ".images" / "guide" / "chart.png").write_bytes(PNG)
     (tmp_path / "guide").mkdir()

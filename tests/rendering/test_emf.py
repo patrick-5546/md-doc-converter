@@ -47,7 +47,8 @@ def size_mm(svg: ET.Element) -> tuple[float, float]:
 
 
 def assert_cropped_to_the_drawing(source: Path, drawing: str = "diagram") -> None:
-    """LibreOffice draws the synthetic EMF, 10 mm square, on a whole page."""
+    """Assert that *drawing*'s SVG is cropped to the synthetic EMF, 10 mm square, which
+    LibreOffice draws on a whole page."""
     path = source.parent / ".images" / source.stem / f"{drawing}.svg"
     assert size_mm(_media.validate_svg(path)) == pytest.approx((10, 10), abs=0.1)
 

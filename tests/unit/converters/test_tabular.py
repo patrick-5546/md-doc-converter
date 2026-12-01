@@ -87,7 +87,7 @@ class TableContents(HTMLParser):
 
 
 def rendered_table(markdown: str, pandoc: str, reader: str) -> TableContents:
-    """The cells, and any markup in them, of Markdown that Pandoc reads with reader as HTML."""
+    """The cells, and any markup in them, of *markdown* as Pandoc's *reader* reads it."""
     result = subprocess.run(
         [pandoc, f"--from={reader}", "--to=html5", "--wrap=none"],
         input=markdown,
@@ -396,8 +396,8 @@ def test_cells_are_written_as_excel_shows_them(tmp_path: Path) -> None:
 
 
 def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
-    # Excel shows these as "(0)" and "Width: 0.7"; their first sections are not digits alone,
-    # so they are written as General rounds them.
+    # Excel shows these as "(0)", from the section for negative numbers, and "Width: 0.7", whose
+    # section has text; both are written as General rounds them.
     general = [(-1 / 3, "#,##0;(#,##0)", "-0.333333333"), (2 / 3, '"Width: "0.0', "0.666666667")]
     assert values_csv(tmp_path, general) == ["-0.333333333", "0.666666667"]
 
@@ -574,8 +574,8 @@ def test_worksheets_that_excel_hides_are_converted_and_named(
 
     assert main([*options, str(source)]) == 0
 
-    # A consumer can list a workbook's pages from the lines that name them, which stay as they
-    # were.
+    # The hidden notes are lines of their own, so that a consumer can list a workbook's pages
+    # from the lines that name them.
     assert capsys.readouterr().out == (
         f"{listed.format(tmp_path / 'Coverage')}\n"
         f"{listed.format(tmp_path / 'Backup')}\nHidden in Excel: Backup\n"
@@ -764,7 +764,7 @@ def test_csv_to_md_finds_csv_files_in_any_case_outside_dot_entries(tmp_path: Pat
 def test_csv_to_md_converts_the_csv_files_in_the_folder_not_those_git_lists(
     tmp_path: Path,
 ) -> None:
-    # Git lists a file added to its index until the deletion is too, and reading it failed.
+    # Git's index lists a deleted file until the deletion is staged.
     for name in ("kept.csv", "deleted.csv"):
         (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
     subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)

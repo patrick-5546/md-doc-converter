@@ -322,10 +322,10 @@ def test_renames_are_destination_local_even_with_foreign_scratch(
 
 
 if sys.platform == "linux":
-    # Linux's /dev/shm is another file system than tmp_path; Windows has no such folder.
+    # Only Linux has /dev/shm, another file system than tmp_path.
 
     def test_real_cross_filesystem_scratch_publication(paths: _models.ConversionPaths) -> None:
-        # tmp_path cannot be on another filesystem; the scratch goes before the outputs are read.
+        # The scratch is gone before the outputs are read.
         with tempfile.TemporaryDirectory(prefix="docx-cross-fs-", dir="/dev/shm") as directory:
             scratch = Path(directory)
             assert scratch.stat().st_dev != paths.output.parent.stat().st_dev

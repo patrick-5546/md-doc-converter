@@ -164,7 +164,7 @@ def test_fragments_into_local_files_are_checked_in_the_file(
     (validate.root / "other.md").write_text("# Overview\n", encoding="utf-8")
     (validate.root / "notes.html").write_text('<h2 id="part">Part</h2>', encoding="utf-8")
     (validate.root / "notes.txt").write_text("part", encoding="utf-8")
-    # A second link to the same file reuses its anchors, and reports its own problem.
+    # A second link to the same file reports its own problem.
     assert validate(f"[x]({target}) [y]({target})\n") == 2 * reasons
 
 

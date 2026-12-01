@@ -53,7 +53,8 @@ def pandoc() -> str:
 
 @pytest.fixture
 def fake_tools(tmp_path: Path) -> FakeTools:
-    """Fake pandoc, node, npm, mmdc and Puppeteer, written on request with `write`."""
+    """Fake pandoc, node and npm, written with `write`; `toolchain` installs a fake toolchain,
+    and `calls` reads what they recorded."""
     return FakeTools(tmp_path / "fake-bin", tmp_path / "tools.jsonl")
 
 

@@ -1,4 +1,5 @@
-"""Markdown parsed once by Pandoc, and reused by the DOCX link rewriter without changing it."""
+"""Running Pandoc: calls made at once, a parse reused by the DOCX link rewriter without change,
+and the rewriter's autolinks."""
 
 from __future__ import annotations
 

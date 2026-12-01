@@ -214,9 +214,9 @@ order, and `-p no:randomly` turns it off. Properties of the escaping that keeps
 text literal, such as table cells, CSV rows, link titles and page header text,
 are [Hypothesis](https://hypothesis.readthedocs.io/) tests, which read the
 generated text back through Pandoc's GFM reader and the renderer's. They run 50
-examples each; `HYPOTHESIS_PROFILE=thorough` runs 1,000. Every Markdown page
-that the Word conversion tests publish is also checked with rumdl, against the
-rules in `tests/support/converted.rumdl.toml`.
+examples each; `HYPOTHESIS_PROFILE=thorough` runs 1,000. The Word conversions
+that `tests/integration/test_docx_workflow.py` runs in-process also check their
+Markdown with rumdl, against the rules in `tests/support/converted.rumdl.toml`.
 
 `make coverage` measures the core suite's line and branch coverage, including
 the command-line processes that tests start, and lists the lines it misses. No

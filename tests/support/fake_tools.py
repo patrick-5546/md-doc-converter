@@ -2,7 +2,7 @@
 
 The executables are small scripts that run `tests.support.fake_tool`, which describes what
 each fake does; on Windows, which runs only programs, each script is put into a program, as pip
-installs scripts. Every call is recorded in a JSON-lines log.
+installs scripts.
 """
 
 from __future__ import annotations
@@ -147,7 +147,9 @@ def read_log(log: Path) -> list[dict[str, object]]:
 
 @dataclass(frozen=True)
 class FakeTools:
-    """Fake executables in one directory, which record their calls in one log."""
+    """Fake executables in *bin*, which `write` writes, and fake toolchains, which `toolchain`
+    installs, each with a fake pandoc in its own folder; all of them log to *log*. Not every
+    call is recorded: `tests.support.fake_tool` says which are, and `calls` reads them."""
 
     bin: Path
     log: Path

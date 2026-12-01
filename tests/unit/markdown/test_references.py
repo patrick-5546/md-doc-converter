@@ -1,4 +1,5 @@
-"""Reference links and images, bit ranges and table cells in Markdown preprocessing.
+"""Markdown preprocessing: reference links and images, bit ranges, table cells, wiki macros and
+comments, and Pandoc's messages and errors.
 
 Most tests render the preprocessed Markdown with the pinned Pandoc and check its links.
 """

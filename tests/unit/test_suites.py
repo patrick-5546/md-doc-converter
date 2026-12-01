@@ -18,7 +18,8 @@ TOOLCHAIN_CHECKS = ("check_packages", "check_browser")
 
 
 def tools(monkeypatch: pytest.MonkeyPatch, *available: str, toolchain: str = "ok") -> None:
-    """Make only *available* commands exist, and every toolchain check report *toolchain*."""
+    """Make only *available* commands exist, symbolic links creatable, and every toolchain check
+    report *toolchain*."""
 
     def which(name: str, path: str | None = None) -> str | None:
         return f"/bin/{name}" if name in available else None

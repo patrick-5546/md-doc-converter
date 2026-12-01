@@ -229,6 +229,6 @@ def test_any_word_screen_tip_reads_back_as_the_link_title(
     read = _reference.run_command(
         [pandoc, f"--from={reader}", "--to=json"], "Link title test", input_text=markdown
     )
-    # The link survives with the title's words; Pandoc's Markdown reader writes each run of
-    # spaces in a title as one plain space.
+    # The link survives with the title's words: the renderer's reader reads each run of spaces
+    # in a title as one plain space.
     assert [words(text) for text in link_titles(json.loads(read))] == [words(title)]

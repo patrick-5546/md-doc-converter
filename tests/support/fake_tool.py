@@ -1,11 +1,10 @@
 """A stand-in for pandoc, node, npm, and the mermaid-cli and Puppeteer command lines.
 
 `fake_tools.write_fake_tools` writes executables that call `main` with their configuration.
-Each fake answers ``--version`` with its configured version, records every other call
-(arguments, working directory and selected environment variables) in a JSON-lines log, and
-writes the files that the real tool would:
+Each fake answers ``--version`` with its configured version; records in a JSON-lines log the
+arguments, working directory and selected environment variables of each other call that it
+completes, but not of pandoc's ``--to=json`` runs; and writes the files that the real tool would:
 
-- pandoc answers the preprocessor's ``--to=json`` parses with headings only, so test inputs
 - pandoc answers the preprocessor's ``--to=json`` parses with headings only, so test inputs
   should be plain Markdown without links or reference definitions; answers a folder's
   heading-identifier run by reading its pages' headings as one document; and otherwise writes
@@ -19,7 +18,7 @@ writes the files that the real tool would:
   diagram that contains ``FAIL``;
 - puppeteer installs a browser executable.
 
-Setting ``FAKE_TOOL_FAIL`` to a tool's name makes that tool exit with status 3.
+Setting ``FAKE_TOOL_FAIL`` to a tool's name makes its other calls exit with status 3, unrecorded.
 """
 
 from __future__ import annotations

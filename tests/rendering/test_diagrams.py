@@ -17,7 +17,7 @@ from tests.support.suites import poppler
 
 CLI = (sys.executable, "-m", "md_doc_converter")
 # One diagram of each common type. Their labels hold letters, such as "l" and "0", that Chrome
-# printed without their text when diagrams were drawn in Mermaid's own font.
+# prints without their text in Mermaid's own font, so labels are drawn in the text's fonts.
 DIAGRAMS = """# Diagrams
 
 ```mermaid

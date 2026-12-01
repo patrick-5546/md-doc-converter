@@ -43,7 +43,8 @@ def terminal(monkeypatch: pytest.MonkeyPatch) -> Terminal:
 def run(
     verbosity: Verbosity, stream: io.StringIO | None = None, *, warnings: int = 5
 ) -> tuple[Console, io.StringIO]:
-    """A console that reported *warnings* of one kind, one of another and an unkinded one."""
+    """A console that reported *warnings* of one kind, one of another and an unkinded one, then
+    a detail and a note."""
     stream = io.StringIO() if stream is None else stream
     console = Console("md-to-html", verbosity, stream=stream)
     for number in range(1, warnings + 1):

@@ -1,4 +1,4 @@
-"""Synthetic DOCX regression coverage."""
+"""Builders of synthetic Word documents and EMF drawings."""
 
 from __future__ import annotations
 

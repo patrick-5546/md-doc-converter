@@ -147,7 +147,7 @@ Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 def convert(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Convert:
     """Convert one synthetic drawing per name in *outputs* with the native tools faked;
     *missing* names tools that are not installed, and *failing* makes LibreOffice's run fail
-    after its exports. Return each result, as text, and the fakes."""
+    after its exports. Return each result, as text or a PNG's bytes, and the fakes."""
 
     def run(
         outputs: dict[str, Outputs], *, missing: Collection[str] = (), failing: bool = False
@@ -250,7 +250,7 @@ def test_a_drawing_whose_svg_is_far_larger_than_it_is_drawn_as_a_png(convert: Co
     assert findings[0].startswith(f"{_media._DRAWN_AS_PNG} (an SVG of 1 MiB, ")
     assert tools.kinds() == ["pdf", "cairo", "struct", "words", "png"]
     drawing = tools.calls[-1]
-    # The drawing's frame in points, at 192 pixels per inch.
+    # The drawing's frame, in pixels at 192 per inch.
     assert [drawing[drawing.index(option) + 1] for option in ("-r", "-x", "-y", "-W", "-H")] == [
         "192",
         "778",

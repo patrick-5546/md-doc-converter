@@ -406,7 +406,7 @@ def test_well_formed_and_deleted_fields_are_unchanged() -> None:
 
 def test_word_shows_nothing_of_a_field_whose_code_names_no_field() -> None:
     # An empty code, spaces, only a switch, or only a field; a QUOTE field in the result goes
-    # with it. A field whose result spans paragraphs is unwrapped as before, and listed.
+    # with it. A field whose result spans paragraphs is unwrapped, and listed.
     lines = [
         ("A ", "{", "|", "x", "}", " A"),
         ("B ", "{", "@   ", "|", "x", "}", " B"),
@@ -577,7 +577,7 @@ def test_unlabeled_lists_show_nothing_at_any_level() -> None:
         _abstract("1", levels("", "")),
         _abstract("2", levels("%1.", "")),
         _abstract("3", levels("", "", extra='<w:lvlPicBulletId w:val="0"/>')),
-        # Without a level text, the level keeps Pandoc's numbering, as before.
+        # Without a level text, the level keeps Pandoc's numbering.
         _abstract("4", levels(None, "")),
         *(_instance(identity, identity) for identity in "1234"),
         _instance("5", "1", override("%1.")),
@@ -779,7 +779,8 @@ def test_tables_whose_rows_were_all_deleted_are_removed() -> None:
 
 
 def _run(text: str, *, hidden: str | None = None, style: str | None = None) -> ET.Element:
-    """A run; *hidden* is its w:vanish value ("" for none), *style* its character style."""
+    """A run; *hidden* is its w:vanish value, "" for a w:vanish without one, and *style* its
+    character style."""
     result = _ooxml.word_run(text)
     properties = ET.Element(W + "rPr")
     if style is not None:

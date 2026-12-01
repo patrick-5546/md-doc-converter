@@ -116,8 +116,8 @@ def linted[**Options](
 
 @pytest.fixture(autouse=True)
 def lint_converted_markdown(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Check the Markdown that each conversion in these tests publishes, including combinations
-    that no expected output covers."""
+    """Check the Markdown that each in-process conversion in these tests publishes, including
+    combinations that no expected output covers."""
     monkeypatch.setattr(_pipeline, "convert_docx", linted(_pipeline.convert_docx))
 
 
@@ -291,7 +291,8 @@ def test_nondecimal_ordered_list_becomes_a_numbered_markdown_list(
 
 
 def test_list_defined_by_a_word_list_style_is_a_list(convert: Converter, pandoc: str) -> None:
-    # Pandoc ignores w:numStyleLink; the converter resolves it for both converters.
+    # Pandoc ignores w:numStyleLink, so the converter points each list at the definition its
+    # list style links to.
     result, report, warnings = convert.reported(
         [
             paragraph("Intro"),
@@ -414,7 +415,6 @@ def test_lists_that_start_at_a_nested_level_keep_word_numbering(convert: Convert
 def test_consecutive_lists_at_a_nested_level_stay_separate_lists(
     convert: Converter, pandoc: str
 ) -> None:
-    # Lists at a nested level, one after another, stay separate lists.
     result, report, warnings = convert.reported(
         [
             paragraph("Intro"),
@@ -684,7 +684,7 @@ def test_tables_and_paragraphs_indented_into_a_word_list_stay_in_its_items(
     convert: Converter,
 ) -> None:
     # Word shows each inside the item that it is indented into, and numbers the list on past
-    # it. Pandoc ended the list at the table, and began a new one for each item after it.
+    # it. Pandoc ends the list at the table, and begins a new one for each item after it.
     result, report, warnings = convert.reported(
         [
             paragraph("Intro"),
@@ -3533,7 +3533,6 @@ def test_unnamed_and_duplicate_bookmarks_are_reported(convert: Converter) -> Non
     }
 
 
-# Headings 1, 3, and 6 keep their levels; links to their bookmarks lead to them.
 def test_skipped_heading_levels_stay_and_bookmark_links_follow(
     source: Path, tmp_path: Path
 ) -> None:

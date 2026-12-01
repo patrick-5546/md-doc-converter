@@ -1,11 +1,11 @@
 # rumdl's rules for the Markdown that docx-to-md writes, which tests/integration/test_docx_workflow.py
-# checks after every conversion.
+# checks after each conversion that it runs in-process.
 
 [global]
 disable = [
     # Word paragraphs are lines of any length.
     "MD013",
-    # These follow the Word document: its headings, emphasis and alt text.
+    # These follow the Word document: its headings, emphasis, alt text and link text.
     "MD001",
     "MD024",
     "MD025",

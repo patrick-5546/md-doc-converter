@@ -44,7 +44,8 @@ class FakeRenderer:
     """Prepares Markdown, and finds and runs git, pandoc and the PDF printer, recording what
     they get.
 
-    Each program is found at /found/<name>. git reports whether the input is in a work tree,
+    Programs that rendering resolves are found at /found/<name>; git, which rendering may also
+    find on PATH, is recognized by its name. git reports whether the input is in a work tree,
     and whether it ignores the input. pandoc records the metadata of the prepared document it
     gets, writes *html*, or fails with status 7; the PDF printer records the HTML it gets and
     writes a placeholder PDF. Any other command fails the test.
@@ -875,8 +876,8 @@ def test_katex_stylesheet_without_woff2_fonts_is_rejected(tmp_path: Path) -> Non
 
 
 def pandoc_defaults() -> tuple[str, str]:
-    """The renderer's Pandoc defaults file, and the Markdown reader that prepared the document
-    that the file has Pandoc read."""
+    """The renderer's Pandoc defaults file, and READER, which prepared the document that Pandoc
+    reads with it."""
     defaults = asset_path("pandoc-defaults.yaml").read_text(encoding="utf-8")
     assert re.search(r"^from: json$", defaults, re.MULTILINE)
     assert READER in defaults

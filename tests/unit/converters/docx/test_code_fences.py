@@ -1,4 +1,5 @@
-"""Code fences the converter writes itself, independent of Pandoc's GFM writer."""
+"""What the converter writes around Pandoc's GFM writer: code fences that keep their labels, and
+escaped link titles."""
 
 from __future__ import annotations
 
@@ -176,8 +177,8 @@ def test_titles_escape_backslashes_double_quotes_and_ampersands() -> None:
 
 
 def test_pandoc_writes_titles_that_read_back_unchanged(pandoc: str) -> None:
-    # An escaped entity, "\\&amp;", stays literal in CommonMark parsers, but Pandoc's reader
-    # decodes it anyway, so it is covered by the escaping test above instead.
+    # A title such as &amp; is left out: escaped as \&amp;, it stays literal in CommonMark, but
+    # Pandoc's GFM reader reads it as &; the test above checks the escaping.
     titles = ['say "hi"', "ends\\", "back\\slash", "paren (x)", "it's", "<tag> & more"]
     document: JSONValue = {
         "pandoc-api-version": [1, 23, 1],

@@ -183,8 +183,7 @@ def test_setup_supports_linux_and_windows_on_x86_64_and_macos_on_arm64(
 
 
 def test_each_supported_system_has_one_platform() -> None:
-    # So the system alone picks this computer's platform: host_platform() doesn't ask for the
-    # machine type, which takes a WMI query on Windows that every command would wait for.
+    # So host_platform() can pick the platform by the system alone, without the machine type.
     systems = [system for system, _ in PLATFORMS]
     assert len(set(systems)) == len(systems)
 
