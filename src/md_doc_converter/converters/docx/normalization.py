@@ -463,12 +463,20 @@ def markdown_heading_lines(markdown: str) -> dict[int, tuple[int, str]]:
 
 
 def heading_reference_key(value: str) -> str:
-    visible = html.unescape(re.sub(r"<[^>]+>", "", value))
+    r"""The text that the heading *value* shows, casefolded, which repeated headings share: the
+    text of its code and of its escaped characters, such as \<speeds>, without its HTML tags,
+    formatting and link targets."""
+
+    def prose(text: str) -> str:
+        # A tag after an even number of backslashes, which escape each other, is HTML.
+        return html.unescape(re.sub(r"(?<!\\)((?:\\\\)*)<[^>]+>", r"\1", text))
+
+    visible = _syntax.transform_outside_inline_code(value, prose)
     visible = re.sub(r"!?\[((?:\\.|[^\]\\])*)\]\([^)]*\)", r"\1", visible)
     for pattern in (
         r"(?<!\\)(\*\*|__|~~|`+)(.+?)(?<!\\)\1",
         r"(?<!\\)([*_])(.+?)(?<!\\)\1",
     ):
         visible = re.sub(pattern, r"\2", visible)
-    visible = re.sub(r"\\([\\`*_\[\]{}()#+.!|>~-])", r"\1", visible)
+    visible = re.sub(r"\\([\\`*_\[\]{}()#+.!|<>~-])", r"\1", visible)
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", visible)).strip().casefold()

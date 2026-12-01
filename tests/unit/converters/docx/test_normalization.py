@@ -190,6 +190,17 @@ def test_qualification_compares_visible_titles_and_keeps_inline_format() -> None
     assert "## Two - Flow." in result
 
 
+def test_qualification_compares_the_text_of_escaped_angle_brackets_and_code() -> None:
+    # An HTML tag shows no text of its own; escaped angle brackets and code do.
+    text = (
+        "# A\n\n## Set \\<speeds>\n\n## Use `<a>`\n\n## H<sub>2</sub>O\n\n"
+        "# B\n\n## Set \\<modes>\n\n## Use `<b>`\n\n## H2O\n"
+    )
+    result, changes = _navigation.qualify_duplicate_headings(text)
+    assert result == text.replace("## H<sub>", "## A - H<sub>").replace("## H2O", "## B - H2O")
+    assert len(changes) == 2
+
+
 def test_qualification_cannot_create_title_collisions() -> None:
     text = (
         "# Parent\n\n## Flow\n\n# Other\n\n## Flow\n\n"
