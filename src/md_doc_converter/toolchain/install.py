@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import os
 import platform
 import shutil
@@ -171,7 +172,9 @@ def _download(archive: Archive, destination: Path) -> None:
             destination.open("wb") as output,
         ):
             shutil.copyfileobj(response, output)
-    except OSError as error:  # Includes URLError and timeouts.
+    except (OSError, http.client.HTTPException) as error:
+        # OSError includes URLError and timeouts; HTTPException, an answer that is not valid HTTP
+        # or that stops before its last chunk.
         raise SetupError(
             f"cannot download {archive.url}: {error}. Download {archive.file} another way, put "
             "it in a folder and run `md-doc-converter setup --downloads FOLDER`"

@@ -48,6 +48,7 @@ from tests.support.fake_tools import (
     write_executable,
     write_packages,
 )
+from tests.support.web_server import WebServer
 
 # The root of the file system that holds the current folder: / or a drive such as C:\.
 ROOT = Path(Path.cwd().anchor)
@@ -706,6 +707,19 @@ def test_download_failure_suggests_a_downloads_folder(
     tools = Toolchain(tmp_path / "home")
     with pytest.raises(install.SetupError, match="--downloads FOLDER"):
         install.install_executable(tools, install.PANDOC, force=False)
+    assert not tools.pandoc.exists()
+
+
+def test_a_download_cut_off_suggests_a_downloads_folder(web: WebServer, tmp_path: Path) -> None:
+    # The answer's chunks stop before the archive ends, as when a proxy drops the connection.
+    archive = replace(install.PANDOC, url=f"{web.url}/{install.PANDOC.file}")
+    web.raw[f"/{archive.file}"] = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n400\r\n" + b"x" * 10
+    )
+    tools = Toolchain(tmp_path / "home")
+    cannot_download = rf"^cannot download {re.escape(archive.url)}: .+--downloads FOLDER`$"
+    with pytest.raises(install.SetupError, match=cannot_download):
+        install.install_executable(tools, archive, force=False)
     assert not tools.pandoc.exists()
 
 
