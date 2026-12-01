@@ -887,8 +887,10 @@ def test_paragraphs_pandoc_reads_as_headings_are_not_list_items(convert: Convert
         styles=(contents,),
         extras={"word/numbering.xml": numbering_xml()},
     )
+    assert re.search(r"^# Contents$", result, re.MULTILINE)
+    # Alpha's number is left out: Word numbers Contents in the same list, as 7, and Alpha 8.
+    assert re.search(r"^\d+\.\s+Alpha$", result, re.MULTILINE)
     assert report.status("lists") == "applied"
-    assert "Contents" in result
     assert "lists:" not in warnings
 
 
