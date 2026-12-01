@@ -21,7 +21,8 @@ from md_doc_converter.converters.docx.models import (
 from md_doc_converter.converters.docx.prepare import MISSING_BOOKMARK
 from md_doc_converter.converters.docx.tree import Element, JSONValue
 
-# Content that shows something, so that a bookmark before it is not at the next heading.
+# Content that shows something: a bookmark before it, or after it in its paragraph, is not at
+# the next heading.
 _VISIBLE = frozenset({"Code", "Math", "Image", "CodeBlock", "RawBlock", "Table"})
 
 
@@ -31,26 +32,28 @@ def _anchor(span: Element) -> str | None:
     return _tree.text(identity) if "anchor" in _tree.items(classes) and identity else None
 
 
-def _events(blocks: JSONValue) -> Iterator[tuple[Element, bool, str | None]]:
-    """Each element in document order, whether it is in a table, and the key of the body
-    heading that holds it, if any."""
-    stack: list[tuple[JSONValue, bool, str | None]] = [(blocks, False, None)]
+def _events(blocks: JSONValue) -> Iterator[tuple[Element, bool, str | None, int | None]]:
+    """Each element in document order, whether it is in a table, the key of the body heading
+    that holds it, if any, and the identity of the paragraph that holds it, if any."""
+    stack: list[tuple[JSONValue, bool, str | None, int | None]] = [(blocks, False, None, None)]
     while stack:
-        value, in_table, heading = stack.pop()
+        value, in_table, heading, paragraph = stack.pop()
         if isinstance(value, dict) and isinstance(value.get("t"), str):
             element = _tree.node(value)
-            yield element, in_table, heading
+            yield element, in_table, heading, paragraph
             if element["t"] == "Table":
                 in_table = True
             elif element["t"] == "Header" and not in_table:
                 heading = _tree.text(_tree.items(_tree.items(element["c"])[1])[0])
+            elif element["t"] in {"Para", "Plain"}:
+                paragraph = id(element)
             children: list[JSONValue] = list(value.values())
         elif isinstance(value, list):
             children = value
         else:
             continue
         stack.extend(
-            (child, in_table, heading)
+            (child, in_table, heading, paragraph)
             for child in reversed(children)
             if isinstance(child, (list, dict))
         )
@@ -92,7 +95,9 @@ def collect_navigation(
     current: str | None = None
     pending: list[str] = []
     spans: set[str] = set()
-    for element, in_table, heading in _events(blocks):
+    # The paragraphs, by identity, that have shown something so far.
+    shown: set[int] = set()
+    for element, in_table, heading, paragraph in _events(blocks):
         name = element["t"]
         if name == "Header" and in_table:
             key = _tree.text(_tree.items(_tree.items(element["c"])[1])[0])
@@ -115,13 +120,17 @@ def collect_navigation(
             spans.add(bookmark)
             if heading is not None:
                 sections[bookmark] = BookmarkSection(heading, True)
-            elif in_table:
+            elif in_table or paragraph in shown:
+                # A bookmark after what its paragraph shows is at that paragraph.
                 sections[bookmark] = BookmarkSection(current, False)
             else:
-                # A bookmark with nothing visible before the next heading is at that heading,
-                # as when Enter at the start of a heading leaves its bookmark above it.
+                # A bookmark with nothing visible from the start of its paragraph to the next
+                # heading is at that heading, as when Enter at the start of a heading leaves
+                # its bookmark above it.
                 pending.append(bookmark)
         elif name in _VISIBLE or (name == "Str" and _tree.text(element["c"]).strip()):
+            if paragraph is not None:
+                shown.add(paragraph)
             for bookmark in pending:
                 sections[bookmark] = BookmarkSection(current, False)
             pending.clear()

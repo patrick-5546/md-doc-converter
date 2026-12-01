@@ -76,8 +76,6 @@ def test_preamble_heading_body_and_table_bookmarks_lead_to_their_sections(
 def test_bookmarks_with_nothing_shown_before_a_heading_lead_to_it(
     tmp_path: Path, pandoc: str
 ) -> None:
-    ending = paragraph("Text that ends with a bookmark")
-    ending.append(start("_End"))
     found, _blocks, _report = navigate(
         [
             paragraph("First", "Heading1"),
@@ -87,17 +85,29 @@ def test_bookmarks_with_nothing_shown_before_a_heading_lead_to_it(
             paragraph("Text"),
             bookmark("_Before", ""),
             table(row(cell("Cell")), columns=1),
-            ending,
             paragraph("Last", "Heading2"),
         ],
         tmp_path,
         pandoc,
     )
-    _first, target, last = (heading.key for heading in found.headings)
+    _first, target, _last = (heading.key for heading in found.headings)
     sections = found.bookmark_sections
     assert sections["_Empty"] == BookmarkSection(target, True)
     assert sections["_Before"] == BookmarkSection(target, False)
-    assert sections["_End"] == BookmarkSection(last, True)
+
+
+def test_a_bookmark_at_the_end_of_a_sections_last_paragraph_stays_in_its_section(
+    tmp_path: Path, pandoc: str
+) -> None:
+    # Nothing shows after it before the next heading, but it is at its paragraph.
+    ending = paragraph("Text that ends with a bookmark")
+    ending.append(start("_End"))
+    found, _blocks, _report = navigate(
+        [paragraph("First", "Heading1"), ending, paragraph(""), paragraph("Next", "Heading1")],
+        tmp_path,
+        pandoc,
+    )
+    assert found.bookmark_sections["_End"] == BookmarkSection(found.headings[0].key, False)
 
 
 def test_a_range_that_holds_prose_before_a_heading_stays_in_its_section(
