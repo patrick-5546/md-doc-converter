@@ -5,10 +5,11 @@ self-hosted-runner:
   labels:
     - ubuntu-26.04
 
-# Nor does it know GitHub's self-repository syntax for a reusable workflow, `uses: $/...`, which
-# zizmor asks for in place of `./...`; remove this once a release does
+# Nor does it know GitHub's self-repository syntax for an action or a reusable workflow,
+# `uses: $/...`, which zizmor asks for in place of `./...`; remove these once a release does
 # (https://github.com/rhysd/actionlint/issues/711).
 paths:
   .github/workflows/*.yml:
     ignore:
       - 'reusable workflow call "\$/[^"]+" at "uses" is not following the format'
+      - 'specifying action "\$/[^"]+" in invalid format because ref is missing'

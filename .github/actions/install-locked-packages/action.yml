@@ -1,0 +1,16 @@
+name: Install the locked packages
+description: Install the packages that uv.lock pins into .venv, retrying a failed download.
+runs:
+  using: composite
+  steps:
+    - name: Install the locked packages
+      # uv builds actionlint-py from its source, which downloads actionlint from GitHub, a
+      # download that sometimes fails; uv checks every package against uv.lock's hashes.
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          uv sync && exit 0
+          echo "::warning::Installing the locked packages failed (attempt $attempt of 3)"
+          sleep 15
+        done
+        exit 1
