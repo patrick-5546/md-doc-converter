@@ -163,7 +163,7 @@ class Console:
             if self.verbosity == "quiet" or not self.terminal:
                 return
             line = f"{self.command}: {text}"
-            width = shutil.get_terminal_size().columns - 1
+            width = self._columns() - 1
             self._status = line if len(line) <= width else line[: max(width - 3, 0)] + "..."
             self.stream.write(_CLEAR_LINE + self._status)
             self.stream.flush()
@@ -208,6 +208,14 @@ class Console:
             self.stream.write(_CLEAR_LINE)
             self.stream.flush()
             self._status = ""
+
+    def _columns(self) -> int:
+        """How wide the stream's terminal is, or else standard output's, as shutil finds it."""
+        try:
+            columns = os.get_terminal_size(self.stream.fileno()).columns
+        except AttributeError, OSError, ValueError:
+            columns = 0
+        return columns or shutil.get_terminal_size().columns
 
     def _write(self, line: str) -> None:
         with self._lock:

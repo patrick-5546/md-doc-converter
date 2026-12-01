@@ -23,6 +23,10 @@ class Terminal(io.StringIO):
     def isatty(self) -> bool:
         return True
 
+    @override
+    def fileno(self) -> int:
+        return 2
+
 
 def answering(answer: bool) -> Callable[[TextIO], bool]:
     """A stand-in for whether a terminal acts on escape codes, which gives *answer*."""
@@ -33,10 +37,24 @@ def answering(answer: bool) -> Callable[[TextIO], bool]:
     return acts_on_escape_codes
 
 
+def sized(columns: int) -> Callable[[int], os.terminal_size]:
+    """A stand-in for os.get_terminal_size: standard error is a terminal *columns* wide, and no
+    other descriptor is one."""
+
+    def get_terminal_size(fd: int = 1) -> os.terminal_size:
+        if fd != 2:
+            raise OSError(25, "Inappropriate ioctl for device")
+        return os.terminal_size((columns, 24))
+
+    return get_terminal_size
+
+
 @pytest.fixture
 def terminal(monkeypatch: pytest.MonkeyPatch) -> Terminal:
-    """A terminal that acts on escape codes, as a Windows console does once asked to."""
+    """A terminal 80 columns wide that acts on escape codes, as a Windows console does once
+    asked to."""
     monkeypatch.setattr(_console, "_acts_on_escape_codes", answering(True))
+    monkeypatch.setattr(_console.os, "get_terminal_size", sized(80))
     return Terminal()
 
 
@@ -198,11 +216,14 @@ def test_without_a_terminal_there_is_no_status_line() -> None:
     assert stream.getvalue() == ""
 
 
-def test_a_long_status_is_cut_to_the_terminal_width(
+def test_a_long_status_is_cut_to_the_width_of_its_terminal(
     monkeypatch: pytest.MonkeyPatch, terminal: Terminal
 ) -> None:
+    # The status line is on standard error's terminal; standard output's, which may be another
+    # or none, is wider.
     monkeypatch.setenv("TERM", "xterm")
-    monkeypatch.setattr(_console.shutil, "get_terminal_size", lambda: os.terminal_size((20, 5)))
+    monkeypatch.setattr(_console.os, "get_terminal_size", sized(20))
+    monkeypatch.setattr(_console.shutil, "get_terminal_size", lambda: os.terminal_size((80, 24)))
 
     Console("md-to-html", stream=terminal).status("preparing docs/a-very-long-name.md")
 
