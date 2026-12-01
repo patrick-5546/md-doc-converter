@@ -814,16 +814,20 @@ def render_tables(
     math: MathSyntax,
     report: TransformReport,
     notes: re.Pattern[str] | None = None,
+    counts: TableCounts | None = None,
 ) -> TableCounts:
-    """Write each table that is not in another table as a pipe table or minimal HTML.
+    """Write each table that is not in another table as a pipe table or minimal HTML, and
+    return the counts, in *counts* if given.
 
     Pandoc writes the tables as HTML in one run, and render_source_table makes each one
     Markdown when Markdown can hold it, with its references to *notes*, which are
     placeholders, as footnotes. A reference that HTML keeps is a letter instead, a, b and on
     down the page, which no footnote's number can be. A table it cannot render is left to
-    Pandoc's GFM writer, without Word's column widths.
+    Pandoc's GFM writer, without Word's column widths. Each placeholder, which stands for
+    content of a cell such as math, and each table whose notes follow it go into the counts
+    as soon as they are made, so that they are kept even if this fails.
     """
-    counts = TableCounts()
+    counts = TableCounts() if counts is None else counts
     found = [
         element
         for element in _tree.walk(blocks, skip=frozenset({"Table"}))

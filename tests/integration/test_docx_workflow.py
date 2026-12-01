@@ -4162,6 +4162,72 @@ def test_a_failing_layer_is_reported_and_the_rest_is_published(
     assert report.status("checks") == "applied"
 
 
+def _fail_at_table(number: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the tables transform fail at its *number*th table, with an error that it does not
+    catch for that table alone."""
+    rendered: list[ET.Element] = []
+    render = _tables.render_source_table
+
+    def fail(source: ET.Element, notes: re.Pattern[str] | None = None) -> _models.TableRendering:
+        rendered.append(source)
+        if len(rendered) == number:
+            raise RuntimeError("synthetic table failure")
+        return render(source, notes)
+
+    monkeypatch.setattr(_tables, "render_source_table", fail)
+
+
+@pytest.mark.parametrize(
+    ("failing", "status"),
+    [
+        pytest.param(1, "not applied", id="first-table"),
+        pytest.param(2, "partial", id="second-table"),
+    ],
+)
+def test_a_failing_tables_transform_keeps_the_equations_in_tables(
+    failing: int, status: str, convert: Converter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def equation_table() -> ET.Element:
+        formula = ET.Element(M + "oMath")
+        ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x+1"
+        return table(row(cell("Name"), cell("Value")), row(cell("a"), cell(paragraph_of(formula))))
+
+    _fail_at_table(failing, monkeypatch)
+    result, report, _warnings = convert.reported(
+        [equation_table(), paragraph("Between"), equation_table()]
+    )
+    assert result.count("$`x + 1`$") == 2, result
+    assert "DOCXTOMDCELL" not in result
+    assert report.status("tables") == status
+    assert report.records["tables"].failure == "RuntimeError: synthetic table failure"
+    assert report.status("checks") == "applied"
+
+
+def test_a_table_written_before_the_tables_transform_fails_keeps_its_notes_and_equations(
+    convert: Converter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    formula = ET.Element(M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x+1"
+    _fail_at_table(2, monkeypatch)
+    result, report, _warnings = convert.reported(
+        [
+            # The heading keeps the first table HTML: its note follows the table, after a
+            # letter, and the paragraph that refers to a note is Markdown, equation and all.
+            table(
+                row(cell(_noted(paragraph("Scope", "Heading2"), 1)), cell("x")),
+                row(cell(_noted(paragraph_of(formula), 2)), cell("y")),
+            ),
+            table(row(cell("Name"), cell("Value")), row(cell("a"), cell("b"))),
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras=_footnotes("Scope note", "Equation note"),
+    )
+    assert "<td>\n\n$`x + 1`$[^1]\n\n</td>" in result
+    assert "</table>\n\n<sup>a</sup> Scope note\n" in result
+    assert result.endswith("\n[^1]: Equation note\n")
+    assert report.status("tables") == "partial"
+
+
 def test_heading_level_seven_is_kept_as_a_paragraph(convert: Converter) -> None:
     deep = paragraph("Level seven")
     properties = ET.Element(W + "pPr")
