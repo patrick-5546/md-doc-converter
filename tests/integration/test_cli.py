@@ -274,9 +274,9 @@ def test_respect_gitignore_outside_a_git_work_tree_warns_only_when_requested(
     outside.mkdir()
     (outside / "page.md").write_text("# Page\n", encoding="utf-8")
     quiet = run_cli("md-to-html", str(outside))
-    assert "WARNING" not in quiet.stderr
+    assert "md-to-html: warning:" not in quiet.stderr
     explicit = run_cli("md-to-html", str(outside), "--respect-gitignore")
-    assert "--respect-gitignore had no effect" in explicit.stderr
+    assert "md-to-html: warning: --respect-gitignore had no effect" in explicit.stderr
 
 
 def test_csv_to_md_writes_beside_the_source_by_default(
