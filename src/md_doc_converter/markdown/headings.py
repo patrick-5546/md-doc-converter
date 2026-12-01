@@ -190,7 +190,7 @@ def _inline_text(value: object) -> str:
     if tag in {"Code", "Math"} and isinstance(content, list) and len(content) >= 2:
         text = content[1]
         return text if isinstance(text, str) else ""
-    if tag in {"Emph", "Strong", "Strikeout", "Superscript", "Subscript", "SmallCaps"}:
+    if tag in {"Emph", "Strong", "Underline", "Strikeout", "Superscript", "Subscript", "SmallCaps"}:
         return _inline_text(content)
     if tag in {"Quoted", "Cite"} and isinstance(content, list) and len(content) >= 2:
         return _inline_text(content[1])

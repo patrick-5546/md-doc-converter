@@ -22,7 +22,7 @@ import pytest
 
 from md_doc_converter import console as _console
 from md_doc_converter.markdown import preprocess
-from md_doc_converter.markdown.document import READER, MarkdownError
+from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.file_paths import url_path
 from md_doc_converter.markdown.headings import HeadingError
 from md_doc_converter.pandoc import JSONValue
@@ -463,6 +463,21 @@ def test_the_title_is_the_level_1_heading_that_the_document_opens_with(
         given,
         {},
     ]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        pytest.param("# The [main]{.underline} unit", id="underline-class"),
+        pytest.param('# The <span class="underline">main</span> unit', id="underline-span"),
+    ],
+)
+def test_the_title_keeps_underlined_words(heading: str, pandoc: str) -> None:
+    document = MarkdownDocument(f"{heading}\n", pandoc=pandoc).ast
+
+    assert render.titled(document)["meta"] == {
+        "pagetitle": {"t": "MetaString", "c": "The main unit"}
+    }
 
 
 def test_embedded_image_data_goes_into_the_html_after_pandoc(
