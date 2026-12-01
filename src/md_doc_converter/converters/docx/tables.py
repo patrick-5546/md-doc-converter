@@ -327,7 +327,9 @@ def compact_table_row(line: str) -> str:
 
 def _table_text(value: str | None) -> str:
     text = re.sub(r"\s+", " ", value or "")
-    return re.sub(r"([\\`*_\[\]|])", r"\\\1", html.escape(text, quote=False))
+    escaped = re.sub(r"([\\`*_\[\]|])", r"\\\1", html.escape(text, quote=False))
+    # Pandoc reads two tildes or more in a row as strikethrough, and writes one unescaped.
+    return re.sub(r"~(?=~)|(?<=~)~", r"\\~", escaped)
 
 
 # Emphasis tags, and the Markdown delimiters and HTML tag that write them.

@@ -363,6 +363,14 @@ def test_sub_sup_mark_and_u_stay_tags_in_a_markdown_table(pandoc: str) -> None:
     assert "".join(next(tree.iter("u")).itertext()) == "a|b *c*"
 
 
+def test_two_tildes_in_a_cell_read_back_as_text(pandoc: str) -> None:
+    rendered = _render_cell("~~old~~")
+    assert rendered.markdown
+    tree = _reference.pandoc_html(rendered.text, pandoc)
+    assert not list(tree.iter("del"))
+    assert "~~old~~" in "".join(tree.itertext())
+
+
 @pytest.mark.parametrize(
     ("markup", "cell"),
     [
