@@ -33,8 +33,7 @@ if TYPE_CHECKING:
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
-# Text around a number in its format: brackets, which show only the symbol of a currency, such
-# as the € of [$€-2], and spaces, also after a backslash.
+# Text around a number in its format: brackets and spaces, also after a backslash.
 _AROUND = r"(?:\[[^\]]*\]|\\? )*"
 # The number formats written as Excel shows them: digits with or without a thousands
 # separator, decimals, and a percent sign or an exponent, with that text around them. Others
@@ -43,11 +42,9 @@ _DIGITS = re.compile(
     rf"(?P<before>{_AROUND})(?P<group>#,##)?0(?:\.(?P<decimals>0+))?"
     rf"(?:(?P<percent>%)|(?P<exponent>E\+00))?(?P<after>{_AROUND})"
 )
-# A bracket in a number format: the symbol of a currency, such as the € of [$€-2], or nothing,
-# as for a color, a condition or a locale alone, such as [$-409].
+# A bracket in a number format, which shows at most a currency's symbol, such as the € of [$€-2].
 _SYMBOL = re.compile(r"\[(?:\$(?P<symbol>[^\]-]*)(?:-[^\]]*)?|[^\]]*)\]")
-# The condition of a format section, such as [<1] or [>=100], which chooses the numbers that it
-# shows, and its comparisons.
+# The condition of a format section, such as [<1], which chooses the numbers that it shows.
 _CONDITION = re.compile(
     r"\[(?P<comparison><>|<=|>=|<|>|=)(?P<limit>-?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?)\]",
     re.IGNORECASE,
@@ -63,10 +60,8 @@ _COMPARISONS = {
 # The color or condition of a format section, such as [Red], and a locale, such as [$-409],
 # but not an elapsed time, such as [h].
 _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
-# An elapsed-time format, such as [h]:mm:ss, [h]:mm or [mm]:ss: its first unit, in brackets,
-# counts the whole duration, the others what is left of it, and decimals follow the seconds.
+# An elapsed-time format, such as [h]:mm:ss.
 _DURATION = re.compile(r"\[(h+|m+|s+)\]((?::mm?)?(?::ss?)?)(?:\.(0{1,3}))?", re.IGNORECASE)
-# The seconds in each unit of a duration.
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 # The decimals of a second in a time format, such as the .000 of hh:mm:ss.000, outside the
 # quoted text, escaped characters and brackets of a format.
@@ -151,12 +146,10 @@ def _section(value: Decimal, sections: list[str]) -> str | None:
     General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
-    the first of the first three sections whose condition it meets: a first section without one
-    has [>0], and a later one without one takes every number. A number that none takes, which
-    Excel shows as #####, is written as General, and so is a negative number that Excel shows
-    without its minus sign, as in a section for negative numbers: in a section whose condition
-    only negative numbers meet, such as [<0], and in the second of two sections when it has no
-    condition and the first's is not [=n], or [>n] or [>=n] for an n of zero or more.
+    the first of the first three sections whose condition it meets. A first section without a
+    condition has [>0], and a later one takes every number. A number that none takes, which
+    Excel shows as #####, is written as General. So is a negative number that Excel shows
+    without its minus sign, as in a section for negative numbers.
     """
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
@@ -249,9 +242,7 @@ def _duration(value: datetime.timedelta, number_format: str) -> str:
 
 def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
     """*value*, a date and time or a time of day, as ISO 8601 writes it, rounded as Excel rounds
-    it to the decimals of a second that *number_format* shows, such as the .000 of
-    hh:mm:ss.000, and written with them; without them, a time is rounded to the second and
-    written to the minute when its seconds are zero, and a date at midnight alone."""
+    it to the decimals of a second that *number_format* shows, and written with them."""
     section = _LITERALS.sub("", number_format.partition(";")[0])
     decimals = max(map(len, _SUBSECONDS.findall(section)), default=0)
     moment = (
@@ -281,9 +272,7 @@ def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
 
 
 def _shown(cell: Cell | MergedCell) -> str:
-    """The text of *cell* as Excel shows it: TRUE or FALSE, a number in its number format, a
-    duration in its elapsed-time format, such as [h]:mm, a date or time as ISO 8601 writes it,
-    with the decimals of a second that its format shows, and any other value as it is."""
+    """The text of *cell*, as docs/excel-and-csv.md's "Cell contents" describes."""
     value = cell.value
     if value is None:
         return ""

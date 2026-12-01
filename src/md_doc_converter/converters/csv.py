@@ -35,11 +35,10 @@ def detect_delimiter(text: str) -> str:
 
 
 def csv_to_md(csv_path: Path, delimiter: str | None = None) -> str:
-    """The page for the CSV file *csv_path*, or "" when it holds no text; *delimiter* is
+    """The page for the CSV file *csv_path*, or "" when it holds no text. *delimiter* is
     detected from its header line unless given.
 
-    A file that is not UTF-8, that the csv module cannot read or that has a row wider than its
-    header raises ValueError, which names the file.
+    A file that it cannot convert raises ValueError, which names the file.
     """
     try:
         # Excel's "CSV UTF-8" starts the file with a byte-order mark, which is not data.

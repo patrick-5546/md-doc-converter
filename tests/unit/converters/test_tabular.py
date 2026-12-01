@@ -394,7 +394,6 @@ def test_a_header_with_semicolons_and_tabs_keeps_its_columns_through_csv(tmp_pat
         direct = (tmp_path / "md" / name).read_text(encoding="utf-8").splitlines()
         two_steps = (tmp_path / "csv" / name).read_text(encoding="utf-8").splitlines()
         assert two_steps[4:] == direct[4:]
-    # csv-to-md detects the delimiter from what the header line holds outside quotes.
     assert (tmp_path / "csv" / "Signals.csv").read_bytes() == (
         b'"Signal; alias; old name","Width\tin bits"\r\nready,1\r\n'
     )
@@ -438,7 +437,6 @@ def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path
         (1234.5, "[$€-2]\\ #,##0.00", "€ 1,234.50"),
         (1234.5, "#,##0.00\\ [$€-1]", "1,234.50 €"),
         (1234.5, "[$CHF-100C] #,##0.00", "CHF 1,234.50"),
-        # The minus sign comes first, as Excel shows it.
         (-1234.5, "[$$-409]#,##0.00", "-$1,234.50"),
         # A locale without a currency shows nothing.
         (1234.5, "[$-409]#,##0.00", "1,234.50"),
@@ -452,15 +450,12 @@ def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
         (5, "[<1]0.00;0", "5"),
         (-5, "[<1]0.00;0", "-5.00"),
         (150, "[Red][<=100]0.0;[Blue][>100]0", "150"),
-        # What meets neither condition takes the third section, and in a format of two, General,
-        # where Excel shows #####.
         (5.25, "[>=100]0;[<=-100]0.0;0.000", "5.250"),
         (-5.25, "[>=100]0;[<=-100]0.0;0.000", "-5.250"),
         (5.25, "[>=100]0;[<=-100]0.0", "5.25"),
         # Without a condition, the first section is for numbers above zero.
         (0, "0.0;[=-1]0.0;0.000", "0.000"),
-        # Excel shows a negative number without its minus sign, as in a section for negative
-        # numbers, where only negative numbers meet the condition; it is written as General.
+        # A section whose condition only negative numbers meet drops the minus sign.
         (-1, "0.0;[=-1]0.0;0.000", "-1"),
         (-150, "[>=100]0;[<=-100]0.0;0.000", "-150"),
         # So does a second section of two without a condition, after most conditions.
@@ -477,21 +472,18 @@ def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
         (hours, "[h]:mm", "36:15"),
         (datetime.timedelta(minutes=90, seconds=5), "[mm]:ss", "90:05"),
         (datetime.timedelta(minutes=5), "[hh]:mm", "00:05"),
-        # Excel rounds to the second where it shows none, and to the decimals that it shows.
         (datetime.timedelta(hours=1, minutes=59, seconds=59, milliseconds=500), "[h]:mm", "2:00"),
         (datetime.timedelta(seconds=75, milliseconds=125), "[m]:ss.00", "1:15.13"),
         (datetime.timedelta(seconds=75, milliseconds=125), "[ss].0", "75.1"),
-        # A format with text gives hours and minutes, and the seconds unless they are zero.
         (hours, '[h]" hours"', "36:15"),
         (hours + datetime.timedelta(seconds=5), '[h]" hours"', "36:15:05"),
-        # Excel shows a negative duration only with the 1904 date system, and with its sign.
         (-datetime.timedelta(hours=1, minutes=30), "[h]:mm", "-1:30"),
     ]
     assert values_csv(tmp_path, durations) == [text for *_, text in durations]
 
 
 def test_times_keep_the_decimals_of_a_second_that_their_format_shows(tmp_path: Path) -> None:
-    # The last moment that openpyxl gives of Excel's last day, which is datetime's too.
+    # The last moment that openpyxl gives of Excel's last day.
     last = datetime.datetime(9999, 12, 31, 23, 59, 59, 999_000)
     times = [
         (datetime.time(9, 30, 15, 250_000), "hh:mm:ss.000", "09:30:15.250"),
@@ -502,11 +494,9 @@ def test_times_keep_the_decimals_of_a_second_that_their_format_shows(tmp_path: P
             "yyyy-mm-dd hh:mm:ss.000",
             "2026-11-10 09:30:00.500",
         ),
-        # Excel rounds to the decimals that it shows, and to the second without them.
         (datetime.time(9, 30, 59, 960_000), "h:mm:ss.0", "09:31:00.0"),
         (datetime.time(9, 30, 15, 600_000), "h:mm:ss", "09:30:16"),
         (datetime.datetime(2026, 11, 10, 23, 59, 59, 700_000), "m/d/yyyy h:mm:ss", "2026-11-11"),
-        # It has no next day to round into, so its fraction is cut.
         (last, "m/d/yyyy h:mm:ss", "9999-12-31 23:59:59"),
         (last, "m/d/yyyy h:mm:ss.0", "9999-12-31 23:59:59.9"),
     ]
@@ -910,10 +900,8 @@ def test_csv_to_md_reports_a_missing_input(tmp_path: Path) -> None:
     ("name", "output"),
     [
         pytest.param("notes.md", None, id="markdown"),
-        # notes.MD's page is notes.md, which is notes.MD itself where the file system ignores
-        # case, as macOS's and Windows's do by default.
+        # notes.MD's page is notes.md, which is notes.MD itself where the file system ignores case.
         pytest.param("notes.MD", None, id="other-case"),
-        # The folder new/.. is the input's folder once new/ exists, as writing would make it.
         pytest.param("notes.md", "new/..", id="output-folder"),
     ],
 )
@@ -937,7 +925,7 @@ def test_csv_to_md_never_writes_a_page_over_its_input(
 def test_csv_to_md_checks_every_page_before_writing_any(tmp_path: Path) -> None:
     for name in ("a.csv", "b.csv"):
         (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
-    # Where b.csv's page would go, a link to b.csv: a hard link, which every system can make.
+    # Where b.csv's page would go, a hard link to b.csv.
     (tmp_path / "b.md").hardlink_to(tmp_path / "b.csv")
 
     with pytest.raises(SystemExit, match=r"b\.csv: its page would replace it$"):
