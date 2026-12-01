@@ -3894,11 +3894,25 @@ def test_word_editing_protection_and_classification_metadata_remain_in_bundle(
         b'<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
         b'<w:documentProtection w:edit="readOnly" w:enforcement="1"/></w:settings>'
     )
-    write_docx(source, [paragraph("Protected source")], extras={"word/settings.xml": protection})
+    # A made-up sensitivity label, which Office keeps among the custom properties.
+    label = (
+        b"<Properties"
+        b' xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"'
+        b' xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+        b'<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2"'
+        b' name="MSIP_Label_00000000-0000-0000-0000-000000000000_Enabled">'
+        b"<vt:lpwstr>true</vt:lpwstr></property></Properties>"
+    )
+    write_docx(
+        source,
+        [paragraph("Protected source")],
+        extras={"word/settings.xml": protection, "docProps/custom.xml": label},
+    )
     diagnostics = tmp_path / "diagnostics"
     _pipeline.convert_docx(source, keep_intermediates=diagnostics)
     with zipfile.ZipFile(diagnostics / "prepared.docx") as archive:
         assert archive.read("word/settings.xml") == protection
+        assert archive.read("docProps/custom.xml") == label
 
 
 def test_one_level_lists_in_table_cells_become_lines(convert: Converter) -> None:
