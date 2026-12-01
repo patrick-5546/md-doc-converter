@@ -132,7 +132,9 @@ make test-render  # render suite; installs the toolchain first
 `uv run`, which each task uses, creates or updates `.venv` from `uv.lock` first,
 so every checker is a locked development dependency. Their settings are in
 `pyproject.toml`; `.editorconfig` gives editors the indentation and line
-endings.
+endings. To try the command as users get it, install the checkout with
+`uv tool install .`, which replaces an installed md-doc-converter, and run it
+outside the checkout.
 
 On macOS, the tasks stop at once under its own make, GNU make 3.81, which is
 too old. Install a newer one with `brew install make`, which names it `gmake`;
@@ -292,21 +294,6 @@ job runs its checks with bash on all of them.
 The ruleset on `main` requires each job's check by its name, such as "Lint and
 core tests (Linux)", so renaming, adding or removing a job also changes the
 ruleset's required checks, in the repository's settings.
-
-## Building
-
-`make build` writes the wheel and sdist to `dist/` with
-`uv build --no-sources`, as the `build` job does: `--no-sources` builds the
-package as other build front ends would, without uv's `tool.uv.sources`. The
-wheel contains only the `md_doc_converter` package with its assets, PDF printer
-and npm manifests, and its metadata the license. To try the command as users
-get it, install a build, or the checkout itself with `uv tool install .`, which
-replaces an installed md-doc-converter, and run it outside the checkout:
-
-```sh
-uv tool install dist/md_doc_converter-*.whl
-md-doc-converter --version
-```
 
 ## Releasing
 

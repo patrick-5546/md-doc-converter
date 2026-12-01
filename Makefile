@@ -28,8 +28,7 @@ export MD_DOC_CONVERTER_HOME ?= $(CURDIR)/.toolchain
 UV_RUN := uv run
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-pandoc doctor format lint test test-render test-all coverage build \
-	lock-npm
+.PHONY: help setup setup-pandoc doctor format lint test test-render test-all coverage lock-npm
 
 # Python, which uv runs on every system, lists the tasks without updating .venv first.
 help: ## List the tasks
@@ -70,9 +69,6 @@ test-all: test test-render ## Both suites
 
 coverage: setup-pandoc ## Core suite's line and branch coverage, with the lines it misses
 	$(UV_RUN) pytest -n auto --cov --cov-report=term-missing:skip-covered
-
-build: ## Build the wheel and sdist into dist/, as a release does
-	uv build --no-sources
 
 lock-npm: ## Refresh package-lock.json after editing the bundled package.json
 	cd src/md_doc_converter/toolchain && npm install --package-lock-only --ignore-scripts \
