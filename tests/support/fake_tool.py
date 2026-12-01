@@ -14,8 +14,9 @@ completes, but not of pandoc's ``--to=json`` runs; and writes the files that the
   displayed; and otherwise writes a placeholder PDF, as the PDF printer would;
 - npm installs the package files that rendering reads, with the scripts of mermaid-cli's mmdc
   and Puppeteer's command line;
-- mmdc writes each diagram's text as its SVG, or a diagram that is SVG as it is, and fails on a
-  diagram that contains ``FAIL``;
+- mmdc finds the diagrams in Markdown as mermaid-cli does, each ending at the first line that
+  ends with three backticks or colons; writes each diagram's text as its SVG, or a diagram that
+  is SVG as it is; and fails on a diagram that contains ``FAIL``;
 - puppeteer installs a browser executable.
 
 Setting ``FAKE_TOOL_FAIL`` to a tool's name makes its other calls exit with status 3, unrecorded.
@@ -88,7 +89,14 @@ def _mmdc(arguments: list[str], record: dict[str, object]) -> int:
     source = Path(_option(arguments, "--input")).read_text(encoding="utf-8")
     output = Path(_option(arguments, "--output"))
     if "--artefacts" in arguments:
-        diagrams = re.findall(r"^```mermaid\n(.*?)\n```$", source, re.DOTALL | re.MULTILINE)
+        diagrams = [
+            diagram.removesuffix("\n")
+            for diagram in re.findall(
+                r"^[^\S\n]*[`:]{3}mermaid[^\S\n]*\r?\n([\s\S]*?)[`:]{3}[^\S\n]*$",
+                source,
+                re.MULTILINE,
+            )
+        ]
         artefacts = Path(_option(arguments, "--artefacts"))
         images = [
             artefacts / f"{output.stem}-{number}.svg" for number in range(1, len(diagrams) + 1)

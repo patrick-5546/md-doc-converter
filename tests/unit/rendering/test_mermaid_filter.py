@@ -174,15 +174,22 @@ def test_a_failing_diagram_is_named_with_the_mermaid_message(
     assert all("--artefacts" not in call for call in calls[1:])
 
 
-def test_a_diagram_with_a_fence_line_renders_on_its_own(
-    convert: Convert, mmdc: Path, fake_tools: FakeTools
+@pytest.mark.parametrize(
+    "diagram",
+    [
+        pytest.param("flowchart LR\n```", id="fence-line"),
+        pytest.param("flowchart LR\n  %% a ratio of 1:::\n  A --> B", id="ending-in-colons"),
+        pytest.param("flowchart LR\n  %% quoted with ```\n  A --> B", id="ending-in-backticks"),
+    ],
+)
+def test_a_diagram_with_a_line_that_ends_like_a_fence_renders_on_its_own(
+    diagram: str, convert: Convert, mmdc: Path, fake_tools: FakeTools
 ) -> None:
-    result = convert(
-        "````mermaid\nflowchart LR\n```\n````\n\n```mermaid\nflowchart TD\n```\n", mmdc
-    )
+    # In Markdown, mmdc would end the diagram at that line.
+    result = convert(f"````mermaid\n{diagram}\n````\n\n```mermaid\nflowchart TD\n```\n", mmdc)
     assert result.returncode == 0, result.stderr
     assert [image["svg"] for image in images(json.loads(result.stdout))] == [
-        "<svg>flowchart LR\n```</svg>",
+        f"<svg>{diagram}</svg>",
         "<svg>flowchart TD</svg>",
     ]
     batch, alone = mmdc_calls(fake_tools)

@@ -14,8 +14,9 @@
 -- it was rendered, or reach addresses inside the network.
 
 local IMAGE_CLASS = "mermaid-diagram"
--- In Markdown input, mmdc ends a diagram at a line of three backticks or colons.
-local FENCE_LINE = "\n[ \t]*[`:][`:][`:][ \t]*\n"
+-- In Markdown input, mmdc ends a diagram at the first line that ends with three backticks or
+-- colons, in any mix, so a diagram with such a line renders on its own.
+local FENCE_END = "[`:][`:][`:][ \t]*\n"
 -- The alt text for each type of diagram, which Mermaid names in its SVG's aria-roledescription.
 local DIAGRAM_TYPES = {
   agentflow = "Agent flow diagram",
@@ -174,7 +175,7 @@ end
 local function render(mmdc, directory, diagrams)
   local together, alone = {}, {}
   for index, diagram in ipairs(diagrams) do
-    local list = ("\n" .. diagram .. "\n"):find(FENCE_LINE) and alone or together
+    local list = (diagram .. "\n"):find(FENCE_END) and alone or together
     list[#list + 1] = index
   end
   local svgs = {}
