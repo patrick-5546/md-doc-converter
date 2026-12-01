@@ -80,9 +80,8 @@ Markdown file leads when the folder has no title page. Entries whose names
 begin with `.` are skipped.
 
 Symbolic links are followed only to pages and folders inside the folder. A
-link that leads outside it, or to a folder already read, such as the folder
-that holds the link, is skipped with a warning. The folder's title page,
-beside it, is read too, unless it is a link that leads outside the folder.
+link that leads outside it, or to a folder already read, is skipped with a
+warning.
 
 When the folder is inside a Git work tree, Git-ignored files are skipped,
 unless Git ignores the folder itself, as it might a scratch folder of local
@@ -164,10 +163,9 @@ Diagrams are shown at 75% of their natural size, and no wider than the page. A
 diagram that Mermaid cannot draw stops the render with Mermaid's message and
 the diagram's position, such as `Mermaid diagram 2 of 3 (flowchart LR)`.
 
-Mermaid draws diagrams without the network, even with `--download-images`, so
-a diagram from elsewhere cannot make rendering request a URL. An image that a
-diagram shows by URL, such as in a label, is not shown, and Mermaid cannot draw
-an image shape whose image is a URL.
+Mermaid draws diagrams without the network, even with `--download-images`: an
+image that a diagram shows by URL is not shown, and an image shape whose image
+is a URL stops the render.
 
 A diagram's alt text, which screen readers read and the PDF keeps, is its
 accessible title and description, given with `accTitle` and `accDescr`; or else
