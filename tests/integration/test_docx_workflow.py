@@ -4143,12 +4143,15 @@ def test_source_local_hyperlink_is_rebased_and_validated(
     asset = tmp_path / "Other File.txt"
     asset.write_text("retained local target", encoding="utf-8")
     output = tmp_path / "different" / "guide.md"
-    result, _stats = convert(
+    result, report, warnings = convert.reported(
         [hyperlink("Local target", relation="local")],
         output=output,
         relations=(("local", "hyperlink", "Other%20File.txt", "External"),),
     )
     assert "../Other%20File.txt" in result
+    assert report.status("checks") == "applied"
+    assert not report.records["checks"].skipped
+    assert "checks:" not in warnings
 
 
 def test_prepared_markdown_replaces_stale_content_for_fragment_validation(
