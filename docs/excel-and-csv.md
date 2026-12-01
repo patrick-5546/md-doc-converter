@@ -73,6 +73,9 @@ them, as Excel's own CSV export writes them:
   percent sign or an exponent, such as `#,##0.00`, `0%` and `0.00E+00`, as
   Excel shows it, also with a currency symbol in brackets, as
   `[$€-2] #,##0.00` shows `€ 1,234.50`;
+- a number in a format whose sections have conditions, such as `[<1]0.00;0`,
+  with the section that Excel chooses, so 0.5 shows as `0.50` and 5 as `5`, but
+  as General where Excel shows `#####` or leaves out a minus sign;
 - a number in any other format, such as one with text, as General shows it;
 - a negative number in a format with a section for negative numbers, such as
   `0.00;(0.00)`, and zero in a format with a section for zero, as General shows

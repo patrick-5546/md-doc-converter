@@ -444,6 +444,30 @@ def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path
     assert values_csv(tmp_path, currencies) == [text for *_, text in currencies]
 
 
+def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
+    conditional = [
+        (0.5, "[<1]0.00;0", "0.50"),
+        (5, "[<1]0.00;0", "5"),
+        (-5, "[<1]0.00;0", "-5.00"),
+        (150, "[Red][<=100]0.0;[Blue][>100]0", "150"),
+        # What meets neither condition takes the third section, and in a format of two, General,
+        # where Excel shows #####.
+        (5.25, "[>=100]0;[<=-100]0.0;0.000", "5.250"),
+        (-5.25, "[>=100]0;[<=-100]0.0;0.000", "-5.250"),
+        (5.25, "[>=100]0;[<=-100]0.0", "5.25"),
+        # Without a condition, the first section is for numbers above zero.
+        (0, "0.0;[=-1]0.0;0.000", "0.000"),
+        # Excel shows a negative number without its minus sign, as in a section for negative
+        # numbers, where only negative numbers meet the condition; it is written as General.
+        (-1, "0.0;[=-1]0.0;0.000", "-1"),
+        (-150, "[>=100]0;[<=-100]0.0;0.000", "-150"),
+        # So does a second section of two without a condition, after most conditions.
+        (-5, "[<-6]0;0.00", "-5"),
+        (-5, "[=1]0;0.00", "-5.00"),
+    ]
+    assert values_csv(tmp_path, conditional) == [text for *_, text in conditional]
+
+
 def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
     hours = datetime.timedelta(hours=36, minutes=15)
     durations = [

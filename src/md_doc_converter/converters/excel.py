@@ -13,6 +13,7 @@ import csv
 import datetime
 import io
 import ntpath
+import operator
 import re
 import shutil
 import sys
@@ -45,6 +46,20 @@ _DIGITS = re.compile(
 # A bracket in a number format: the symbol of a currency, such as the € of [$€-2], or nothing,
 # as for a color, a condition or a locale alone, such as [$-409].
 _SYMBOL = re.compile(r"\[(?:\$(?P<symbol>[^\]-]*)(?:-[^\]]*)?|[^\]]*)\]")
+# The condition of a format section, such as [<1] or [>=100], which chooses the numbers that it
+# shows, and its comparisons.
+_CONDITION = re.compile(
+    r"\[(?P<comparison><>|<=|>=|<|>|=)(?P<limit>-?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?)\]",
+    re.IGNORECASE,
+)
+_COMPARISONS = {
+    "<": operator.lt,
+    "<=": operator.le,
+    ">": operator.gt,
+    ">=": operator.ge,
+    "=": operator.eq,
+    "<>": operator.ne,
+}
 # The color or condition of a format section, such as [Red], and a locale, such as [$-409],
 # but not an elapsed time, such as [h].
 _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
@@ -104,15 +119,69 @@ def _general(value: Decimal) -> str:
     return f"{sign}{mantissa}E{int(power):+03d}"
 
 
+def _condition(section: str) -> tuple[str, Decimal] | None:
+    """The comparison and limit of *section*'s condition, such as [<1], if it has one."""
+    match = _CONDITION.search(section)
+    return (match["comparison"], Decimal(match["limit"])) if match else None
+
+
+def _meets(value: Decimal, condition: tuple[str, Decimal] | None) -> bool:
+    """Whether *value* meets *condition*, as every number meets none."""
+    return condition is None or _COMPARISONS[condition[0]](value, condition[1])
+
+
+def _negative_only(condition: tuple[str, Decimal]) -> bool:
+    """Whether only negative numbers meet *condition*, such as [<0] or [=-1]."""
+    comparison, limit = condition
+    return (comparison == "<" and limit <= 0) or (comparison in {"<=", "="} and limit < 0)
+
+
+def _section(value: Decimal, sections: list[str]) -> str | None:
+    """The section of a number format, split into *sections*, that *value* is written with, or
+    None to write it as General.
+
+    Without conditions, a format's first section is for every number when it is alone, else for
+    positive numbers, and for zero unless a third section is. Excel shows a negative number with
+    the second section, which may drop its sign, and zero with the third; those are written as
+    General.
+
+    When the first or second section has a condition, such as [<1], Excel shows a number with
+    the first of the first three sections whose condition it meets: a first section without one
+    has [>0], and a later one without one takes every number. A number that none takes, which
+    Excel shows as #####, is written as General, and so is a negative number that Excel shows
+    without its minus sign, as in a section for negative numbers: in a section whose condition
+    only negative numbers meet, such as [<0], and in the second of two sections when it has no
+    condition and the first's is not [=n], or [>n] or [>=n] for an n of zero or more.
+    """
+    conditions = [_condition(section) for section in sections[:2]]
+    if not any(conditions):
+        if (value < 0 and len(sections) > 1) or (value == 0 and len(sections) > 2):
+            return None
+        return sections[0]
+    first = conditions[0] or (">", Decimal(0))
+    second = conditions[1] if len(conditions) > 1 else None
+    if _meets(value, first):
+        index, signed = 0, not _negative_only(first)
+    elif len(sections) > 1 and _meets(value, second):
+        index = 1
+        if second is not None:
+            signed = not _negative_only(second)
+        else:
+            comparison, limit = first
+            signed = (
+                len(sections) > 2 or comparison == "=" or (comparison in {">", ">="} and limit >= 0)
+            )
+    elif len(sections) > 2:
+        index, signed = 2, True
+    else:
+        return None
+    return None if value < 0 and not signed else sections[index]
+
+
 def _formatted(value: Decimal, number_format: str) -> str:
     """*value* as Excel shows it in the number format *number_format*."""
-    sections = number_format.split(";")
-    # A format's first section is for every number when it is alone, else for positive numbers,
-    # and for zero unless a third section is. Excel shows a negative number with the second
-    # section, which may drop its sign, and zero with the third; those are written as General.
-    if (value < 0 and len(sections) > 1) or (value == 0 and len(sections) > 2):
-        return _general(value)
-    match = _DIGITS.fullmatch(sections[0])
+    section = _section(value, number_format.split(";"))
+    match = None if section is None else _DIGITS.fullmatch(section)
     if match is None:
         return _general(value)
     decimals = len(match["decimals"] or "")
