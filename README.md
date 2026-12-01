@@ -236,8 +236,3 @@ in the development guide.
 See [Development](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md)
 for the layout, the uv and make workflow, the test suites, continuous
 integration and releasing.
-
-## License
-
-md-doc-converter is released under the
-[MIT License](https://github.com/patrick-5546/md-doc-converter/blob/main/LICENSE).
