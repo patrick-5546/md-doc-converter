@@ -11,7 +11,7 @@ from __future__ import annotations
 import ntpath
 import os
 import re
-from urllib.parse import SplitResult, quote, unquote
+from urllib.parse import quote, unquote
 
 WINDOWS = os.name == "nt"
 # A drive, such as C:, at the start of a Windows path or, after a slash, of its URL path.
@@ -40,15 +40,6 @@ def file_path(path: str, *, windows: bool | None = None) -> str:
     if _URL_DRIVE.match(decoded):
         decoded = decoded[1:]
     return decoded.replace("/", "\\")
-
-
-def target_path(url: SplitResult, *, windows: bool | None = None) -> str | None:
-    """The URL path of the file that a target, split as *url*, names: its path, and after a host,
-    on Windows, the path on that host's share, such as //server/share/doc.md, as a file URL's
-    host and path name it; elsewhere, none."""
-    if not url.netloc:
-        return url.path
-    return f"//{url.netloc}{url.path}" if (WINDOWS if windows is None else windows) else None
 
 
 def elsewhere(path: str, here: str, *, windows: bool | None = None) -> bool:
