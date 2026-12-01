@@ -402,8 +402,29 @@ def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
     assert values_csv(tmp_path, general) == ["-0.333333333", "0.666666667"]
 
 
+def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
+    hours = datetime.timedelta(hours=36, minutes=15)
+    durations = [
+        (hours, "[h]:mm:ss", "36:15:00"),
+        (hours, "[h]:mm", "36:15"),
+        (datetime.timedelta(minutes=90, seconds=5), "[mm]:ss", "90:05"),
+        (datetime.timedelta(minutes=5), "[hh]:mm", "00:05"),
+        # Excel rounds to the second where it shows none, and to the decimals that it shows.
+        (datetime.timedelta(hours=1, minutes=59, seconds=59, milliseconds=500), "[h]:mm", "2:00"),
+        (datetime.timedelta(seconds=75, milliseconds=125), "[m]:ss.00", "1:15.13"),
+        (datetime.timedelta(seconds=75, milliseconds=125), "[ss].0", "75.1"),
+        # A format with text gives hours and minutes, and the seconds unless they are zero.
+        (hours, '[h]" hours"', "36:15"),
+        (hours + datetime.timedelta(seconds=5), '[h]" hours"', "36:15:05"),
+        # Excel shows a negative duration only with the 1904 date system, and with its sign.
+        (-datetime.timedelta(hours=1, minutes=30), "[h]:mm", "-1:30"),
+    ]
+    assert values_csv(tmp_path, durations) == [text for *_, text in durations]
+
+
 def values_csv(
-    folder: Path, values: Sequence[tuple[bool | float | datetime.datetime, str, str]]
+    folder: Path,
+    values: Sequence[tuple[bool | float | datetime.datetime | datetime.timedelta, str, str]],
 ) -> list[str]:
     """The cells that excel-to-csv writes of a column of *values*, each in its number format."""
     workbook = openpyxl.Workbook()

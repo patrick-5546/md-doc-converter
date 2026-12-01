@@ -35,8 +35,14 @@ _GENERAL_WIDTH = 11
 # The number formats written as Excel shows them: digits with or without a thousands
 # separator, decimals, and a percent sign or an exponent. Others are written as General.
 _DIGITS = re.compile(r"(?P<group>#,##)?0(?:\.(?P<decimals>0+))?(?:(?P<percent>%)|E\+00)?")
-# The color or condition of a format section, such as [Red], and a locale, such as [$-409].
-_BRACKETS = re.compile(r"\[[^\]]*\]")
+# The color or condition of a format section, such as [Red], and a locale, such as [$-409],
+# but not an elapsed time, such as [h].
+_BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
+# An elapsed-time format, such as [h]:mm:ss, [h]:mm or [mm]:ss: its first unit, in brackets,
+# counts the whole duration, the others what is left of it, and decimals follow the seconds.
+_DURATION = re.compile(r"\[(h+|m+|s+)\]((?::mm?)?(?::ss?)?)(?:\.(0{1,3}))?", re.IGNORECASE)
+# The seconds in each unit of a duration.
+_UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 # What Windows and Azure DevOps wikis do not allow in a file name.
 _UNSAFE = re.compile(r'[<>:"/\\|?*#\x00-\x1f\x7f-\x9f]')
 # openpyxl warns, as it reads a worksheet, that it would leave out an extension that it cannot
@@ -113,9 +119,43 @@ def _formatted(value: Decimal, number_format: str) -> str:
         return format(value, f"{',' if match['group'] else ''}.{decimals}f")
 
 
+def _rounded(value: datetime.timedelta, decimals: int) -> datetime.timedelta:
+    """*value*, which is not negative, rounded half up to *decimals* decimals of a second, as
+    Excel rounds a time before it shows it: to the second when it shows no decimals."""
+    step = datetime.timedelta(seconds=10**-decimals)
+    return (value + step / 2) // step * step
+
+
+def _duration(value: datetime.timedelta, number_format: str) -> str:
+    """*value* as Excel shows it in an elapsed-time format, such as [h]:mm:ss, or in hours and
+    minutes, with the seconds unless they are zero, in another, such as one with text.
+
+    A negative duration has a minus sign, as in Excel's 1904 date system; the 1900 one, which
+    Excel uses by default, shows ##### instead.
+    """
+    match = _DURATION.fullmatch(_BRACKETS.sub("", number_format.partition(";")[0]).strip())
+    fields = [match[1], *match[2].split(":")[1:]] if match else []
+    units = "".join(field[0].lower() for field in fields)
+    decimals = len(match[3] or "") if match else 0
+    # The units that this reads come each before the next smaller one, with decimals after the
+    # seconds.
+    if not units or units not in "hms" or (decimals and not units.endswith("s")):
+        seconds = _rounded(abs(value), 0) // datetime.timedelta(seconds=1)
+        fields, decimals = (["h", "mm", "ss"] if seconds % 60 else ["h", "mm"]), 0
+    seconds, fraction = divmod(_rounded(abs(value), decimals), datetime.timedelta(seconds=1))
+    # The first unit counts the whole duration, and the others what is left of it.
+    parts = [seconds // _UNIT_SECONDS[fields[0][0].lower()]]
+    parts += [seconds // _UNIT_SECONDS[field[0].lower()] % 60 for field in fields[1:]]
+    text = ":".join(f"{part:0{len(field)}d}" for part, field in zip(parts, fields, strict=True))
+    if decimals:
+        text += "." + f"{fraction.microseconds:06d}"[:decimals]
+    return f"-{text}" if value < datetime.timedelta(0) else text
+
+
 def _shown(cell: Cell | MergedCell) -> str:
-    """The text of *cell* as Excel shows it: TRUE or FALSE, a number in its number format, a date
-    or time as ISO 8601 writes it, and any other value as it is."""
+    """The text of *cell* as Excel shows it: TRUE or FALSE, a number in its number format, a
+    duration in its elapsed-time format, such as [h]:mm, a date or time as ISO 8601 writes it, and
+    any other value as it is."""
     value = cell.value
     if value is None:
         return ""
@@ -124,6 +164,8 @@ def _shown(cell: Cell | MergedCell) -> str:
     if isinstance(value, int | float):
         # The shortest decimal that is the float, which is what Excel rounds.
         return _formatted(Decimal(repr(value)), cell.number_format)
+    if isinstance(value, datetime.timedelta):
+        return _duration(value, cell.number_format)
     if isinstance(value, datetime.datetime):
         if value.time() == datetime.time():
             return value.date().isoformat()
