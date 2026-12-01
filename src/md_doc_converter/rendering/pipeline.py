@@ -23,7 +23,7 @@ from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.console import Console, activated, active, add_verbosity_options, shown
 from md_doc_converter.download import DownloadError, download
 from md_doc_converter.markdown import file_paths
-from md_doc_converter.media_types import FONT_TYPES, IMAGE_TYPES
+from md_doc_converter.media_types import FONT_TYPES, IMAGE_TYPES, MEDIA_TYPE
 from md_doc_converter.rendering.header import page_css
 from md_doc_converter.resources import asset_path
 from md_doc_converter.toolchain.checks import render_problems
@@ -202,15 +202,11 @@ def embed_stylesheet_files(css: str, folder: Path) -> str:
             if local:
                 path = folder / file_paths.file_path(url.path)
                 data = path.read_bytes()
-                suffix = path.suffix.casefold()
-                kind = (
-                    FONT_TYPES.get(suffix)
-                    or IMAGE_TYPES.get(suffix)
-                    or mimetypes.guess_type(path.name)[0]
-                    or "application/octet-stream"
-                )
+                kind = _file_type(path.name)
             else:
                 data, kind = download(target)
+                if not MEDIA_TYPE.fullmatch(kind):
+                    kind = _file_type(Path(file_paths.file_path(url.path)).name)
         except DownloadError as error:
             problem = str(error)
         except (OSError, ValueError) as error:
@@ -225,6 +221,17 @@ def embed_stylesheet_files(css: str, folder: Path) -> str:
         return match[0]
 
     return _CSS_URL.sub(embed, css)
+
+
+def _file_type(name: str) -> str:
+    """The media type that the suffix of the file name *name* gives."""
+    suffix = Path(name).suffix.casefold()
+    return (
+        FONT_TYPES.get(suffix)
+        or IMAGE_TYPES.get(suffix)
+        or mimetypes.guess_type(name)[0]
+        or "application/octet-stream"
+    )
 
 
 def page_styles(header: str = "", footer: str = "", extra_css: str = "") -> str:

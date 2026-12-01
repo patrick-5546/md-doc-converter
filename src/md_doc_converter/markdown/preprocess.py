@@ -33,7 +33,7 @@ from md_doc_converter.markdown.syntax import (
     markdown_prose_lines,
     transform_outside_code,
 )
-from md_doc_converter.media_types import IMAGE_TYPES
+from md_doc_converter.media_types import IMAGE_TYPES, MEDIA_TYPE
 
 # Text transforms return the text; target transforms edit a parsed MarkdownDocument. Each takes
 # the file's *source_path*, None when unknown, and a Counter of its own, *stats*, of its changes.
@@ -999,6 +999,8 @@ class ImageEmbedder:
                 data, kind = download(address)
             except DownloadError as error:
                 return self._left(target, str(error))
+            if not MEDIA_TYPE.fullmatch(kind):
+                return self._left(target, "the server sent no valid media type")
             if not kind.startswith("image/"):
                 return self._left(target, f"the server sent {kind}, not an image")
             self._downloads[address] = self._data_uri(kind, data)
