@@ -386,7 +386,7 @@ def test_emphasis_in_cells_reads_back_as_written(pandoc: str) -> None:
         found = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", html, re.DOTALL)
         # ***x*** reads as bold italic in either order.
         return [
-            re.sub(r"<em><strong>(.*?)</strong></em>", r"<strong><em>\\1</em></strong>", cell)
+            re.sub(r"<em><strong>(.*?)</strong></em>", r"<strong><em>\1</em></strong>", cell)
             for cell in found
         ]
 
