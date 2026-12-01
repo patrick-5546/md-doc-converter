@@ -58,6 +58,17 @@ jobs:
           # Pandoc alone: setup --no-render installs nothing else in bin/.
           path: .toolchain/bin
           key: pandoc-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/install.py') }}
+      - name: Install the locked packages
+        # uv builds actionlint-py from its source, which downloads actionlint from GitHub, a
+        # download that sometimes fails; uv checks every package against uv.lock's hashes.
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            uv sync && exit 0
+            echo "::warning::Installing the locked packages failed (attempt $attempt of 3)"
+            sleep 15
+          done
+          exit 1
       - name: Lint
         env:
           # zizmor's online audits check the pinned actions against GitHub.
@@ -122,6 +133,17 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
+      - name: Install the locked packages
+        # uv builds actionlint-py from its source, which downloads actionlint from GitHub, a
+        # download that sometimes fails; uv checks every package against uv.lock's hashes.
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            uv sync && exit 0
+            echo "::warning::Installing the locked packages failed (attempt $attempt of 3)"
+            sleep 15
+          done
+          exit 1
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
@@ -138,7 +160,16 @@ jobs:
       - name: Install make, LibreOffice and Poppler
         run: |
           brew install make poppler
-          brew install --cask libreoffice
+          # Some of LibreOffice's download mirrors serve a file whose checksum is not the one
+          # that the cask pins, which Homebrew refuses. Another attempt, without the refused
+          # file, may reach another mirror.
+          for attempt in 1 2 3; do
+            brew install --cask libreoffice && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::Installing LibreOffice failed (attempt $attempt of 3)"
+            rm -f "$(brew --cache --cask libreoffice)"
+            sleep 30
+          done
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -149,6 +180,17 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
+      - name: Install the locked packages
+        # uv builds actionlint-py from its source, which downloads actionlint from GitHub, a
+        # download that sometimes fails; uv checks every package against uv.lock's hashes.
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            uv sync && exit 0
+            echo "::warning::Installing the locked packages failed (attempt $attempt of 3)"
+            sleep 15
+          done
+          exit 1
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
@@ -174,6 +216,17 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
+      - name: Install the locked packages
+        # uv builds actionlint-py from its source, which downloads actionlint from GitHub, a
+        # download that sometimes fails; uv checks every package against uv.lock's hashes.
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            uv sync && exit 0
+            echo "::warning::Installing the locked packages failed (attempt $attempt of 3)"
+            sleep 15
+          done
+          exit 1
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
