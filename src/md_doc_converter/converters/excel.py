@@ -92,12 +92,13 @@ _HIDDEN = {"hidden": "Hidden in Excel", "veryHidden": "Very hidden in Excel"}
 
 
 class Worksheet(NamedTuple):
-    """A worksheet's name, the text of its cells row by row, and its state in Excel: visible,
-    hidden, or veryHidden."""
+    """A sheet's name, the text of its cells row by row, its state in Excel: visible, hidden,
+    or veryHidden; and whether it is a chart sheet, which has no cells."""
 
     title: str
     rows: list[list[str]]
     state: str
+    chart: bool = False
 
 
 def _general(value: Decimal) -> str:
@@ -379,9 +380,10 @@ def _without_empty_cells(path: Path) -> Path | io.BytesIO:
 
 
 def worksheets(excel_path: str) -> list[Worksheet]:
-    """Each worksheet of *excel_path*, hidden or not, refusing a workbook that conversion
-    cannot read."""
+    """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
+    workbook that conversion cannot read."""
     import openpyxl
+    from openpyxl.chartsheet import Chartsheet
     from openpyxl.utils.exceptions import InvalidFileException
 
     path = Path(excel_path)
@@ -408,8 +410,10 @@ def worksheets(excel_path: str) -> list[Worksheet]:
             )
             try:
                 return [
-                    Worksheet(sheet.title, _cells(sheet), sheet.sheet_state)
-                    for sheet in workbook.worksheets
+                    Worksheet(sheet.title, [], sheet.sheet_state, chart=True)
+                    if isinstance(sheet, Chartsheet)
+                    else Worksheet(sheet.title, _cells(sheet), sheet.sheet_state)
+                    for sheet in (workbook[name] for name in workbook.sheetnames)
                 ]
             finally:
                 workbook.close()
@@ -440,9 +444,9 @@ def _file_name(title: str, used: set[str]) -> str:
 def excel_to_csv(excel_path: str, output_dir: str | None = None) -> None:
     out = Path(output_dir) if output_dir else Path(excel_path).parent
     used: set[str] = set()
-    for title, rows, state in worksheets(excel_path):
-        if not rows:
-            print(f"Skipped (empty): {title}")
+    for title, rows, state, chart in worksheets(excel_path):
+        if chart or not rows:
+            print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
             continue
         out.mkdir(parents=True, exist_ok=True)
         csv_path = out / f"{_file_name(title, used)}.csv"
@@ -461,9 +465,9 @@ def excel_to_md(excel_path: str, output_dir: str | None = None, dry_run: bool = 
     workbook = Path(excel_path)
     out = Path(output_dir) if output_dir else workbook.parent
     used: set[str] = set()
-    for title, rows, state in worksheets(excel_path):
-        if not rows:
-            print(f"Skipped (empty): {title}")
+    for title, rows, state, chart in worksheets(excel_path):
+        if chart or not rows:
+            print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
             continue
         page = table_page(
             rows,

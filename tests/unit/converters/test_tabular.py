@@ -324,6 +324,7 @@ def test_excel_to_csv_writes_a_csv_file_for_each_table(
     assert capsys.readouterr().out == (
         f"Written: {out / 'Pin-Assignments.csv'}\nSkipped (empty): Empty\n"
         f"Written: {out / 'Clocks-&-Resets.csv'}\n"
+        "Skipped (chart sheet): Chart\n"
     )
 
 
@@ -338,6 +339,7 @@ def test_excel_to_md_writes_the_pages_csv_to_md_writes_from_excel_to_csv(
     assert capsys.readouterr().out == (
         f"Written: {pages / 'Pin-Assignments.md'}\nSkipped (empty): Empty\n"
         f"Written: {pages / 'Clocks-&-Resets.md'}\n"
+        "Skipped (chart sheet): Chart\n"
     )
     assert (pages / "Pin-Assignments.md").read_text(encoding="utf-8") == (
         "# Pin-Assignments\n\n"
@@ -774,6 +776,7 @@ def test_excel_to_md_dry_run_names_the_pages_beside_the_workbook(
     assert capsys.readouterr().out == (
         f"Would write: {tmp_path / 'Pin-Assignments.md'}\nSkipped (empty): Empty\n"
         f"Would write: {tmp_path / 'Clocks-&-Resets.md'}\n"
+        "Skipped (chart sheet): Chart\n"
     )
     assert sorted(path.name for path in tmp_path.iterdir()) == ["pins.xlsx"]
 
