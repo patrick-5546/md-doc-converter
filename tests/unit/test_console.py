@@ -210,23 +210,36 @@ def test_a_long_status_is_cut_to_the_terminal_width(
     assert terminal.getvalue() == "\r\033[Kmd-to-html: prep..."
 
 
-def test_messages_from_threads_stay_whole() -> None:
-    stream = io.StringIO()
-    console = Console("docx-to-md", "verbose", stream=stream)
+def test_messages_from_threads_stay_whole(
+    monkeypatch: pytest.MonkeyPatch, terminal: Terminal
+) -> None:
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(_console.shutil, "get_terminal_size", lambda: os.terminal_size((80, 24)))
+    console = Console("docx-to-md", stream=terminal)
+    console.status("converting")
+    other = threading.Thread(target=console.warning, args=("from another thread",))
+    write = terminal.write
 
-    def report(thread: int) -> None:
-        for number in range(200):
-            console.warning(f"thread {thread} message {number}", kind=f"kind {thread}")
+    def write_and_give_way(text: str) -> int:
+        written = write(text)
+        if "from this thread" in text and other.ident is None:
+            # The message is half written: the other thread gets time to report, and must wait.
+            other.start()
+            other.join(timeout=0.5)
+        return written
 
-    threads = [threading.Thread(target=report, args=(thread,)) for thread in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    monkeypatch.setattr(terminal, "write", write_and_give_way)
+    console.warning("from this thread")
+    other.join()
+    console.finish()
 
-    lines = stream.getvalue().splitlines()
-    assert len(lines) == 1600
-    assert all(line.startswith("docx-to-md: warning: thread ") for line in lines)
+    assert terminal.getvalue() == (
+        "\r\033[Kdocx-to-md: converting"
+        "\r\033[Kdocx-to-md: warning: from this thread\ndocx-to-md: converting"
+        "\r\033[Kdocx-to-md: warning: from another thread\ndocx-to-md: converting"
+        "\r\033[K"
+    )
 
 
 def test_paths_inside_the_working_directory_are_shown_relative_to_it(
