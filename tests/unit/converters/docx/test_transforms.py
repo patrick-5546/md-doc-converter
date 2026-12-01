@@ -142,7 +142,21 @@ def test_emphasis_reads_back_as_written_wherever_it_is(seed: int, pandoc: str) -
 
 @pytest.mark.parametrize(
     "line",
-    ["---", "-----", "-", "- - -", "===", "=", "- item", "1. step", "1) step", "+++", "# x"],
+    [
+        "---",
+        "-----",
+        "-",
+        "- - -",
+        "-- --",
+        "--- -- -",
+        "===",
+        "=",
+        "- item",
+        "1. step",
+        "1) step",
+        "+++",
+        "# x",
+    ],
 )
 @pytest.mark.parametrize("position", ["alone", "last-after-a-break", "between-breaks"])
 def test_each_line_stays_text(line: str, position: str, pandoc: str) -> None:
@@ -159,6 +173,15 @@ def test_each_line_stays_text(line: str, position: str, pandoc: str) -> None:
         "between-breaks": [*lead, *words, *tail],
     }[position]
     blocks: list[JSONValue] = [_tree.element("Para", inlines)]
+    expected = html(blocks, api, pandoc)
+    _transforms.escape_rules_and_underlines(blocks)
+    assert gfm_as_html(gfm(blocks, api, pandoc), pandoc) == expected
+
+
+@pytest.mark.parametrize("line", ["---", "-- --"])
+def test_a_line_in_a_note_that_a_table_refers_to_stays_text(line: str, pandoc: str) -> None:
+    # A table writes its own lines, but not those of the notes that its cells refer to.
+    blocks, api = read(f"| Cell[^1] |\n| --- |\n| x |\n\n[^1]: \\{line}\n", pandoc, "gfm")
     expected = html(blocks, api, pandoc)
     _transforms.escape_rules_and_underlines(blocks)
     assert gfm_as_html(gfm(blocks, api, pandoc), pandoc) == expected

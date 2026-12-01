@@ -7,6 +7,7 @@ import re
 import unicodedata
 import uuid
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -394,20 +395,33 @@ def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
     return None
 
 
-# A line of only dashes or equals signs, which Markdown can read as a horizontal rule or as
-# the underline of a heading.
-_RULE_OR_UNDERLINE = re.compile(r"(?:-+|=+)[ \t]*$")
+# A line that Markdown can read as a horizontal rule, three or more of one of -, * and _ with
+# any spaces or tabs between them, or as the underline of a heading, only dashes or only
+# equals signs.
+_RULE_OR_UNDERLINE = re.compile(r"(?:([-*_])(?:[ \t]*\1){2,}|-+|=+)[ \t]*$")
+
+
+def _outside_tables(blocks: list[JSONValue]) -> Iterator[Element]:
+    """Every element of *blocks* outside tables, which write their own lines, and in the notes
+    that tables refer to, which are written outside them."""
+    for element in _tree.walk(blocks, skip=frozenset({"Table"})):
+        yield element
+        if element["t"] == "Table":
+            for note in _tree.walk(element):
+                if note["t"] == "Note":
+                    yield from _outside_tables(_tree.items(note["c"]))
 
 
 def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:
-    """Keep as text a paragraph's last line of dashes, or of equals signs after a line break.
+    """Keep as text a paragraph's last line that Markdown would read as a horizontal rule, or,
+    after a line break, as the underline of a heading.
 
-    Pandoc's GFM writer (3.12.1) writes them as they are
-    (https://github.com/jgm/pandoc/issues/11992), so "---" alone would be a horizontal rule,
-    and after a Word line break it, or "===", would make the paragraph a heading. Tables
-    write their own lines.
+    Pandoc's GFM writer (3.12.1) writes dashes and equals signs as they are
+    (https://github.com/jgm/pandoc/issues/11992), so "---" or "-- --" alone would be a
+    horizontal rule, and after a Word line break "---" or "===" would make the paragraph a
+    heading. Tables write their own lines, but not those of the notes that they refer to.
     """
-    for element in _tree.walk(blocks, skip=frozenset({"Table"})):
+    for element in _outside_tables(blocks):
         if element["t"] not in {"Para", "Plain"}:
             continue
         inlines = _tree.items(element["c"])
