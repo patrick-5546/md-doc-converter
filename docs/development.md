@@ -95,7 +95,8 @@ tell how each part works.
   users: what they produce, and the options and messages that need more than a
   line. `--help` is the reference for every option: a guide names an option only
   where it explains it, and lists none. This file covers the layout, the
-  conventions and the workflows for changing the code.
+  conventions and the workflows for changing the code, and `AGENTS.md` points
+  coding agents to it.
 - Change the README or a guide when what users see or do changes. How a module
   works belongs in its docstrings, why a setting has its value in a comment
   beside it, and why something changed in the commit message. A policy that
