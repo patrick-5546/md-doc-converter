@@ -230,6 +230,29 @@ def test_an_image_whose_server_sends_no_valid_media_type_stays_a_reference(
     ]
 
 
+@pytest.mark.parametrize(
+    ("image", "reported"),
+    [
+        pytest.param(
+            "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E",
+            False,
+            id="url-encoded",
+        ),
+        pytest.param("data:image/png;base64,iVBORw0KGgo=", False, id="base64"),
+        pytest.param("data:image/x-emf;base64...", True, id="no-data"),
+        pytest.param("data:image/svg+xml,", True, id="empty"),
+        pytest.param("data:image/png;base64,iVBO", True, id="truncated"),
+        pytest.param("data:image/png;base64,%3Csvg%2F%3E", True, id="not-base64"),
+    ],
+)
+def test_an_image_data_uri_is_reported_only_without_its_data(
+    image: str, reported: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    preprocess.preprocess(f"![Box]({image})\n", "page.md")
+
+    assert ("placeholder image with no data" in capsys.readouterr().err) is reported
+
+
 # A network share of a simulated Windows computer, which holds the document and its images.
 SHARE = r"\\fs\team"
 SHARED = {rf"{SHARE}\docs\images\chart.png": b"chart"}

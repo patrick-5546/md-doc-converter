@@ -274,20 +274,14 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
 def warn_broken_images(
     document: MarkdownDocument, source_path: str | None, stats: Counter[str]
 ) -> None:
-    """Warn about broken image references (a read-only check; text is unchanged).
+    """Warn, once each, about the images whose local file is missing, and those whose data URI
+    holds no data, which render blank, such as the data:image/x-emf;base64... that MarkItDown
+    writes for an image, or base64 data that is truncated or not base64. Data that is not
+    base64, such as an SVG image's URL-encoded text, is reported only when it is empty.
 
-    Covers two image failure modes, reporting each once on stderr so they surface
-    without failing the build:
-
-    * **Missing local files** -- inline/reference images and ``<img src="path">``
-      targets whose decoded file path cannot be found. Remote URLs, ``data:``
-      URIs and fragment-only targets are ignored.
-    * **Empty placeholder data URIs** -- ``![alt](data:image/...)`` whose base64
-      payload is empty or truncated (e.g. ``data:image/x-emf;base64...``, which
-      MarkItDown writes in place of an image), which render blank.
-
-    Runs before :func:`resolve_relative_paths`, so local paths are still
-    relative to *source_path*'s directory.
+    It runs before resolve_relative_paths, so local paths are still relative to *source_path*'s
+    folder. On Windows, an image on a share other than the input's is not looked at, and the
+    embedder reports it.
     """
     source_dir = Path(source_path).parent if source_path else Path()
     warned_files: set[str] = set()
@@ -311,9 +305,13 @@ def warn_broken_images(
             )
 
     def _check_placeholder(uri: str) -> None:
-        _head, sep, data = uri.partition(",")
-        if sep and re.fullmatch(r"[A-Za-z0-9+/=\s]{8,}", data.strip()):
-            return  # has a real base64 payload
+        header, sep, data = uri.partition(",")
+        if header.casefold().endswith(";base64"):
+            has_data = re.fullmatch(r"[A-Za-z0-9+/=\s]{8,}", data.strip()) is not None
+        else:
+            has_data = bool(data.strip())
+        if sep and has_data:
+            return
         fmt_match = re.match(r"data:image/([a-z0-9.+-]+)", uri, re.IGNORECASE)
         fmt = fmt_match.group(1).lower() if fmt_match else "?"
         if uri in warned_placeholders:
