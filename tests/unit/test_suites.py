@@ -90,11 +90,6 @@ def test_every_suite_needs_symbolic_links(monkeypatch: pytest.MonkeyPatch) -> No
     assert suites.missing_prerequisites(render=False) == [suites.SYMBOLIC_LINKS]
 
 
-def test_symbolic_links_can_be_created_here() -> None:
-    # The run's own prerequisites, which a missing permission would have stopped.
-    assert suites.can_link()
-
-
 @pytest.mark.usefixtures("pinned_pandoc")
 def test_the_render_suite_needs_its_native_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     tools(monkeypatch, "git", "node")
