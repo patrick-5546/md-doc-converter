@@ -1070,6 +1070,33 @@ def test_an_escaped_pipe_in_table_code_renders_as_gfm_shows_it(pandoc: str) -> N
     assert "<code>c\\|d</code>" in result.stdout
 
 
+def test_an_escaped_pipe_in_table_math_reads_as_pandocs_gfm_reader_reads_it(pandoc: str) -> None:
+    defaults, reader = pandoc_defaults()
+    source = (
+        "| Error | Bound |\n| --- | --- |\n| e | $\\|e\\| < 1$, $`\\|x\\|`$ and $$\\|d\\|$$ |\n\n"
+        "Outside a table, $\\|v\\|$ is a norm.\n"
+    )
+
+    def read(*options: str) -> object:
+        result = subprocess.run(
+            [pandoc, *options, "--to=json"],
+            input=source,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    ours = read(
+        f"--from={reader}",
+        f"--lua-filter={asset_path('table-code-pipes.lua')}",
+        f"--lua-filter={asset_path('gfm-math.lua')}",
+    )
+    assert elements(ours, "Math") == elements(read("--from=gfm"), "Math")
+    # Before katex.lua replaces the math with HTML, and before gfm-math.lua reads math code.
+    assert defaults.index("table-code-pipes.lua") < defaults.index("gfm-math.lua")
+
+
 def elements(node: object, tag: str) -> list[object]:
     """The contents of each *tag* element in Pandoc JSON *node*, in document order."""
     if isinstance(node, list):

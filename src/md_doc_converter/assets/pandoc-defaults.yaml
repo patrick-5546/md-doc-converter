@@ -9,11 +9,11 @@ eol: lf
 # that style-overrides.css gives headings in print would print those breaks.
 wrap: none
 filters:
+  - "${.}/table-code-pipes.lua"  # read `a\|b` and $\|e\|$ in a table cell as GFM does
   - "${.}/gfm-math.lua"  # read GitHub's $`...`$ and math code blocks as math
   - "${.}/mermaid.lua"  # render Mermaid diagrams with mermaid-cli
   - "${.}/katex.lua"  # render math with KaTeX, running node only for a document with math
   - "${.}/strip-colwidths.lua"  # size table columns to their content, not to the separator line
-  - "${.}/table-code-pipes.lua"  # read `a\|b` in a table cell as GFM does
 # In its sandbox Pandoc reads no file or URL, so it embeds nothing. Preparation embeds the
 # images, mermaid.lua the diagrams and katex.lua KaTeX's stylesheet, and the renderer inlines
 # the other stylesheets with --include-in-header, after KaTeX's. With embed-resources, Pandoc
