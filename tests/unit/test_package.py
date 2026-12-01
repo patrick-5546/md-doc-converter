@@ -88,7 +88,8 @@ def test_root_contains_only_the_project_manifests_readme_and_license() -> None:
         for name in result.stdout.splitlines()
         if Path(name).parent == Path() and not name.startswith(".")
     }
-    assert files == {"LICENSE", "Makefile", "README.md", "pyproject.toml", "uv.lock"}
+    # Coding agents look for AGENTS.md at the root.
+    assert files == {"AGENTS.md", "LICENSE", "Makefile", "README.md", "pyproject.toml", "uv.lock"}
 
 
 @pytest.mark.parametrize(

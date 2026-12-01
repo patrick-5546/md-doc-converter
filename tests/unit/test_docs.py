@@ -28,7 +28,7 @@ OPTION = re.compile(r"(?<![\w-])(--?[a-z][a-z0-9-]*)")
 # An example command line: the word after md-doc-converter, and its arguments up to a comment.
 COMMAND_LINE = re.compile(r"md-doc-converter ([^\s`]+)([^`\n#]*)")
 # development.md shows the tools of development, such as make and pytest, with their options.
-CONTRIBUTORS = "docs/development.md"
+CONTRIBUTORS = {"docs/development.md", "AGENTS.md"}
 # The options of other programs that the user docs show: uv's, to install through a mirror, and
 # Homebrew's, to install LibreOffice.
 OTHER_OPTIONS = {"--default-index", "--cask"}
@@ -39,7 +39,7 @@ HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
 
 def user_docs() -> dict[str, str]:
     """The tracked Markdown files that describe md-doc-converter for its users, by path."""
-    return {name: text for name, text in docs().items() if name != CONTRIBUTORS}
+    return {name: text for name, text in docs().items() if name not in CONTRIBUTORS}
 
 
 @pytest.fixture(scope="module")
