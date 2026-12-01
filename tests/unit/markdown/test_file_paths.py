@@ -22,3 +22,37 @@ from md_doc_converter.markdown import file_paths
 def test_a_file_path_is_a_url_path_and_back(path: str, url: str, windows: bool) -> None:
     assert file_paths.url_path(path, windows=windows) == url
     assert file_paths.file_path(url, windows=windows) == path
+
+
+@pytest.mark.parametrize(
+    ("path", "here", "elsewhere"),
+    [
+        pytest.param(r"\\host\share\a.png", r"C:\docs\spec.md", True, id="share-from-a-drive"),
+        pytest.param(r"\\host\share\a.png", r"\\fs\team\spec.md", True, id="another-computer"),
+        pytest.param(r"\\fs\other\a.png", r"\\fs\team\spec.md", True, id="another-share"),
+        pytest.param(r"\\FS\Team\docs\a.png", r"\\fs\team\spec.md", False, id="the-same-share"),
+        pytest.param(r"D:\a.png", r"\\fs\team\spec.md", False, id="a-drive"),
+        pytest.param(r"..\a.png", r"\\fs\team\spec.md", False, id="relative"),
+        pytest.param(r"\\?\UNC\fs\team\a.png", r"\\fs\team\spec.md", False, id="verbatim-share"),
+        pytest.param(r"\\?\C:\docs\a.png", r"C:\docs\spec.md", False, id="verbatim-drive"),
+        pytest.param(r"\??\UNC\host\share\a.png", r"C:\docs\spec.md", True, id="nt-share"),
+        pytest.param(r"\\?\GLOBALROOT\Device\Mup\host\share", r"C:\spec.md", True, id="device"),
+        pytest.param(
+            r"\\.\C:\..\UNC\host\share\a.md", r"C:\docs\spec.md", True, id="device-up-over-a-drive"
+        ),
+        pytest.param(
+            r"\\.\UNC\fs\team\..\..\host\share\a.png",
+            r"\\fs\team\spec.md",
+            True,
+            id="device-up-over-a-share",
+        ),
+        pytest.param(
+            r"\??\C:\..\UNC\host\share\a.png", r"C:\docs\spec.md", True, id="normalized-to-a-share"
+        ),
+    ],
+)
+def test_on_windows_a_path_on_another_share_is_elsewhere(
+    path: str, here: str, elsewhere: bool
+) -> None:
+    assert file_paths.elsewhere(path, here, windows=True) is elsewhere
+    assert not file_paths.elsewhere(path, here, windows=False)
