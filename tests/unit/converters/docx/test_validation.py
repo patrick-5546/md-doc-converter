@@ -112,6 +112,14 @@ def test_a_valid_page_reports_nothing(validate: Validator) -> None:
     assert validate(markdown) == []
 
 
+def test_a_link_to_a_folder_that_exists_is_not_broken(validate: Validator) -> None:
+    (validate.root / "shared").mkdir()
+    # A folder has no anchors to look a fragment up in.
+    assert validate("[Shared](shared) [Notes](shared/) [Part](shared#part)\n") == [
+        "a link fragment into a local file cannot be checked"
+    ]
+
+
 @pytest.mark.parametrize(
     ("staged", "target", "reasons"),
     [

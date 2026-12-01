@@ -179,7 +179,7 @@ def validate_outputs(
             except ET.ParseError:
                 anchors = set()
         else:
-            if not destination.is_file():
+            if not destination.exists():
                 issue(
                     "a local link target does not exist",
                     f"Broken retained local link in {page}: {target}",
