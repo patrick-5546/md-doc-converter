@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
@@ -107,6 +109,61 @@ def test_a_folder_with_no_markdown_to_render_is_an_error(
 
     with pytest.raises(MarkdownError, match=r"^no Markdown to render$"):
         preprocess.collect_directory(docs, defaultdict(Counter))
+
+
+def test_links_to_pages_and_folders_outside_the_root_are_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A folder from elsewhere could otherwise copy any file, such as an SSH key, into the HTML.
+    project, elsewhere = tmp_path / "project", tmp_path / "elsewhere"
+    docs = project / "docs"
+    write_tree(
+        docs, {"intro.md": "# Intro\n", "linked.md": "# Linked\n", "pages/page.md": "# Page\n"}
+    )
+    write_tree(elsewhere, {"notes.md": "# Secret notes\n", "folder/more.md": "# Secret more\n"})
+    (project / "docs.md").symlink_to(elsewhere / "notes.md")
+    (docs / "key.md").symlink_to(elsewhere / "notes.md")
+    (docs / "linked").symlink_to(elsewhere / "folder", target_is_directory=True)
+    (docs / "pages.md").symlink_to(elsewhere / "notes.md")
+    (docs / "same.md").symlink_to(Path("pages", "page.md"))
+
+    assert collected_titles(docs) == ["Intro", "Linked", "Page", "Page"]
+    assert capsys.readouterr().err.splitlines() == [
+        f"md-doc-converter: warning: skipping {path}, which is outside {project}"
+        for path in (project / "docs.md", docs / "key.md", docs / "linked", docs / "pages.md")
+    ]
+
+
+def test_a_folder_that_links_lead_to_is_read_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A link to a folder that holds it repeated a folder's pages until the system refused the
+    # path, and each link to a folder repeated its pages.
+    docs = tmp_path / "docs"
+    write_tree(
+        docs, {"other/leaf.md": "# Leaf\n", "page.md": "# Page\n", "sub/child.md": "# Child\n"}
+    )
+    (docs / "sub" / "up").symlink_to("..", target_is_directory=True)
+    (docs / "zz").symlink_to("other", target_is_directory=True)
+
+    assert collected_titles(docs) == ["Page", "Leaf", "Child"]
+    assert capsys.readouterr().err.splitlines() == [
+        f"md-doc-converter: warning: skipping {docs / 'sub' / 'up'}, the same folder as {docs}",
+        f"md-doc-converter: warning: skipping {docs / 'zz'}, the same folder as {docs / 'other'}",
+    ]
+
+
+if sys.platform == "darwin":
+    # macOS finds a folder whatever the case of the path typed, and Git names its work tree in
+    # the case that it has on disk.
+
+    def test_pages_are_inside_their_repository_whatever_the_case_of_its_path(
+        tmp_path: Path,
+    ) -> None:
+        write_tree(tmp_path / "Project", {"docs.md": "# Title\n", "docs/page.md": "# Page\n"})
+        subprocess.run(["git", "init", "--quiet", str(tmp_path / "Project")], check=True)
+
+        assert collected_titles(tmp_path / "project" / "docs") == ["Title", "Page"]
 
 
 def test_a_list_that_ends_a_page_does_not_run_on_into_the_next(tmp_path: Path) -> None:
