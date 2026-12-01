@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import html
+import ntpath
 import re
 import unicodedata
 import urllib.parse
@@ -27,6 +28,7 @@ from md_doc_converter.converters.docx.models import (
     ConversionError,
     ConversionPaths,
     ImageDescription,
+    PackageError,
     WordPackage,
 )
 from md_doc_converter.converters.docx.ooxml import DRAWING_WORD, OFFICE, VML, WORD
@@ -1182,6 +1184,14 @@ class ImageStager:
             )
         name = self._unique(preferred, report)
         destination = self.root.joinpath(*name.parts)
+        # On Windows, a segment such as D: leads to another drive, a name such as NUL to a
+        # device and x.png. to x.png's file.
+        if (
+            ".." in name.parts
+            or ntpath.isreserved(name.as_posix())
+            or not destination.is_relative_to(self.root)
+        ):
+            raise PackageError(f"Unsafe image name: {name.as_posix()!r}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(content)
         self._published[key] = name

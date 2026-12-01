@@ -3961,6 +3961,32 @@ def test_a_damaged_package_is_refused_with_the_reason(source: Path) -> None:
         _pipeline.convert_docx(source)
 
 
+# Windows reads D: as a drive, image.png:hidden as a stream of image.png, NUL and, on Windows
+# 10, con.png as devices and image.png. as image.png.
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("D:/image.png", id="drive"),
+        pytest.param("image.png:hidden", id="stream"),
+        pytest.param("NUL", id="device"),
+        pytest.param("con.png", id="device-with-extension"),
+        pytest.param("image.png.", id="trailing-dot"),
+    ],
+)
+def test_a_part_name_that_windows_would_write_elsewhere_is_refused(source: Path, name: str) -> None:
+    write_docx(
+        source,
+        [image()],
+        relations=(("image", "image", f"media/{name}", "Internal"),),
+        media={name: PNG},
+    )
+    with pytest.raises(
+        _models.PackageError, match=rf"^Unsafe DOCX package member: 'word/media/{name}'$"
+    ):
+        _pipeline.convert_docx(source)
+    assert not source.with_suffix(".md").exists()
+
+
 def test_the_main_document_part_is_found_through_the_package_relationships(
     source: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

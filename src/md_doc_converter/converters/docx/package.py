@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ntpath
 import re
 import stat
 import zipfile
@@ -61,7 +62,15 @@ def read_package(paths: ConversionPaths) -> WordPackage:
                 name = PurePosixPath(entry.filename)
                 if entry.flag_bits & 1:
                     raise PackageError("Encrypted DOCX package members are not supported")
-                if name.is_absolute() or ".." in name.parts or "\\" in entry.filename:
+                # Windows reads a segment such as D: as a drive, x.png:y as a stream of x.png,
+                # NUL as a device and x.png. as x.png; isreserved finds all but a leading drive.
+                if (
+                    name.is_absolute()
+                    or ".." in name.parts
+                    or "\\" in entry.filename
+                    or ":" in entry.filename
+                    or ntpath.isreserved(entry.filename)
+                ):
                     raise PackageError(f"Unsafe DOCX package member: {entry.filename!r}")
                 if stat.S_ISLNK(entry.external_attr >> 16):
                     raise PackageError(f"Symlink in DOCX package: {entry.filename!r}")

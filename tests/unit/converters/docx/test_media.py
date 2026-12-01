@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import json
 from collections.abc import Callable, Collection
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -747,6 +747,43 @@ def test_a_failed_background_conversion_fails_the_drawings_publication(
             )
     finally:
         stager.close()
+
+
+# On Windows, joining D: to a folder's path leaves the folder for drive D:, NUL and, on
+# Windows 10, con.png name devices and x.png. names x.png.
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("D:/x.png", id="drive"),
+        pytest.param("../x.png", id="parent"),
+        pytest.param("NUL", id="device"),
+        pytest.param("con.png", id="device-with-extension"),
+        pytest.param("x.png.", id="trailing-dot"),
+    ],
+)
+def test_an_image_is_written_only_as_a_file_of_its_own_in_the_images_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    written: list[PureWindowsPath] = []
+
+    class WindowsFolder(PureWindowsPath):
+        """A folder's path as Windows reads it, which records what is written in it."""
+
+        def mkdir(self, parents: bool = False, exist_ok: bool = False) -> None:
+            pass
+
+        def write_bytes(self, data: bytes) -> int:
+            written.append(self)
+            return len(data)
+
+    stager = _media.ImageStager(tmp_path, _package({}))
+    monkeypatch.setattr(stager, "root", WindowsFolder("C:/work/final-images"))
+    try:
+        with pytest.raises(_models.PackageError, match=r"^Unsafe image name: "):
+            stager.publish("part:" + name, PNG, PurePosixPath(name), TransformReport())
+    finally:
+        stager.close()
+    assert written == []
 
 
 def test_svg_css_resource_fragments_must_exist(tmp_path: Path) -> None:
