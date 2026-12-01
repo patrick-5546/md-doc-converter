@@ -2808,6 +2808,58 @@ def test_a_word_svg_with_unresolved_resources_without_a_png_copy_is_published_as
     assert report.sections[reason] == "word"
 
 
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        pytest.param("page.html", b"<html><script>alert(1)</script></html>", id="web-page"),
+        pytest.param(
+            "drawing.xml", SVG.replace(b"<path", b"<script>alert(1)</script><path"), id="xml"
+        ),
+        pytest.param("picture", b"<html><script>alert(1)</script></html>", id="no-suffix"),
+        # A server that knows no type for a name, such as Apache for .pcz or .dib, sends the
+        # file without one, and Chrome reads a web page in it as a page.
+        pytest.param(
+            "drawing.pcz", b"<html><script>alert(1)</script></html>", id="web-page-as-an-image"
+        ),
+        pytest.param(
+            "drawing.dib",
+            b"\n<html><script>alert(1)</script></html>",
+            id="web-page-as-an-image-without-a-signature",
+        ),
+        pytest.param("scan.tif", b"synthetic", id="other-data-as-an-image"),
+    ],
+)
+def test_a_word_picture_whose_file_is_not_an_image_is_left_out(
+    name: str, data: bytes, convert: Converter, source: Path
+) -> None:
+    result, report, warnings = convert.reported(
+        [paragraph("Before"), image("file"), paragraph("After")],
+        relations=(("file", "image", f"media/{name}", "Internal"),),
+        media={name: data},
+    )
+    assert result == "Before\n\nAfter\n"
+    assert not (source.parent / ".images").exists()
+    assert f"warning: images: {name} is not an image; image dropped" in warnings
+    reason = "Word picture's file is not an image; image dropped"
+    assert dict(report.records["images"].skipped) == {reason: 1}
+    assert report.sections[reason] == "word"
+
+
+def test_a_word_picture_of_an_image_type_that_browsers_do_not_show_is_published_as_is(
+    convert: Converter,
+) -> None:
+    result, report, warnings = convert.reported(
+        [image("tif")],
+        relations=(("tif", "image", "media/scan.tif", "Internal"),),
+        media={"scan.tif": b"II*\x00synthetic TIFF"},
+    )
+    assert result == "![Diagram](.images/Synthetic%20Guide/scan.tif)\n"
+    assert "warning: image-conversion: scan.tif: browsers may not display .tif images" in warnings
+    assert dict(report.records["image-conversion"].skipped) == {
+        ".tif images are not converted; published as-is": 1
+    }
+
+
 @pytest.mark.parametrize("kind", ["pict", "object"])
 def test_legacy_picture_and_object_previews_keep_metadata(
     kind: str, convert: Converter, pandoc: str

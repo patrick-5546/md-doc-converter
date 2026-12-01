@@ -37,7 +37,52 @@ WEB_IMAGE_SUFFIXES = frozenset({".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"
 VECTOR_SUFFIXES = frozenset({".emf", ".wmf"})
 
 
-IMAGE_SUFFIXES = WEB_IMAGE_SUFFIXES | VECTOR_SUFFIXES
+# Every kind of image that Word keeps a picture in, as Office's own list of image parts and
+# Apache POI name them: those that browsers show; EMF and WMF; TIFF, PICT and HD Photo; the
+# compressed metafiles; and others, none of which holds a script. A file of another kind, such
+# as a web page, could run a script where it is opened.
+IMAGE_SUFFIXES = (
+    WEB_IMAGE_SUFFIXES
+    | VECTOR_SUFFIXES
+    | {".tif", ".tiff", ".pict", ".pct", ".wdp", ".jxr", ".emz", ".wmz", ".pcz"}
+    | {".jp2", ".ico", ".pcx", ".xbm", ".dib", ".wpg"}
+)
+
+
+# How the files of those kinds that browsers do not show start, where they all start alike. A
+# server that knows no type for such a name, as Apache knows none for .pcz, sends the file
+# without one, and a browser then reads it by its first bytes.
+_TIFF = re.compile(rb"II[*+]\x00|MM\x00[*+]")
+_JPEG_XR = re.compile(rb"II\xbc")
+_GZIP = re.compile(rb"\x1f\x8b")
+_SIGNATURES = {
+    ".tif": _TIFF,
+    ".tiff": _TIFF,
+    ".wdp": _JPEG_XR,
+    ".jxr": _JPEG_XR,
+    ".emz": _GZIP,
+    ".wmz": _GZIP,
+    ".pcz": _GZIP,
+    ".jp2": re.compile(rb"\x00\x00\x00\x0cjP  \r\n\x87\n|\xffO\xffQ"),
+    ".ico": re.compile(rb"\x00\x00\x01\x00"),
+    ".pcx": re.compile(rb"\x0a[\x00\x02-\x05][\x00\x01]"),
+    ".wpg": re.compile(rb"\xffWPC"),
+}
+# What a browser reads as a page or a document there: markup, after a byte order mark and
+# white space, or a PDF.
+_SCRIPTABLE = re.compile(rb"(?:\xef\xbb\xbf|\xfe\xff|\xff\xfe)?[\t\n\x0c\r ]*<|%PDF-")
+
+
+def _is_image(suffix: str, data: bytes) -> bool:
+    """Whether *data*, a picture's file named with *suffix*, is an image of a kind that Word
+    keeps pictures in: one of those that browsers do not show must start as its kind does,
+    or else, for a kind without a signature, as no page or document does."""
+    if suffix in WEB_IMAGE_SUFFIXES or suffix in VECTOR_SUFFIXES:
+        return True
+    if suffix not in IMAGE_SUFFIXES:
+        return False
+    signature = _SIGNATURES.get(suffix)
+    return bool(signature.match(data)) if signature else not _SCRIPTABLE.match(data)
 
 
 MIME_SUFFIXES = {
@@ -1041,7 +1086,8 @@ def media_name(part: str, folder: str) -> PurePosixPath:
 
 class ImageStager:
     """Publish each distinct image once under a unique name, converting EMF/WMF to SVG, or to
-    PNG where its SVG would be too large, and leave out an SVG that could run a script.
+    PNG where its SVG would be too large, and leave out a file that is not an image or an SVG
+    that could run a script.
 
     LibreOffice starts converting the drawings that the document's body shows when the stager
     is created, in the background, while the document is read; `close` waits for it.
@@ -1104,10 +1150,19 @@ class ImageStager:
         self, key: str, data: bytes, preferred: PurePosixPath, report: TransformReport
     ) -> PurePosixPath | None:
         """Publish the image *data* once for each *key*, under a name like *preferred*, and
-        return its name; or None for an SVG that could run a script, which is not published."""
+        return its name; or None for a file that is not an image, or an SVG that could run a
+        script, which is not published."""
         if key in self._published:
             return self._published[key]
         suffix = preferred.suffix.casefold()
+        if not _is_image(suffix, data):
+            report.skipped(
+                "images",
+                "Word picture's file is not an image; image dropped",
+                f"{preferred.as_posix()} is not an image; image dropped",
+            )
+            self._published[key] = None
+            return None
         content = data
         if suffix in VECTOR_SUFFIXES:
             converted = self._convert(data, suffix, preferred, report)
@@ -1134,8 +1189,8 @@ class ImageStager:
         elif suffix not in WEB_IMAGE_SUFFIXES:
             report.skipped(
                 "image-conversion",
-                f"{suffix or 'unknown'} images are not converted; published as-is",
-                f"{preferred.as_posix()}: browsers may not display {suffix or 'this'} images",
+                f"{suffix} images are not converted; published as-is",
+                f"{preferred.as_posix()}: browsers may not display {suffix} images",
             )
         name = self._unique(preferred, report)
         destination = self.root.joinpath(*name.parts)

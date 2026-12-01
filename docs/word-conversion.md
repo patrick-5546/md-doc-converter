@@ -183,6 +183,8 @@ bookmark, and the figure's alt text is its caption's title.
 - An SVG image that could run a script, such as one that holds a script, HTML
   or a `javascript:` link, or that is not valid XML, is replaced by the PNG copy
   that Word keeps with it, or left out if it has none (reported).
+- A picture whose file is not an image, such as a web page, even one named as an
+  image, is left out (reported).
 
 ### Spaces and symbols
 
