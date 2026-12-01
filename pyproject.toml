@@ -68,9 +68,7 @@ environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
-# Lock only releases at least a week old, as Dependabot's cooldown waits for: most compromised
-# releases are found and pulled within days. Mirrors that hold new releases for a week then have
-# every locked release.
+# Lock only releases at least a week old; "Updating dependencies" in docs/development.md says why.
 exclude-newer = "7 days"
 
 [tool.uv.build-backend]

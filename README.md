@@ -207,10 +207,10 @@ of PyPI and npm, point each package manager at it:
   npm config set registry https://mirror.example/npm/
   ```
 
-A mirror that holds new releases for a week still has every package: the
+A mirror that holds new releases for a week still has every package. The
 bundled npm lockfile names only releases at least a week old, and
 `uv tool install` takes the newest md-doc-converter and openpyxl, its one
-Python dependency, that the mirror has; a new md-doc-converter release reaches
+Python dependency, that the mirror has. A new md-doc-converter release reaches
 the mirror a week after PyPI. For a checkout, see
 [Package mirrors](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md#package-mirrors)
 in the development guide.

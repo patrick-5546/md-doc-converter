@@ -224,9 +224,11 @@ minimum is enforced; use it to find untested code.
 
 Dependabot (`.github/dependabot.yml`) proposes weekly updates for the Python
 packages, the bundled npm manifests and the workflow's actions, in one pull
-request per ecosystem; major Python and npm updates come separately. Most
-compromised releases are found and pulled within days, so every update takes
-only releases at least a week old: Dependabot waits a week, `exclude-newer` in
+request per ecosystem; major Python and npm updates come separately.
+
+Every update takes only releases at least a week old. Most compromised releases
+are found and pulled within days, and a mirror that holds new releases for a
+week then has every locked release. Dependabot waits a week, `exclude-newer` in
 `pyproject.toml` sets the limit for uv, and `min-release-age` in the `.npmrc`
 beside the npm manifests sets it for npm 11.10 or newer. A minimum version in
 `pyproject.toml` or `package.json` must be a week old too, or locking fails. To
