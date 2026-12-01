@@ -301,9 +301,9 @@ with the same files. Pushing a tag `vX.Y.Z` starts
 1. checks that the tag names the version in `pyproject.toml`, on a commit of
    `main`;
 2. runs the CI workflow on the tagged commit;
-3. waits for approval in the `pypi` environment, then uploads the `build` job's
-   files to PyPI by trusted publishing, which needs no API token, with
-   attestations that tie each file to the run;
+3. uploads the `build` job's files to PyPI from the `pypi` environment, by
+   trusted publishing, which needs no API token, with attestations that tie
+   each file to the run;
 4. makes the GitHub release, with the same files and notes listing the pull
    requests merged since the last release.
 
@@ -312,7 +312,8 @@ To release:
 1. Raise the version with `uv version --bump patch`, `minor` or `major`, which
    changes `pyproject.toml` and `uv.lock`, and merge the change into `main`.
 
-2. Tag the merged commit and push the tag:
+2. Tag the merged commit and push the tag, which releases it once the CI jobs
+   pass:
 
    ```sh
    git switch main
@@ -321,9 +322,7 @@ To release:
    git push origin v1.2.3
    ```
 
-3. Once the CI jobs pass, approve the `pypi` deployment on the run's page.
-
-4. Edit the release's notes, if they need it.
+3. Edit the release's notes, if they need it.
 
 Only `pyproject.toml`, and `uv.lock` from it, has the version: the `version` in
 the bundled `package.json` is unused, and changing the npm manifests makes
@@ -341,6 +340,9 @@ Releasing depends on three settings, made once:
 
 - PyPI's trusted publisher for md-doc-converter: owner `patrick-5546`,
   repository `md-doc-converter`, workflow `release.yml`, environment `pypi`;
-- the repository's `pypi` environment, which only `v*` tags may deploy to, and
-  only once a maintainer approves;
+- the repository's `pypi` environment, which only `v*` tags may deploy to;
 - immutable releases, in the repository's settings.
+
+Once anyone else can push to the repository, also add required reviewers to the
+`pypi` environment, so that a maintainer approves each upload: whoever can push
+can change the release workflow.

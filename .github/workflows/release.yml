@@ -53,7 +53,8 @@ jobs:
     needs: [version, ci]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    # The environment's rules hold the upload until it is approved, and allow only v* tags.
+    # PyPI's trusted publisher takes uploads only from this environment, which only v* tags may
+    # deploy to.
     environment:
       name: pypi
       url: https://pypi.org/project/md-doc-converter/${{ needs.version.outputs.version }}/
