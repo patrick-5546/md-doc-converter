@@ -298,9 +298,8 @@ job runs its checks with bash on all of them.
 The ruleset on `main` requires each Linux and Windows job's check by its name,
 such as "Lint and core tests (Linux)", so renaming, adding or removing a job
 also changes the ruleset's required checks, in the repository's settings. The
-macOS jobs run on every pull request but are not required, since a job can
-wait a long time for a macOS runner, or be cancelled without one. A release
-still runs them all before it publishes.
+macOS jobs are not required, since one can wait a long time for a runner, or
+be cancelled without one.
 
 ## Releasing
 
