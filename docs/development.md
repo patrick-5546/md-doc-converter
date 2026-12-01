@@ -148,16 +148,18 @@ without running them.
 
 ### Package mirrors
 
-`uv.lock` records PyPI's URLs. Given a mirror's index, with `--default-index`,
-`UV_DEFAULT_INDEX` or a `uv.toml`, uv's project commands, such as `uv run` and
-`uv lock`, lock again through the mirror and write its URLs into `uv.lock`,
-which other machines and the CI cannot use. So never set a mirror machine-wide,
-and do not commit a lock that names one; uv cannot yet download through a mirror
-while it keeps PyPI's URLs
-([astral-sh/uv#6349](https://github.com/astral-sh/uv/issues/6349)).
+`uv.lock` records PyPI's URLs. Given a mirror as its index, with
+`--default-index`, `UV_DEFAULT_INDEX` or a `uv.toml`, uv's project commands,
+such as `uv run` and `uv lock`, lock again through the mirror and write its URLs
+into `uv.lock`, which other machines and the CI cannot use. So never set a
+mirror as the index machine-wide, and do not commit a lock that names one.
+uv 0.13.10 and newer can use a mirror as a
+[proxy index](https://docs.astral.sh/uv/concepts/indexes/#proxy-indexes)
+instead, a preview feature that keeps PyPI's URLs, but only for a mirror whose
+file addresses match PyPI's after a prefix.
 
-On a network that allows only a mirror, `uv run`, and every task that uses it,
-therefore fails as it syncs `.venv`. Install the locked packages through the
+Otherwise, on a network that allows only a mirror, `uv run`, and every task that
+uses it, fails as it syncs `.venv`. Install the locked packages through the
 mirror instead, with the lock's hashes, and again whenever `uv.lock` changes;
 `uv run` then finds `.venv` in sync:
 
