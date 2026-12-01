@@ -814,11 +814,12 @@ def _prepare_code(
 ) -> None:
     """Mark text in a monospace font as code, in the styles Pandoc reads as code.
 
-    Consecutive body paragraphs whose text is all monospace, with the empty paragraphs between
-    them, become one paragraph in the Source Code style, which Pandoc reads as a code block;
-    so does a top-level one-cell table that holds only such paragraphs. Other monospace runs,
-    outside headings, hyperlinks, and fields, take the Verbatim Char style, which Pandoc reads
-    as inline code. Word's typographic quotes, dashes, and ellipses in code become ASCII.
+    Consecutive body paragraphs whose text is all monospace, with the empty paragraphs in a
+    monospace font between them, become one paragraph in the Source Code style, which Pandoc
+    reads as a code block; so does a top-level one-cell table that holds only such paragraphs
+    and empty ones. Other monospace runs, outside headings, hyperlinks and fields, take the
+    Verbatim Char style, which Pandoc reads as inline code. Word's typographic quotes, dashes
+    and ellipses in code become ASCII.
     """
     body = root.find(WORD + "body")
     if body is None:

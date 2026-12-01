@@ -1,4 +1,4 @@
-"""Word bookmarks and internal links in Pandoc's tree: where each leads, for the pages.
+"""Word bookmarks and internal links in Pandoc's tree: where each leads.
 
 Pandoc writes a link to a bookmarked heading as a link to the heading's ID, and any other
 bookmark as an empty span with the bookmark's name, which Markdown cannot hold. Each bookmark

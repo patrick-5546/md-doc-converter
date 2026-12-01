@@ -211,7 +211,8 @@ def walk(root: JSONValue, skip: frozenset[str] = frozenset()) -> Iterator[Elemen
 
 
 def stringify(value: JSONValue) -> str:
-    """The text that *value* shows: text, code, and math; breaks are spaces; notes are left out."""
+    """The text that *value* shows: text, code and math; breaks are spaces; notes and raw HTML
+    or Markdown are left out."""
     parts: list[str] = []
     stack: list[JSONValue] = [value]
     while stack:
@@ -275,7 +276,8 @@ def _escape_destinations(root: JSONValue) -> None:
     r"""Escape, in place, what Pandoc's GFM writer (3.12.1) writes as is in link and image
     destinations: an ampersand, which could start a character reference such as &copy;, and
     in a title, \, " and & (https://github.com/jgm/pandoc/issues/11994). A title's
-    surrounding spaces go: Markdown reads no link whose title starts with one."""
+    surrounding spaces go: Pandoc's Markdown reader, which md-to-html uses, reads no link
+    whose title starts with one."""
     for found in walk(root):
         if found["t"] in {"Link", "Image"}:
             target = items(items(found["c"])[2])

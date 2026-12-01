@@ -96,8 +96,8 @@ html,
   height: auto;
 }
 
-/* Mermaid diagrams (tagged by mermaid.lua): shrink each inline
-   SVG to 75% of its natural size, then cap at page width. `zoom` scales the
+/* Mermaid diagrams (tagged by mermaid.lua): shrink each diagram's image
+   to 75% of its natural size, then cap at page width. `zoom` scales the
    intrinsic size first; the max-width percentage clamps anything still wider
    than the page, so an oversized diagram fills the page rather than 75% of it.
    Applies to both the HTML and the PDF, which Chrome prints. */

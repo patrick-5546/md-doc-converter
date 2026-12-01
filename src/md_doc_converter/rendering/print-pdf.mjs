@@ -3,9 +3,10 @@
 // Chrome lays out the stylesheet's @page rules itself: page size, margins, and
 // margin boxes with page counters. Tables wider than the page are first scaled
 // down to fit, so that Chrome need not shrink every page. The PDF is tagged and
-// has bookmarks for the headings. It runs the chrome-headless-shell that
-// `md-doc-converter setup` installs, which Mermaid also uses, from the
-// node_modules directory given on the command line. Each browser step, loading
+// has bookmarks for the headings. It loads Puppeteer from the node_modules
+// directory given on the command line, and Puppeteer starts the
+// chrome-headless-shell that `md-doc-converter setup` installs, which Mermaid
+// also uses, finding it through PUPPETEER_CACHE_DIR. Each browser step, loading
 // the page and printing it, may take at most --timeout-seconds (0 disables the
 // limit).
 //

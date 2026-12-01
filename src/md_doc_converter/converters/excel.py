@@ -3,9 +3,9 @@ docs/excel-and-csv.md describes.
 
 openpyxl reads the workbook read-only with data_only=True, so a formula's cell holds the value
 that Excel saved with it, and only the cells that the workbook stores are read, less those that
-hold nothing. Each cell is written as Excel shows it, in a column wide enough for it; the
-worksheet's cells become the rows that csv.writer writes, so that excel-to-md's page is the one
-that csv-to-md writes from excel-to-csv's file; markdown/tables.py writes it.
+hold nothing. A worksheet's cells become the rows that csv.writer writes, so that excel-to-md's
+table is the one that csv-to-md writes from excel-to-csv's file; markdown/tables.py writes the
+page.
 """
 
 import argparse
@@ -66,8 +66,8 @@ class Worksheet(NamedTuple):
 
 
 def _general(value: Decimal) -> str:
-    """*value* as Excel's General format shows it: as written when it fits in 11 characters,
-    rounded to fit when it has decimals, and otherwise as a number like 1.23457E+11."""
+    """*value* as Excel's General format shows it: rounded to fit in 11 characters, or as a
+    number like 1.23457E+11 when it does not fit or is nonzero and nearer zero than 0.0001."""
     if not value:
         return "0"
     sign, number = ("-" if value < 0 else ""), abs(value)

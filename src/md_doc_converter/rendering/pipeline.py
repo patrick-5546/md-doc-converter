@@ -83,7 +83,8 @@ class RenderOptions:
     header: str = ""
     footer: str = ""
     extra_css: Path | None = None
-    # None skips Git-ignored files only when a folder input is inside a Git work tree.
+    # None skips Git-ignored files when a folder input is in a Git work tree, unless Git
+    # ignores the folder (gitignore.skips_ignored).
     respect_gitignore: bool | None = None
     pdf_timeout: str | None = None
     keep_intermediates: Path | None = None
@@ -227,7 +228,8 @@ def embed_stylesheet_files(css: str, folder: Path) -> str:
 
 
 def page_styles(header: str = "", footer: str = "", extra_css: str = "") -> str:
-    """Inline the shared overrides, page text and extra CSS after the linked stylesheets."""
+    """The shared overrides, the page header and footer, and the extra CSS, as one style
+    element."""
     try:
         text_css = page_css(header, footer)
     except ValueError as error:

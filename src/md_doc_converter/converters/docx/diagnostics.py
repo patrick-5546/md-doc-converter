@@ -159,7 +159,7 @@ class TransformReport:
     def issues(self) -> list[str]:
         """The summary of the warnings: how many of each kind, in two parts.
 
-        Like `summary`, it quotes nothing from the document, so that it can be shared.
+        It quotes nothing from the document, so that it can be shared.
         """
         lines: list[str] = []
         width = len(str(max(self.kinds.values(), default=0)))
@@ -178,7 +178,8 @@ class TransformReport:
         return lines
 
     def summary(self) -> list[str]:
-        """Each transform's status: counts and generic reasons only; the warnings name items."""
+        """Each transform's status, in counts and generic reasons, and the error of a transform
+        that failed, as raised; the warnings name the items."""
         lines = ["docx-to-md: transforms"]
         for name in TRANSFORMS:
             record = self.records[name]
@@ -228,7 +229,8 @@ class TransformReport:
 
 @contextmanager
 def transform(report: TransformReport, name: str) -> Generator[None]:
-    """Report a failed transform; the conversion goes on without it."""
+    """Report a failed transform, and go on without it; a fatal error, such as an OSError, stops
+    the conversion."""
     try:
         yield
     except FATAL_ERRORS:

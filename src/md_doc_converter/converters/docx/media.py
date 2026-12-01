@@ -1,4 +1,5 @@
-"""Recover image descriptions and publish validated document media."""
+"""Recover image descriptions and publish validated document media, converting EMF and WMF
+drawings to SVG, or to PNG where the SVG would be too large."""
 
 from __future__ import annotations
 

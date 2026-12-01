@@ -10,11 +10,11 @@ from xml.etree import ElementTree as ET
 
 
 class ConversionError(RuntimeError):
-    """Conversion, validation, or recoverable publication failure."""
+    """Conversion, validation or recoverable publication failure."""
 
 
 class PackageError(ConversionError):
-    """The DOCX package cannot be read safely, so no baseline conversion is possible."""
+    """The DOCX package cannot be read safely, so the conversion stops."""
 
 
 def relationships_part_of(name: str) -> str:
@@ -92,7 +92,8 @@ class WordPackage:
     root: ET.Element
     relationships: ET.Element
     styles: ET.Element
-    # The parts that the package relationships name; these defaults are where Word puts them.
+    # The parts that the package's and the document's relationships name; these defaults are
+    # where Word puts them.
     document_part: str = "word/document.xml"
     styles_part: str = "word/styles.xml"
     numbering_part: str = "word/numbering.xml"

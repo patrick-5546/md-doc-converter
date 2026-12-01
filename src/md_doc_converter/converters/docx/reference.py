@@ -1,4 +1,5 @@
-"""Strict reference HTML, URI handling, and converter tool invocation."""
+"""Helpers shared by the Word conversion stages: running programs, reading Markdown back as a
+Pandoc tree or as HTML, handling URIs and working around Pandoc's GFM writer."""
 
 from __future__ import annotations
 
@@ -27,8 +28,8 @@ from md_doc_converter.pandoc import (
     messages,
 )
 
-# Without bare-URL autolinks: a URL as link text would become a link nested in the link. The
-# Markdown docx-to-md writes keeps such URLs as text, which Markdown viewers link when shown.
+# Without bare-URL autolinks, which would nest a link in a link whose text is a URL; docx-to-md
+# makes plain-text addresses autolinks itself (ADDRESS).
 DOCX_READER = "gfm-autolink_bare_uris+raw_html"
 # A web or e-mail address that docx-to-md writes as an autolink when it is plain text.
 ADDRESS = (
@@ -438,7 +439,8 @@ def pandoc_html(markdown: str, pandoc: str) -> ET.Element:
 
 
 class HTMLLinkRewriter(HTMLParser):
-    """Rewrite URL attributes only, including raw HTML inside a Pandoc AST."""
+    """Rewrite the URL attributes of HTML, such as raw HTML in a Pandoc tree, and collect the ids
+    it declares."""
 
     def __init__(self, rewrite: Callable[[str], str]) -> None:
         super().__init__(convert_charrefs=False)

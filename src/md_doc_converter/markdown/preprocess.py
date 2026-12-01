@@ -469,24 +469,9 @@ def warn_undefined_references(text: str, source_path: str | None, stats: Counter
 def warn_crossfile_md_links(
     document: MarkdownDocument, source_path: str | None, stats: Counter[str]
 ) -> None:
-    """Warn about links to other ``.md`` files (a single-file-mode check).
-
-    Only directory-collection mode rewrites cross-file ``.md`` links to internal
-    anchors (see :func:`_file_link_resolver`). In single-file mode nothing
-    rewrites them, so a ``[text](./other.md)`` link survives into the output and
-    renders as a dead link to a ``.md`` file pandoc never produced. This
-    read-only check (text is unchanged) reports each such link once on stderr so
-    they surface without failing the build.
-
-    It is invoked only for single-file input; directory builds already resolve
-    and report these links in :func:`_file_link_resolver`, so running it there
-    would flag every (valid, about-to-be-rewritten) cross-file link as noise. A
-    target whose file is missing on disk (resolved relative to *source_path*'s
-    directory) is reported as broken; an existing target is reported as
-    unresolvable in single-file output. Remote URLs and fragment-only
-    links are ignored, matching the filters in :func:`_file_link_resolver`.
-
-    """
+    """Warn, once for each target, about the links to .md files, which only rendering a folder
+    turns into heading links: a link to a missing file is broken, and one to an existing file
+    stays a link to the file."""
     if source_path is None:
         return
 
@@ -524,8 +509,6 @@ class _CollectedMarkdown:
     document: MarkdownDocument
 
 
-# Ordered list of transforms applied to the markdown text.
-# Append new transform functions here to extend the pipeline.
 def _where(source_path: str | None, line: int | None = None) -> str:
     """Where a message points: the file *source_path*, at *line* when it is known."""
     if source_path is None:
@@ -535,6 +518,7 @@ def _where(source_path: str | None, line: int | None = None) -> str:
 
 _UNRESOLVED = "unresolved cross-file link"
 
+# The transforms, in the order they run: on each file's text, then on its parsed document.
 TEXT_TRANSFORMS = [
     warn_block_html_in_table_cells,
     trim_fence_info_strings,
@@ -700,7 +684,7 @@ def collect_directory(
     def _collect(
         directory: Path, title_content: _CollectedMarkdown | None = None
     ) -> list[_CollectedMarkdown]:
-        """Recursively collect markdown content from *directory*.
+        """Recursively collect Markdown content from *directory*.
 
         If *title_content* is provided, it is used as the title page.
         Otherwise, a directory without a ``.order`` file uses its first
@@ -908,7 +892,9 @@ class PreparedDocument:
 
 
 # Stands for an embedded image's data in the document that Pandoc reads; see ImageEmbedder.
-# Pandoc drops an image whose data URI is not base64, so placeholders are: 32 base64 letters.
+# Pandoc's Markdown reader, which reads a folder's headings again (heading-ids.lua), reads no
+# image whose base64 data URI holds other characters, so a placeholder is 32 base64 letters
+# and digits.
 IMAGE_PLACEHOLDER = re.compile(r"MdcImage[0-9a-f]{16}[0-9]{8}")
 
 

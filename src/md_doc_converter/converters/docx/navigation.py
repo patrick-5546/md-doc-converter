@@ -31,7 +31,9 @@ from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_
 
 
 def qualify_duplicate_headings(markdown: str) -> tuple[str, list[HeadingChange]]:
-    """Qualify titles only; source levels, punctuation, and anchor IDs are not edited."""
+    """Name, in each repeated heading, the headings of the sections that hold it, as few as tell
+    the repeats apart, or else number the repeats; levels are kept. Return the Markdown and the
+    changes."""
     lines = markdown.splitlines()
     headings = _normalization.markdown_heading_lines(markdown)
     order = list(headings)

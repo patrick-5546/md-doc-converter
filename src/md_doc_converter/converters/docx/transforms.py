@@ -84,7 +84,7 @@ def plain_arrows(blocks: list[JSONValue], report: TransformReport) -> None:
 
 
 def unwrap_containers(blocks: list[JSONValue]) -> None:
-    """Keep the content of the figures, divs and spans that Markdown cannot hold.
+    """Keep the content of the figures, divs, spans and small caps that Markdown cannot hold.
 
     A figure becomes its picture and then its caption, each a paragraph. A highlight is written
     <mark>, as in a table cell. A chart or diagram, which has no picture, goes; the

@@ -1,1 +1,1 @@
-"""Named HTML/PDF rendering and document branding."""
+"""Rendering Markdown to HTML and PDF, with the page header and footer."""

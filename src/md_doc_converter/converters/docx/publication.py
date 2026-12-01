@@ -110,7 +110,8 @@ def _check_parent_types(path: Path) -> None:
 
 
 def _check_tree(path: Path, source: Path) -> None:
-    """Inspect only a selected destination, never follow directory symlinks or junctions."""
+    """Refuse a selected destination that holds a repository, a link or junction, a mounted
+    folder, a nonregular file or the source; it follows no link."""
     if not path.exists():
         return
     pending = [path]
@@ -122,7 +123,7 @@ def _check_tree(path: Path, source: Path) -> None:
             )
         for entry in directory.iterdir():
             mode = entry.lstat().st_mode
-            # lstat reports a Windows junction as the folder it links.
+            # lstat reports a Windows junction as a folder, not as a link.
             if stat.S_ISLNK(mode) or entry.is_junction():
                 raise ConversionError(f"Unsafe symlink in selected destination: {entry}")
             if stat.S_ISDIR(mode):

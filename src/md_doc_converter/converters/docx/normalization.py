@@ -1,4 +1,5 @@
-"""Content-preserving Markdown repairs used by DOCX recovery and splitting."""
+"""Repairs of the Markdown that Pandoc writes for docx-to-md, none of which changes how the
+page reads."""
 
 from __future__ import annotations
 

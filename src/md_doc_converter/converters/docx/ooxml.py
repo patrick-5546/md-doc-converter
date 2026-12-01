@@ -1,4 +1,4 @@
-"""Low-level Word XML fields, styles, relationships, and accepted-view normalization."""
+"""Low-level Word XML fields, styles, relationships and accepted-view normalization."""
 
 from __future__ import annotations
 
@@ -331,9 +331,9 @@ def single_underlines(*roots: ET.Element) -> int:
 def drop_redundant_underline(root: ET.Element, styles: ET.Element) -> int:
     """Remove underline where Markdown would show it twice or as text; return how many runs.
 
-    Links are underlined anyway; heading text becomes page titles, file names, and anchors;
-    monospace text becomes code, which shows a tag as text. Elsewhere underline stays, and the
-    converters write it as <u>, since Markdown has no syntax for it.
+    Links are underlined anyway; heading text becomes anchors; monospace text becomes code,
+    which shows a tag as text. Elsewhere underline stays, written as <u>, since Markdown has no
+    syntax for it.
     """
     properties = RunProperties(styles)
     changed = 0
@@ -919,8 +919,6 @@ def normalize_hyperlink_fields(
         for start, end, instruction, cached in _complex_fields(parent):
             try:
                 if _redundant_page_reference(parent, instruction, relationships):
-                    # The outer TOC link already supplies this destination. Keeping
-                    # PAGEREF active makes Pandoc extend it over our alignment markers.
                     replacements.append((start, end, []))
                 elif parent.tag == WORD + "p":
                     replacement = _field_link(instruction, cached, relationships)
@@ -1128,7 +1126,7 @@ def _remove_field_mark(mark: ET.Element, parents: dict[ET.Element, ET.Element]) 
 
 
 def _shown(root: ET.Element) -> list[ET.Element]:
-    """Document order without deleted content or the alternatives that converters ignore."""
+    """Document order, without deleted content or mc:Choice alternatives."""
     skipped = {WORD + "del", WORD + "moveFrom", MC + "Choice"}
     result: list[ET.Element] = []
     pending = [root]
@@ -1182,9 +1180,9 @@ def repair_fields(root: ET.Element) -> tuple[Counter[str], list[ET.Element]]:
 
     Pandoc ignores a field separator or end that does not match its open field. The field
     then stays open, and each later numbered paragraph's text moves into the next
-    paragraph. Fields without an instruction, fields that never end, and fields spanning
-    paragraphs, such as a table of contents, are unwrapped to their cached text; hyperlink
-    fields keep their link. A field inside another field's instruction, which Word does not
+    paragraph. Fields that never end, and fields spanning paragraphs, such as
+    a table of contents, are unwrapped to their cached text; hyperlink fields keep
+    their link. A field inside another field's instruction, which Word does not
     show, is removed, as are separators and ends outside any field. A field whose own code
     names no field, as when it is empty or only switches, shows nothing in Word, so its
     cached result goes too when it is in one paragraph. One that spans paragraphs, whose
@@ -1629,7 +1627,8 @@ def unlisted_captions(root: ET.Element) -> list[tuple[FigureTable, Caption, Figu
 
 
 def scoped_iter(node: ET.Element, tag: str | None = None) -> Iterator[ET.Element]:
-    """Pre-order elements outside text boxes, whose content the converters place differently."""
+    """Pre-order elements outside text boxes, whose paragraphs the preparation moves after the
+    paragraph that each is anchored to."""
     stack = [node]
     while stack:
         current = stack.pop()
@@ -1658,7 +1657,7 @@ def image_units(root: ET.Element) -> list[ET.Element]:
 
 
 def image_containers_without_images(root: ET.Element) -> list[ET.Element]:
-    """Outermost drawings outside text boxes with no image both converters can place."""
+    """Outermost drawings outside text boxes that hold no image."""
     return [node for node in _outer_containers(root) if not unit_image_nodes(node)]
 
 

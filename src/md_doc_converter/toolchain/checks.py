@@ -1,4 +1,4 @@
-"""Prerequisite checks shared by rendering and ``md-doc-converter doctor``."""
+"""Prerequisite checks shared by rendering, setup and doctor."""
 
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ NODE_REQUIRED = ".".join(str(part) for part in NODE_MINIMUM[:2])
 _PLATFORM_NAMES = [system.name for system in PLATFORMS.values()]
 # The platforms that setup supports, for messages: "setup requires ...".
 SUPPORTED_PLATFORMS = ", ".join(_PLATFORM_NAMES[:-1]) + " or " + _PLATFORM_NAMES[-1]
-# How to install the other prerequisites: on Windows with winget, on macOS with Homebrew, and
-# elsewhere as distributions do.
+# How to install the other prerequisites: on Windows with winget, on macOS with Homebrew, or
+# Apple's command line tools for Git, and elsewhere as distributions do.
 WINDOWS = sys.platform == "win32"
 MACOS = sys.platform == "darwin"
 
