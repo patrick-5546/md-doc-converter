@@ -697,9 +697,17 @@ def test_csv_to_md_converts_the_csv_files_that_git_does_not_ignore(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
-    (tmp_path / ".gitignore").write_text("ignored.csv\n", encoding="utf-8")
-    # Git quotes a name that is not ASCII, unless it separates the names with NULs.
-    for name in ("kept.csv", "ignored.csv", "nested/also kept.csv", "r\u00e9sum\u00e9.csv"):
+    # Git quotes an ignored name that is not ASCII, unless it separates the names with NULs;
+    # core.quotePath turns that quoting on here, whatever the user's Git configuration says.
+    subprocess.run(["git", "-C", str(tmp_path), "config", "core.quotePath", "true"], check=True)
+    (tmp_path / ".gitignore").write_text("ignored.csv\n\u00e9bauche.csv\n", encoding="utf-8")
+    for name in (
+        "kept.csv",
+        "ignored.csv",
+        "\u00e9bauche.csv",
+        "nested/also kept.csv",
+        "r\u00e9sum\u00e9.csv",
+    ):
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
     (tmp_path / "empty.csv").write_text("", encoding="utf-8")
