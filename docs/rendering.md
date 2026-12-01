@@ -125,11 +125,9 @@ folder, or a folder input's parent, where its title page and Word images are.
 It reads no other file and, without `--download-images`, downloads nothing that
 a document names, so a document from elsewhere cannot copy your files, such as
 SSH keys, into its HTML or PDF, nor tell its author when and where it was
-rendered. On Windows, a document cannot make rendering reach another computer's
-shares either: rendering does not look at a file, such as
-`\\server\share\chart.png`, on any share but the one that holds the input. Any
-other image stays a reference, with a warning: the HTML loads it when it is
-opened, and the PDF is printed without it.
+rendered. On Windows, it looks at no file on a network share but the input's,
+such as `\\server\share\chart.png`. Any other image stays a reference, with a
+warning: the HTML loads it when it is opened, and the PDF is printed without it.
 
 `--download-images` downloads and embeds the images that a document shows by
 http(s) URL, so that the PDF shows them too. One that cannot be downloaded, or
