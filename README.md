@@ -131,7 +131,7 @@ Command-line options override these environment variables.
 
 | Variable | Purpose |
 | --- | --- |
-| `MD_DOC_CONVERTER_HOME` | Toolchain directory (default `~/.local/share/md-doc-converter`, or `%LOCALAPPDATA%\md-doc-converter` on Windows) |
+| `MD_DOC_CONVERTER_HOME` | Toolchain directory; [Toolchain](#toolchain) gives its default |
 | `MD_DOC_CONVERTER_HEADER` | Default `--header` text |
 | `MD_DOC_CONVERTER_FOOTER` | Default `--footer` text |
 | `MD_DOC_CONVERTER_LANG` | Default `--lang` language tag (`en`) |

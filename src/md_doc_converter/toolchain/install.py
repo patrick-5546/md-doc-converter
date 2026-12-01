@@ -253,10 +253,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="md-doc-converter setup",
         description=(
-            "Install the pinned toolchain into MD_DOC_CONVERTER_HOME, by default "
-            "~/.local/share/md-doc-converter, or %LOCALAPPDATA%\\md-doc-converter on Windows: "
-            "Pandoc, and for rendering, Mermaid, KaTeX and Puppeteer from npm with the headless "
-            f"browser they share. Rendering needs Node.js {NODE_REQUIRED} or newer, with npm."
+            "Install the pinned toolchain: Pandoc, and for rendering, Mermaid, KaTeX and "
+            "Puppeteer from npm with the headless browser they share. Rendering needs Node.js "
+            f"{NODE_REQUIRED} or newer, with npm. The toolchain goes into MD_DOC_CONVERTER_HOME, "
+            "by default $XDG_DATA_HOME/md-doc-converter or ~/.local/share/md-doc-converter, and "
+            "on Windows %LOCALAPPDATA%\\md-doc-converter."
         ),
     )
     parser.add_argument(
