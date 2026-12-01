@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import unquote
 
+from md_doc_converter.markdown.file_paths import url_path
 from tests.support.suites import poppler
 
 CLI = (sys.executable, "-m", "md_doc_converter")
@@ -239,9 +240,10 @@ def test_a_document_from_elsewhere_cannot_read_local_files_into_its_output(
         'request.send(); document.getElementById("leak").textContent = "LEAKED " + '
         "request.responseText;"
     )
+    # The absolute target as written here: on Windows /C:/..., since C:\... is a URL of scheme c.
     (docs / "page.md").write_text(
         "# Page\n\n![inside](pixel.png)\n\n"
-        f"![absolute]({secret}) ![relative](../secret.png)\n\n"
+        f"![absolute]({url_path(str(secret))}) ![relative](../secret.png)\n\n"
         f'<img src="{secret.as_uri()}">\n\n<p id="leak">Kept</p>\n\n'
         f"<script>\n{read_secret}\n</script>\n",
         encoding="utf-8",
