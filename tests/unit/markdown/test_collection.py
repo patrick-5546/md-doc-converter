@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -76,6 +77,51 @@ def test_order_keeps_a_directory_listed_before_the_first_file(tmp_path: Path) ->
     )
 
     assert collected_titles(docs) == ["Sub page", "A"]
+
+
+def test_a_page_that_order_lists_twice_is_read_once(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    write_tree(
+        docs, {".order": "setup\nusage\nsetup\n", "setup.md": "# Setup\n", "usage.md": "# Usage\n"}
+    )
+
+    assert collected_titles(docs) == ["Setup", "Usage"]
+
+
+@pytest.fixture
+def ignoring_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Find a file by its name in any case, as the file systems of macOS and Windows do."""
+    is_file, is_dir, read_text = Path.is_file, Path.is_dir, Path.read_text
+
+    def found(path: Path) -> Path:
+        if os.path.lexists(path) or not is_dir(path.parent):
+            return path
+        name = path.name.casefold()
+        return next(
+            (entry for entry in path.parent.iterdir() if entry.name.casefold() == name), path
+        )
+
+    def any_case_is_file(path: Path) -> bool:
+        return is_file(found(path))
+
+    def any_case_is_dir(path: Path) -> bool:
+        return is_dir(found(path))
+
+    def any_case_read_text(path: Path, encoding: str | None = None) -> str:
+        return read_text(found(path), encoding=encoding)
+
+    monkeypatch.setattr(Path, "is_file", any_case_is_file)
+    monkeypatch.setattr(Path, "is_dir", any_case_is_dir)
+    monkeypatch.setattr(Path, "read_text", any_case_read_text)
+
+
+@pytest.mark.usefixtures("ignoring_case")
+def test_a_page_named_as_a_folder_in_another_case_is_read_once(tmp_path: Path) -> None:
+    # A title page is the page named after its folder, so Notes.MD is an ordinary page.
+    docs = tmp_path / "docs"
+    write_tree(docs, {"Notes.MD": "# Notes\n", "Notes/child.md": "# Child\n"})
+
+    assert collected_titles(docs) == ["Notes", "Child"]
 
 
 def test_unordered_directory_leads_with_its_first_file(tmp_path: Path) -> None:

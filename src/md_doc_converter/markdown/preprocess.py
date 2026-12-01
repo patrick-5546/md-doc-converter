@@ -637,7 +637,7 @@ def collect_directory(
             ordered = []
             seen = set()
             for stem in order:
-                if stem in stem_map:
+                if stem in stem_map and stem_map[stem] not in seen:
                     ordered.append(stem_map[stem])
                     seen.add(stem_map[stem])
             # Append remaining entries not in .order
@@ -660,21 +660,25 @@ def collect_directory(
     ) -> list[_CollectedMarkdown]:
         """Recursively collect Markdown content from *directory*.
 
-        If *title_content* is provided, it is used as the title page.
-        Otherwise, a directory without a ``.order`` file uses its first
-        file as the title page; a ``.order`` file keeps its listed order.
+        The page named after a folder among the entries that it reads, such as
+        ``topic.md`` beside ``topic/``, is that folder's title page, and stays a
+        page if the folder is skipped. If *title_content* is provided, it is
+        used as the title page. Otherwise, a directory without a ``.order``
+        file uses its first file as the title page; a ``.order`` file keeps its
+        listed order.
         """
         explicit_order = (directory / ".order").is_file()
         parts: list[_CollectedMarkdown] = []
+        entries = _ordered_entries(directory)
 
-        for entry in _ordered_entries(directory):
+        for entry in entries:
             if entry.startswith("."):
                 continue
             full_path = directory / entry
             if full_path.is_dir():
                 sibling_md = directory / f"{entry}.md"
                 sub_title: _CollectedMarkdown | None = None
-                if sibling_md.is_file() and not _is_ignored(sibling_md) and _inside(sibling_md):
+                if sibling_md.name in entries and sibling_md.is_file() and _inside(sibling_md):
                     sub_title = _read_md(sibling_md)
                 if _first_reading(full_path):
                     parts.extend(_collect(full_path, sub_title))
@@ -683,7 +687,7 @@ def collect_directory(
                     parts.append(sub_title)
             elif full_path.is_file() and entry.lower().endswith(".md"):
                 stem = entry.removesuffix(".md") if entry.lower().endswith(".md") else entry
-                if (directory / stem).is_dir() or not _inside(full_path):
+                if (stem in entries and (directory / stem).is_dir()) or not _inside(full_path):
                     continue
                 if title_content is None and not (explicit_order and parts):
                     title_content = _read_md(full_path)

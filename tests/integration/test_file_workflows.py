@@ -107,6 +107,28 @@ def test_gitignored_sibling_title_files_are_not_collected(tmp_path: Path, pandoc
     assert documents.markdown(pandoc, prepared.document) == "# Included page\n"
 
 
+def test_the_title_page_of_a_git_ignored_folder_is_an_ordinary_page(
+    tmp_path: Path, pandoc: str
+) -> None:
+    # An Azure DevOps Wiki's topic.md beside topic/, of which Git ignores only the folder.
+    docs = tmp_path / "docs"
+    (docs / "topic").mkdir(parents=True)
+    (tmp_path / ".gitignore").write_text("docs/topic/\n", encoding="utf-8")
+    for page, title in ((docs / "overview.md", "Overview"), (docs / "topic.md", "Topic")):
+        page.write_text(f"# {title}\n", encoding="utf-8")
+    (docs / "topic" / "scratch.md").write_text("# Scratch\n", encoding="utf-8")
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True, capture_output=True)
+
+    console = Console("md-to-html", "verbose", stream=(stream := io.StringIO()))
+    with activated(console):
+        prepared = prepare_markdown(docs, respect_gitignore=True)
+
+    assert documents.markdown(pandoc, prepared.document) == "# Overview\n\n# Topic\n"
+    assert [line for line in stream.getvalue().splitlines() if "skipping" in line] == [
+        f"md-to-html: skipping {shown(docs / 'topic')}, which Git ignores"
+    ]
+
+
 def test_verbose_names_each_file_that_git_ignore_rules_skip_once(tmp_path: Path) -> None:
     # docs/topic.md is both an entry of docs and the title page of docs/topic.
     docs = tmp_path / "docs"
