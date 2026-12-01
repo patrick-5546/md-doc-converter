@@ -46,8 +46,7 @@ def test_a_program_on_path_is_found_by_its_absolute_path(
 def test_a_program_in_the_current_folder_is_never_found(
     path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # As a pandoc among documents would be: Windows looks in the current folder first, and an
-    # empty or relative folder on PATH is the current folder or one in it.
+    # As a pandoc among documents would be.
     documents = tmp_path / "documents"
     program(documents, "tool")
     program(documents / "tools", "tool")
