@@ -65,6 +65,20 @@ def _fail_if_skipped(report: pytest.TestReport | pytest.CollectReport) -> None:
         report.longrepr = f"tests must not skip: {reason}"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def without_user_settings() -> Iterator[None]:
+    """Leave out the user's MD_DOC_CONVERTER_ settings, such as a default header or language,
+    which change what the commands do; MD_DOC_CONVERTER_HOME, the tests' toolchain, stays.
+
+    Session-scoped, so that the module-scoped fixtures that run a command go without them too.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        for name in list(os.environ):
+            if name.startswith("MD_DOC_CONVERTER_") and name != "MD_DOC_CONVERTER_HOME":
+                patch.delenv(name)
+        yield
+
+
 @pytest.fixture(scope="session")
 def pandoc() -> str:
     """The pinned Pandoc, which every suite requires before it runs."""

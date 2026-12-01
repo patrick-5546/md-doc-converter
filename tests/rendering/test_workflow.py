@@ -17,12 +17,6 @@ from urllib.parse import unquote
 from tests.support.suites import poppler
 
 CLI = (sys.executable, "-m", "md_doc_converter")
-SETTINGS = {
-    "MD_DOC_CONVERTER_HEADER",
-    "MD_DOC_CONVERTER_FOOTER",
-    "MD_DOC_CONVERTER_PDF_TIMEOUT",
-    "MD_DOC_CONVERTER_LANG",
-}
 
 
 def png_chunk(kind: bytes, payload: bytes) -> bytes:
@@ -44,9 +38,8 @@ def pixel_png() -> bytes:
 
 
 def command(directory: Path, *arguments: str) -> None:
-    """Run a command in *directory*, without the user's rendering settings; it must succeed."""
-    environment = {key: value for key, value in os.environ.items() if key not in SETTINGS}
-    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    """Run a command in *directory*; it must succeed."""
+    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run(
         list(arguments),
         cwd=directory,

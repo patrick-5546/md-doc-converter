@@ -186,12 +186,14 @@ with pytest-xdist; `uv run pytest -k NAME` runs matching tests on their own.
 
 `tests/conftest.py` applies the suites' policies, defined in
 `tests/support/suites.py`. Tests use `.toolchain/` unless `MD_DOC_CONVERTER_HOME`
-is set, with its `bin/` first on `PATH`, as the command does. A run stops before
-collecting when the selected suites miss a prerequisite, and a skipped test
-fails, so a missing tool never quietly reduces coverage. Where the systems
-differ, a test expects what each does; a test of what only one has, such as
-Linux's `/dev/shm`, is defined there alone. pytest runs in strict mode, and a
-warning fails the test that raises it.
+is set, with its `bin/` first on `PATH`, as the command does, and none of the
+other [settings](../README.md#settings), such as `MD_DOC_CONVERTER_LANG`, so
+that yours cannot change their results. A run stops before collecting when the
+selected suites miss a prerequisite, and a skipped test fails, so a missing tool
+never quietly reduces coverage. Where the systems differ, a test expects what
+each does; a test of what only one has, such as Linux's `/dev/shm`, is defined
+there alone. pytest runs in strict mode, and a warning fails the test that
+raises it.
 
 The core suite needs Git and the pinned Pandoc, which `make test` installs
 first, because some converter tests compare exact Pandoc output. On Windows, it
