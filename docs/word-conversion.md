@@ -124,7 +124,9 @@ bookmark, and the figure's alt text is its caption's title.
 - Links keep their targets, and a ScreenTip becomes the link's title.
 - A link to another local file or folder leads to it from the Markdown's
   folder; one to a file or folder that does not exist stays as Word wrote it
-  (reported).
+  (reported). On Windows, a link to a file or folder on another drive or
+  network share than the Markdown names its absolute path, such as
+  `/D:/docs/notes.txt`.
 - A link to a Word bookmark, such as a cross-reference, leads to the heading
   the bookmark marks, or else to the section that holds it (reported).
 - A table-of-contents entry or cross-reference whose bookmark starts before

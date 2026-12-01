@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import inspect
+import ntpath
 import os
 import re
 import subprocess
@@ -36,6 +37,7 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import tree as _tree
 from md_doc_converter.converters.docx import validation as _validation
+from md_doc_converter.markdown.file_paths import url_path
 from tests.support import documents
 from tests.support.docx import (
     PNG,
@@ -4998,6 +5000,30 @@ def test_source_local_hyperlink_is_rebased_and_validated(
     assert report.status("checks") == "applied"
     assert not report.records["checks"].skipped
     assert "checks:" not in warnings
+
+
+def test_a_local_hyperlink_to_another_drive_keeps_its_absolute_path(
+    convert: Converter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asset = tmp_path / "Other File.txt"
+    asset.write_text("retained local target", encoding="utf-8")
+    relpath = os.path.relpath
+
+    def windows_relpath(path: str, start: str = os.curdir) -> str:
+        # What Windows gives for a file on another drive than the Markdown's folder.
+        if Path(path).name == asset.name:
+            return ntpath.relpath("D:\\docs\\Other File.txt", "C:\\wiki")
+        return relpath(path, start)
+
+    monkeypatch.setattr(os.path, "relpath", windows_relpath)
+    result, report, warnings = convert.reported(
+        [hyperlink("Local target", relation="local")],
+        output=tmp_path / "different" / "guide.md",
+        relations=(("local", "hyperlink", "Other%20File.txt", "External"),),
+    )
+    assert result == f"[Local target]({url_path(str(asset.resolve()))})\n"
+    assert report.status("checks") == "applied"
+    assert warnings == ""
 
 
 def test_prepared_markdown_replaces_stale_content_for_fragment_validation(

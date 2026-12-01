@@ -45,6 +45,7 @@ from md_doc_converter.converters.docx.ooxml import (
     WORD,
     XML_SPACE,
 )
+from md_doc_converter.markdown import file_paths
 
 # The media files of the prepared copy: one per picture, so that Pandoc's image says which.
 IMAGE_PREFIX = "docx-to-md-image-"
@@ -300,7 +301,8 @@ def rebase_link(target: str, paths: ConversionPaths) -> str:
     """A relative link of the Word document, made relative to the Markdown output.
 
     A link to a file that does not exist stays as Word wrote it: rebased, it would name the
-    folders of the machine that converted the document.
+    folders of the machine that converted the document. One to a file that no relative path
+    leads to, as on Windows from another drive or network share, names its absolute path.
     """
     parsed = _reference.split_uri(target)
     if parsed.scheme or parsed.netloc or not parsed.path:
@@ -310,7 +312,11 @@ def rebase_link(target: str, paths: ConversionPaths) -> str:
         return urllib.parse.urlunsplit(("", "", "", parsed.query, parsed.fragment))
     if not target_path.exists():
         return target
-    relative = os.path.relpath(target_path.resolve(), paths.output.parent)
+    try:
+        relative = os.path.relpath(target_path.resolve(), paths.output.parent)
+    except ValueError:
+        absolute = file_paths.url_path(str(target_path.resolve()))
+        return urllib.parse.urlunsplit(("", "", absolute, parsed.query, parsed.fragment))
     return urllib.parse.urlunsplit(
         (
             "",

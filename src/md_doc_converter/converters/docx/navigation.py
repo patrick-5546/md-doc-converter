@@ -244,7 +244,12 @@ def rewrite_references(
         elif original_path == output and not parsed.path:
             relative = ""
         elif original_path.exists():
-            relative = Path(os.path.relpath(original_path, output.parent)).as_posix()
+            try:
+                relative = Path(os.path.relpath(original_path, output.parent)).as_posix()
+            except ValueError:
+                # No relative path leads to another drive or network share on Windows: the
+                # target, which leads there already, stays as it is.
+                return target
             fragment = parsed.fragment
         else:
             # A missing file keeps its target as written: resolved, it would depend on this
