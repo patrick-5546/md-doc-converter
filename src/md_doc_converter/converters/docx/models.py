@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from md_doc_converter.markdown import file_paths
+
 
 class ConversionError(RuntimeError):
     """Conversion, validation or recoverable publication failure."""
@@ -32,6 +34,14 @@ class ConversionPaths:
     intermediates: Path | None
     explicit_output: bool
     replace_generated: bool
+
+    def elsewhere(self, path: Path) -> bool:
+        """Whether, on Windows, *path* is on a share other than the input's and the output's."""
+        # Windows would connect to that share's computer, which may be sent the user's
+        # credentials, just to look at the path; the conversion reaches these two anyway.
+        return all(
+            file_paths.elsewhere(str(path), str(here)) for here in (self.source, self.output)
+        )
 
 
 @dataclass(frozen=True)

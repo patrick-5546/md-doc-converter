@@ -26,6 +26,7 @@ from md_doc_converter.converters.docx.models import (
     SourceHeading,
 )
 from md_doc_converter.converters.docx.tree import MathSyntax
+from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
 
@@ -197,6 +198,15 @@ def _link_bare_addresses(value: JSONValue) -> int:
     return linked
 
 
+def _local_file(path: str, output: Path) -> Path | None:
+    """The file that the URL path *path* names from the folder of *output*, resolved; None for
+    one on a share other than *output*'s, which is not looked at."""
+    file = output.parent / urllib.parse.unquote(path)
+    # Windows would connect to the share's computer just to look at the file, and no relative
+    # path leads there from *output*'s folder anyway.
+    return None if file_paths.elsewhere(str(file), str(output)) else file.resolve()
+
+
 def rewrite_references(
     markdown: str,
     output: Path,
@@ -209,8 +219,9 @@ def rewrite_references(
     math: MathSyntax = "github",
 ) -> str:
     """Retarget the links of *markdown*, written to *output*: a fragment of the document's own
-    to the one that *anchors* gives for it, and a local file relative to *output*'s folder.
-    With *unresolved*, problem targets are kept and listed.
+    to the one that *anchors* gives for it, and a local file relative to *output*'s folder,
+    unless it is on another share, which is not looked at. With *unresolved*, problem targets
+    are kept and listed.
 
     Bare web and e-mail addresses become autolinks; *linked*, if given, gets their number.
     Equations are written in the *math* syntax.
@@ -227,11 +238,9 @@ def rewrite_references(
         if parsed.scheme or parsed.netloc:
             return target
         fragment = urllib.parse.unquote(parsed.fragment)
-        original_path = (
-            output
-            if not parsed.path
-            else (output.parent / urllib.parse.unquote(parsed.path)).resolve()
-        )
+        original_path = _local_file(parsed.path, output) if parsed.path else output
+        if original_path is None:
+            return target
         if original_path == output and fragment:
             if fragment not in anchors:
                 message = f"No heading or Word bookmark for fragment {'#' + fragment!r}"
@@ -357,10 +366,7 @@ def _map_bookmarks(
         if (
             not parsed.scheme
             and not parsed.netloc
-            and (
-                not parsed.path
-                or (output.parent / urllib.parse.unquote(parsed.path)).resolve() == output
-            )
+            and (not parsed.path or _local_file(parsed.path, output) == output)
         ):
             used_bookmarks.add(urllib.parse.unquote(parsed.fragment))
     mapped = 0

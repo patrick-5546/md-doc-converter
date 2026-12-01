@@ -52,6 +52,13 @@ def collect_references(root: ET.Element) -> DocumentReferences:
     return references
 
 
+class _AnotherShareError(ConversionError):
+    """A target on another computer's share, which the checks do not look at."""
+
+
+_ANOTHER_SHARE = "a link to another computer's share is not checked"
+
+
 def _local_target(target: str, paths: ConversionPaths) -> tuple[Path, str] | None:
     parsed = _reference.split_uri(target)
     if parsed.scheme and parsed.scheme.casefold() != "file":
@@ -63,8 +70,10 @@ def _local_target(target: str, paths: ConversionPaths) -> tuple[Path, str] | Non
     decoded = file_paths.file_path(parsed.path)
     if parsed.scheme.casefold() == "file" and not Path(decoded).is_absolute():
         raise ConversionError(f"File URL is not absolute: {target}")
-    destination = (paths.output.parent / decoded if decoded else paths.output).resolve()
-    return destination, urllib.parse.unquote(parsed.fragment)
+    destination = paths.output.parent / decoded if decoded else paths.output
+    if paths.elsewhere(destination):
+        raise _AnotherShareError(f"Target on another computer's share: {target}")
+    return destination.resolve(), urllib.parse.unquote(parsed.fragment)
 
 
 def _svg_ids(path: Path) -> set[str]:
@@ -122,6 +131,9 @@ def validate_outputs(
     for target in information.images:
         try:
             local = _local_target(target, paths)
+        except _AnotherShareError:
+            issue(_ANOTHER_SHARE, f"Image on another computer's share in {page}: {target}")
+            continue
         except ConversionError as error:
             issue("an image source cannot be checked", f"Image in {page}: {error}")
             continue
@@ -156,6 +168,9 @@ def validate_outputs(
     for target in information.links:
         try:
             local = _local_target(target, paths)
+        except _AnotherShareError:
+            issue(_ANOTHER_SHARE, f"Link to another computer's share in {page}: {target}")
+            continue
         except ConversionError as error:
             issue("a link target cannot be checked", f"Link in {page}: {error}")
             continue

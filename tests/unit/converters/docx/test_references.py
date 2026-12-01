@@ -1,13 +1,17 @@
-"""Pandoc round trips and link targets: encoding, entities, titles, and table code spans."""
+"""Pandoc round trips and link targets: encoding, entities, titles, table code spans, and links
+to another computer's share."""
 
 from __future__ import annotations
 
 import io
 import json
+import ntpath
 import re
 import sys
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
+from typing import Self
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -17,10 +21,12 @@ from hypothesis import strategies as st
 from md_doc_converter.console import Console, activated
 from md_doc_converter.converters.docx import models as _models
 from md_doc_converter.converters.docx import navigation as _navigation
+from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx import validation as _validation
+from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.document import READER
 from md_doc_converter.pandoc import JSONValue
 
@@ -253,3 +259,135 @@ def test_any_word_screen_tip_reads_back_as_the_link_title(
     # The link survives with the title's words: the renderer's reader reads each run of spaces
     # in a title as one plain space.
     assert [words(text) for text in link_titles(json.loads(read))] == [words(title)]
+
+
+# A simulated Windows computer, which reaches two network shares: SHARE, which holds a Word
+# document and a file that it links to, and WIKI, where the Markdown may go instead.
+SHARE = r"\\fs\team"
+WIKI = r"\\nas\wiki"
+SHARED = {rf"{SHARE}\docs\spec.docx": "", rf"{SHARE}\docs\notes.md": "# Part\n"}
+# The document's links to files on another computer's share, \\host\share. A device path's ..
+# goes up over the share in it; the last link's .. would go up out of the share it is read
+# from, but Windows stops at that share, which has no such file.
+ELSEWHERE = [
+    "\\\\host\\share\\x.docx",
+    "/\\host\\share\\x.docx",
+    "////host/share/x.docx",
+    "file:////host/share/x.md",
+    "////./UNC/fs/team/../../host/share/x.md",
+    "../../../host/share/x.docx",
+]
+# The links as the Markdown holds them, with their backslashes percent-encoded.
+IN_MARKDOWN = [_reference.encoded_uri(target) for target in ELSEWHERE]
+# Where the Markdown goes, and how it leads to notes.md from there.
+MARKDOWN_FOLDERS = [
+    pytest.param(rf"{SHARE}\wiki", "../docs/notes.md", id="markdown-on-the-documents-share"),
+    pytest.param(WIKI, "////fs/team/docs/notes.md", id="markdown-on-another-share"),
+]
+
+
+class OnWindows(PureWindowsPath):
+    """A path on the simulated Windows computer, whose only files are SHARED. Looking at a path
+    on neither share fails the test."""
+
+    def _looked_at(self) -> str:
+        path = ntpath.normpath(self)
+        if not path.lower().startswith((SHARE + "\\", WIKI + "\\")):
+            pytest.fail(f"looked at {path}, which is on another computer")
+        return path
+
+    def resolve(self) -> Self:
+        return type(self)(self._looked_at())
+
+    def exists(self) -> bool:
+        return self._looked_at() in SHARED
+
+    def samefile(self, other: Self) -> bool:
+        return self._looked_at() == other._looked_at()
+
+    def read_text(self, encoding: str) -> str:
+        del encoding
+        return SHARED[self._looked_at()]
+
+
+@pytest.fixture
+def on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Links prepared, led and checked as on Windows, whose paths are OnWindows paths."""
+    monkeypatch.setattr(file_paths, "WINDOWS", True)
+    for module in (_prepare, _navigation):
+        monkeypatch.setattr(module, "os", SimpleNamespace(path=ntpath))
+    for module in (_prepare, _navigation, _validation):
+        monkeypatch.setattr(module, "Path", OnWindows)
+
+
+def conversion(folder: str) -> _models.ConversionPaths:
+    r"""The paths of a conversion of SHARE's docs\spec.docx to spec.md in *folder*."""
+    # The fixture makes validation's Path OnWindows.
+    document = _validation.Path(SHARE, "docs", "spec.docx")
+    output = _validation.Path(folder, "spec.md")
+    return _models.ConversionPaths(
+        source=document,
+        source_entry=document,
+        output=output,
+        images=output.parent / ".images" / "spec",
+        intermediates=None,
+        explicit_output=True,
+        replace_generated=False,
+    )
+
+
+@pytest.mark.usefixtures("on_windows")
+@pytest.mark.parametrize(("folder", "notes"), MARKDOWN_FOLDERS)
+def test_on_windows_preparation_keeps_a_link_to_another_computers_share_without_looking(
+    folder: str, notes: str
+) -> None:
+    paths = conversion(folder)
+    assert [_prepare.rebase_link(target, paths) for target in ELSEWHERE] == ELSEWHERE
+    # A link to a file on the document's share still leads to it from the Markdown's folder.
+    assert _prepare.rebase_link("notes.md#part", paths) == f"{notes}#part"
+
+
+@pytest.mark.usefixtures("on_windows")
+@pytest.mark.parametrize(("folder", "notes"), MARKDOWN_FOLDERS)
+def test_on_windows_leading_links_keeps_a_link_to_another_computers_share_without_looking(
+    folder: str, notes: str, pandoc: str
+) -> None:
+    links = " ".join(f"[x]({target})" for target in IN_MARKDOWN)
+    source = _models.DocumentNavigation(link_targets=[*IN_MARKDOWN, "spec.md#part"])
+    result = _navigation.resolve_links(
+        f"# Part\n\n{links} [Notes]({notes}) [Top](spec.md#part)\n",
+        conversion(folder).output,
+        pandoc,
+        source=source,
+    )
+    # A link to the Markdown itself still leads to its heading.
+    assert result == f"# Part\n\n{links} [Notes]({notes}) [Top](#part)\n"
+
+
+@pytest.mark.usefixtures("on_windows")
+@pytest.mark.parametrize(("folder", "notes"), MARKDOWN_FOLDERS)
+def test_on_windows_the_check_reports_a_link_to_another_computers_share_without_looking(
+    folder: str, notes: str, pandoc: str, tmp_path: Path
+) -> None:
+    image = _reference.encoded_uri("\\\\host\\share\\chart.png")
+    links = " ".join(f"[x]({target})" for target in IN_MARKDOWN)
+    markdown = f"![Chart]({image}) {links} [Notes]({notes}#nowhere)\n"
+    issues = _validation.validate_outputs(markdown, conversion(folder), tmp_path, pandoc)
+    reason = "a link to another computer's share is not checked"
+    assert [issue for issue in issues if issue[0] == reason] == [
+        (reason, f"Image on another computer's share in spec.md: {image}"),
+        *(
+            (reason, f"Link to another computer's share in spec.md: {target}")
+            for target in IN_MARKDOWN[:-1]
+        ),
+    ]
+    # Windows stops the last at the Markdown's share, and the notes are on the document's, so
+    # both are still checked.
+    assert (
+        "a local link target does not exist",
+        f"Broken retained local link in spec.md: {IN_MARKDOWN[-1]}",
+    ) in issues
+    assert (
+        "a link fragment does not resolve",
+        f"Unresolved retained fragment in spec.md: {notes}#nowhere",
+    ) in issues

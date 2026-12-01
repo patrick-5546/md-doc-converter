@@ -128,6 +128,8 @@ bookmark, and the figure's alt text is its caption's title.
   names its absolute path, which works only on this computer (reported).
 - A link to a Word bookmark, such as a cross-reference, leads to the heading
   the bookmark marks, or else to the section that holds it (reported).
+- On Windows, a link to a file on another computer's network share stays as
+  Word wrote it, and nothing looks at the file (reported).
 - A table-of-contents entry or cross-reference whose bookmark starts before
   the paragraph it marks, as when text was typed at the start of a heading,
   leads where the bookmark starts, as in Word (reported). Update the table of
