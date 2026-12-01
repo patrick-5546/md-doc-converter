@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import urllib.error
 import urllib.request
+from typing import IO, override
 from urllib.parse import quote, urlsplit, urlunsplit
 
 # A download waits at most this long for each answer from the server, and reads at most this much.
@@ -20,6 +21,32 @@ class DownloadError(Exception):
     """Why a download failed, as a clause such as "the server answered 404 Not Found"."""
 
 
+class _HTTPRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to an http(s) URL. urllib's own follows one to ftp too, and
+    refuses another with a message that quotes the server's address."""
+
+    @override
+    def http_error_302(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+    ) -> http.client.HTTPResponse | None:
+        # As urllib reads the address, which may be relative to the request's.
+        scheme = urlsplit(headers.get("location", headers.get("uri")) or "").scheme
+        if scheme not in {"", "http", "https"}:
+            fp.close()  # It holds the server's answer open.
+            raise DownloadError(
+                f"the server redirected it to a URL whose scheme is {scheme}, not http(s)"
+            )
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    # urllib binds its other redirects to its own http_error_302.
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 def download(url: str) -> tuple[bytes, str]:
     """Download http(s) *url*, returning its content and media type; DownloadError if it fails."""
     parts = urlsplit(url)
@@ -31,8 +58,9 @@ def download(url: str) -> tuple[bytes, str]:
         )
     )
     request = urllib.request.Request(address, headers={"User-Agent": "md-doc-converter"})
+    opener = urllib.request.build_opener(_HTTPRedirects)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
             data = response.read(MAX_BYTES + 1)
             kind = response.headers.get_content_type()
     except urllib.error.HTTPError as error:

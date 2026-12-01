@@ -12,6 +12,11 @@ from tests.support.web_server import WebServer
 MIB = 2**20
 
 
+def redirect(location: str, status: str = "302 Found") -> bytes:
+    """A server's answer that redirects to *location*."""
+    return f"HTTP/1.1 {status}\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n".encode()
+
+
 @pytest.mark.parametrize(
     ("url", "sent"),
     [
@@ -36,8 +41,10 @@ def test_a_download_returns_the_content_and_its_media_type(
         ("/missing.png", "the server answered 404 Not Found"),
         ("/large.png", "it is larger than 1 MiB"),
         ("/not-http", "the server's answer is not valid HTTP"),
+        ("/to-ftp", "the server redirected it to a URL whose scheme is ftp, not http(s)"),
+        ("/to-file", "the server redirected it to a URL whose scheme is file, not http(s)"),
     ],
-    ids=["error", "too-large", "not-http"],
+    ids=["error", "too-large", "not-http", "redirected-to-ftp", "redirected-to-file"],
 )
 def test_a_failed_download_says_why(
     path: str, reason: str, web: WebServer, monkeypatch: pytest.MonkeyPatch
@@ -45,11 +52,21 @@ def test_a_failed_download_says_why(
     monkeypatch.setattr(download, "MAX_BYTES", MIB)
     web.files["/large.png"] = (b"x" * (MIB + 1), "image/png")
     web.raw["/not-http"] = b"not HTTP\r\n"
+    # urllib downloads the first over FTP, and refuses the second with a message of its own.
+    web.raw["/to-ftp"] = redirect("ftp://127.0.0.1:9/x", "301 Moved Permanently")
+    web.raw["/to-file"] = redirect("file:///etc/hosts")
 
     with pytest.raises(download.DownloadError) as caught:
         download.download(web.url + path)
 
     assert str(caught.value) == reason
+
+
+def test_a_download_follows_a_redirect_to_an_http_url(web: WebServer) -> None:
+    web.files["/logo.png"] = (b"logo", "image/png")
+    web.raw["/moved.png"] = redirect("/logo.png")
+
+    assert download.download(f"{web.url}/moved.png") == (b"logo", "image/png")
 
 
 @pytest.mark.usefixtures("no_proxy")
