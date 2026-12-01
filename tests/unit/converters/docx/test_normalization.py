@@ -60,6 +60,21 @@ def test_final_newline_only() -> None:
     assert _normalization.normalize_final_newline("content  \n\n") == "content  \n"
 
 
+def test_each_tilde_of_an_escaped_run_is_escaped_outside_code() -> None:
+    # Pandoc's escape of ~~, which GitHub reads as ~ and the strikethrough of "old~".
+    text = (
+        r"A \~~old\~~ word and \~~~ three." + "\n\n"
+        r"| \~~cell\~~ | `a\~~b` |" + "\n\n"
+        "```text\n" + r"\~~code" + "\n```\n"
+    )
+    assert _normalization.escape_tilde_runs(text) == (
+        r"A \~\~old\~\~ word and \~\~\~ three." + "\n\n"
+        r"| \~\~cell\~\~ | `a\~~b` |" + "\n\n"
+        "```text\n" + r"\~~code" + "\n```\n",
+        5,
+    )
+
+
 def test_ordered_list_markers_get_one_space() -> None:
     text = "1.  Alpha\n\n    continued\n\n2)   Beta\n\n10. Ten\n    1.  Nested\n> 3.  Quoted\n"
     assert _normalization.normalize_ordered_list_spacing(text) == (

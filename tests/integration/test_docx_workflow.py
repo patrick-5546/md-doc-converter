@@ -3969,6 +3969,20 @@ def test_literal_word_placeholders_entities_and_tables_keep_their_text(
     assert "".join(next(parsed.iter("h3")).itertext()) == "<Mode> &copy;."
 
 
+def test_two_tildes_typed_in_a_paragraph_or_a_cell_stay_text_on_github(
+    convert: Converter,
+) -> None:
+    # Pandoc writes ~~ as \~~, whose second tilde GitHub reads as strikethrough.
+    result, _stats = convert(
+        [
+            paragraph("Use ~~old~~ here."),
+            table(row(cell("Header"), header=True), row(cell("~~old~~")), columns=1),
+        ]
+    )
+    assert result.count(r"\~\~old\~\~") == 2
+    assert r"\~~" not in result
+
+
 def test_urls_as_link_text_stay_one_link(convert: Converter, pandoc: str) -> None:
     # GFM's bare-URL autolinks would nest a link in the link text and break the outer one.
     url = "https://example.test/a_b_c?x=1&y=2"

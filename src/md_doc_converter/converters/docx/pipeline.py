@@ -161,6 +161,8 @@ def _convert_in_work(
         with _diagnostics.transform(report, "cleanup"):
             markdown, removed = _normalization.drop_unneeded_escapes(markdown, pandoc)
             report.applied("cleanup", "unneeded escape(s) removed", removed)
+            markdown, escaped = _normalization.escape_tilde_runs(markdown)
+            report.applied("cleanup", "tilde run(s) escaped", escaped)
         _phase(report, "checking the Markdown")
         with _diagnostics.transform(report, "checks"):
             issues = _validation.validate_outputs(

@@ -400,6 +400,38 @@ def normalize_final_newline(markdown: str) -> str:
     return markdown.rstrip("\n") + "\n"
 
 
+# A run of tildes that starts with an escaped one, as Pandoc writes the literal text ~~.
+_TILDE_RUN = re.compile(r"\\~(~+)")
+
+
+def escape_tilde_runs(markdown: str) -> tuple[str, int]:
+    r"""Escape every tilde of each run that starts with an escaped one, such as \~~, outside
+    code, and count the runs. GitHub strikes through text between single tildes too, so it
+    would strike the rest of such a run."""
+    count = 0
+
+    def escape(text: str) -> str:
+        nonlocal count
+        text, found = _TILDE_RUN.subn(lambda match: "\\~" * (len(match[1]) + 1), text)
+        count += found
+        return text
+
+    eligible = _syntax.markdown_prose_lines(markdown)
+    parts: list[str] = []
+    prose: list[str] = []
+    for index, line in enumerate(markdown.splitlines(keepends=True)):
+        if index in eligible:
+            prose.append(line)
+            continue
+        if prose:
+            parts.append(_syntax.transform_outside_inline_code("".join(prose), escape))
+            prose.clear()
+        parts.append(line)
+    if prose:
+        parts.append(_syntax.transform_outside_inline_code("".join(prose), escape))
+    return "".join(parts), count
+
+
 def markdown_heading_lines(markdown: str) -> dict[int, tuple[int, str]]:
     lines = markdown.splitlines()
     result: dict[int, tuple[int, str]] = {}
