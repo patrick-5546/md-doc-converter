@@ -2772,12 +2772,37 @@ def test_a_word_svg_with_script_takes_its_raster_fallback(convert: Converter) ->
     assert "SVG contains script" not in warnings
 
 
+def svg_version_without_a_png_copy() -> ET.Element:
+    """A picture with an SVG version and no PNG copy, as Pandoc writes one when it cannot draw
+    the copy."""
+    content = image("svg")
+    blip = content.find(f".//{_ooxml.DRAWING}blip")
+    assert blip is not None
+    del blip.attrib[R + "embed"]
+    extension = ET.SubElement(
+        ET.SubElement(blip, _ooxml.DRAWING + "extLst"), _ooxml.DRAWING + "ext"
+    )
+    ET.SubElement(extension, _ooxml.SVG_DRAWING + "svgBlip", {R + "embed": "svg"})
+    return content
+
+
+# An SVG with no PNG copy, as the picture itself or as its SVG version.
+svg_without_a_png_copy = pytest.mark.parametrize(
+    "picture",
+    [
+        pytest.param(lambda: image("svg"), id="picture"),
+        pytest.param(svg_version_without_a_png_copy, id="svg-version"),
+    ],
+)
+
+
+@svg_without_a_png_copy
 def test_a_word_svg_that_could_run_a_script_without_a_png_copy_is_left_out(
-    convert: Converter, source: Path
+    convert: Converter, source: Path, picture: Callable[[], ET.Element]
 ) -> None:
     scripted = SVG.replace(b"<path", b"<script>alert(1)</script><path")
     result, report, warnings = convert.reported(
-        [paragraph("Before"), image("svg"), paragraph("After")],
+        [paragraph("Before"), picture(), paragraph("After")],
         relations=(("svg", "image", "media/vector.svg", "Internal"),),
         media={"vector.svg": scripted},
     )
@@ -2787,14 +2812,16 @@ def test_a_word_svg_that_could_run_a_script_without_a_png_copy_is_left_out(
     reason = "Word SVG could run a script; image dropped"
     assert dict(report.records["images"].skipped) == {reason: 1}
     assert report.sections[reason] == "word"
+    assert not any("fallback image is used" in finding for finding in report.findings)
 
 
+@svg_without_a_png_copy
 def test_a_word_svg_with_unresolved_resources_without_a_png_copy_is_published_as_is(
-    convert: Converter,
+    convert: Converter, picture: Callable[[], ET.Element]
 ) -> None:
     linked = SVG.replace(b"<path", b'<image href="https://example.test/logo.png"/><path')
     result, report, warnings = convert.reported(
-        [image("svg")],
+        [picture()],
         relations=(("svg", "image", "media/vector.svg", "Internal"),),
         media={"vector.svg": linked},
     )

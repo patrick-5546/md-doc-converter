@@ -975,14 +975,20 @@ def _select_image(
     report: TransformReport,
     where: str,
 ) -> str:
-    """The part an image node shows: Word's SVG version if it has a usable one."""
+    """The part an image node shows: Word's SVG version if it has a usable one, or if it has no
+    other embedded picture, as when Pandoc could not draw a PNG copy. Publication then checks
+    that SVG as it checks any other."""
     svg = next(node.iter(SVG_DRAWING + "svgBlip"), None) if node.tag == DRAWING + "blip" else None
     if svg is not None:
         owner = parents.get(svg)
+        fallback = bool(node.get(REL + "embed"))
         try:
             name = _image_part(svg, relations, package)
-            _media.validate_svg_bytes(package.parts[name], name)
+            if fallback:
+                _media.validate_svg_bytes(package.parts[name], name)
         except ConversionError as error:
+            if not fallback:
+                raise
             report.skipped(
                 "checks",
                 "Word SVG version is unusable; its fallback image is used",
