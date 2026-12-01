@@ -22,16 +22,41 @@ from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_f
 
 # Strict Office Open XML names the elements and relationships of the Transitional form, which
 # Word writes by default, in its own namespaces; Transitional allows every Strict value.
-_STRICT = re.compile(
+_STRICT = (
     rb"http://purl\.oclc\.org/ooxml/(wordprocessingml|drawingml|officeDocument|schemaLibrary)/"
 )
+# A start tag, and in it an attribute whose value is such a namespace's name: a namespace
+# declaration, a relationship's type or the kind of a DrawingML graphic. Text, and the values of
+# other attributes, such as a link's target, can name one too, and stay as written.
+_START_TAG = re.compile(rb"""<[^!?/<>](?:[^<>"']|"[^"]*"|'[^']*')*>""")
+_NAMESPACE_NAME = re.compile(rb"""(\s(?:xmlns(?::[^\s=]+)?|Type|uri)\s*=\s*["'])""" + _STRICT)
+# The type of the package's relationship to its main document part in a Strict package.
+_STRICT_DOCUMENT = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
+
+
+def _strict(parts: dict[str, bytes]) -> bool:
+    """Whether the package is Strict: its relationships name its main document part so."""
+    try:
+        relationships = _ooxml.read_xml("_rels/.rels", parts["_rels/.rels"])
+    except KeyError, ET.ParseError:
+        return False
+    return any(
+        relation.get("Type") == _STRICT_DOCUMENT
+        for relation in relationships.iter(PACKAGE_REL + "Relationship")
+    )
 
 
 def _transitional(parts: dict[str, bytes]) -> dict[str, bytes]:
-    """The parts of a Strict package in the Transitional form, which the conversion reads."""
+    """The parts of a Strict package in the Transitional form, which the conversion reads: the
+    namespaces that its XML parts declare, and its relationship types and DrawingML graphics,
+    named as the Transitional form names them."""
+
+    def transitional(tag: re.Match[bytes]) -> bytes:
+        return _NAMESPACE_NAME.sub(rb"\1http://schemas.openxmlformats.org/\2/2006/", tag[0])
+
     return {
-        name: _STRICT.sub(rb"http://schemas.openxmlformats.org/\1/2006/", data)
-        if name.endswith((".xml", ".rels"))
+        name: _START_TAG.sub(transitional, data)
+        if name.endswith((".xml", ".rels")) and b"http://purl.oclc.org/ooxml/" in data
         else data
         for name, data in parts.items()
     }
@@ -76,9 +101,8 @@ def read_package(paths: ConversionPaths) -> WordPackage:
                 if stat.S_ISLNK(entry.external_attr >> 16):
                     raise PackageError(f"Symlink in DOCX package: {entry.filename!r}")
             reader = Reader(archive)
-            parts = _transitional(
-                {entry.filename: b"".join(reader.pieces(entry)) for entry in entries}
-            )
+            raw = {entry.filename: b"".join(reader.pieces(entry)) for entry in entries}
+            parts = _transitional(raw) if _strict(raw) else raw
         # The package relationships name the main document part, which Word calls
         # word/document.xml; the parts it uses are found through its own relationships.
         package_relationships = (

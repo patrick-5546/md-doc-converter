@@ -83,23 +83,30 @@ def test_equations_and_symbols_show_text_but_spaces_do_not() -> None:
 
 
 def test_strict_namespaces_are_read_as_transitional_ones() -> None:
+    # The namespaces that a Strict document's text and links name stay as written.
     picture = b"\x89PNG http://purl.oclc.org/ooxml/drawingml/main"
     parts = _package._transitional(
         {
             "word/document.xml": b'<w:document xmlns:w="http://purl.oclc.org/ooxml/'
             b'wordprocessingml/main" xmlns:r="http://purl.oclc.org/ooxml/officeDocument/'
-            b'relationships"/>',
+            b'relationships"><w:t>xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/'
+            b'main"</w:t><a:graphicData uri="http://purl.oclc.org/ooxml/drawingml/chart"/>'
+            b"</w:document>",
             "word/_rels/document.xml.rels": b'<Relationship Type="http://purl.oclc.org/ooxml/'
-            b'officeDocument/relationships/image"/>',
+            b'officeDocument/relationships/hyperlink" Target="http://purl.oclc.org/ooxml/'
+            b'drawingml/main"/>',
             "word/media/image.png": picture,
         }
     )
     assert parts["word/document.xml"] == (
         b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
-        b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>'
+        b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        b'<w:t>xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"</w:t>'
+        b'<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/>'
+        b"</w:document>"
     )
     assert parts["word/_rels/document.xml.rels"] == (
         b'<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/'
-        b'relationships/image"/>'
+        b'relationships/hyperlink" Target="http://purl.oclc.org/ooxml/drawingml/main"/>'
     )
     assert parts["word/media/image.png"] == picture

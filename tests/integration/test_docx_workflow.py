@@ -4772,6 +4772,23 @@ def test_strict_open_xml_converts_as_the_transitional_form_does(
     assert source.with_suffix(".md").read_text(encoding="utf-8") == transitional
 
 
+def test_a_transitional_document_keeps_the_strict_namespaces_that_it_names(
+    convert: Converter,
+) -> None:
+    # A document about Office formats can name a namespace of the Strict form in its text.
+    result, _stats = convert(
+        [
+            paragraph("Elements are in http://purl.oclc.org/ooxml/wordprocessingml/main."),
+            hyperlink("Drawings", relation="site"),
+        ],
+        relations=(("site", "hyperlink", "http://purl.oclc.org/ooxml/drawingml/main", "External"),),
+    )
+    assert result == (
+        "Elements are in <http://purl.oclc.org/ooxml/wordprocessingml/main>.\n\n"
+        "[Drawings](http://purl.oclc.org/ooxml/drawingml/main)\n"
+    )
+
+
 def test_accepted_view_and_package_metadata_are_consistent(source: Path, tmp_path: Path) -> None:
     content = ET.Element(W + "p")
     insertion = ET.SubElement(content, W + "ins")
