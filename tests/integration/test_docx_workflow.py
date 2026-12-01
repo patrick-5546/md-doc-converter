@@ -1922,7 +1922,7 @@ def test_breaks_at_paragraph_edges_go_and_a_blank_line_starts_a_paragraph(
 
 def test_breaks_at_paragraph_edges_go_beside_bookmarks_and_highlights(convert: Converter) -> None:
     def line(*parts: str | ET.Element | None) -> ET.Element:
-        """A paragraph of *parts*: text, None for a line break, or an element as it is."""
+        """A paragraph of *parts*, None being a line break."""
         result = ET.Element(W + "p")
         for part in parts:
             if part is None:
@@ -1935,7 +1935,6 @@ def test_breaks_at_paragraph_edges_go_beside_bookmarks_and_highlights(convert: C
         return ET.Element(W + "bookmarkStart", {W + "id": name, W + "name": name})
 
     def highlighted(*parts: str | None) -> ET.Element:
-        """A highlighted run of *parts*: text, or None for a line break."""
         run = formatted(ET.Element(W + "r"), "highlight", "yellow")
         for part in parts:
             if part is None:
@@ -2771,8 +2770,7 @@ def test_a_footnote_in_a_heading_in_a_table_follows_the_table(convert: Converter
 def test_a_note_keeps_its_line_breaks_when_a_heading_or_link_refers_to_it(
     convert: Converter,
 ) -> None:
-    # A heading and a link's text are one line in Markdown, but the notes that they refer to
-    # are not, and a line of a note that starts like a list item stays text.
+    # The notes' lines start like list items, which must stay text.
     def refer(holder: ET.Element, number: str) -> ET.Element:
         ET.SubElement(ET.SubElement(holder, W + "r"), W + "footnoteReference", {W + "id": number})
         return holder
@@ -4804,7 +4802,6 @@ def test_brackets_stay_escaped_only_where_they_could_be_read_differently(
 
 
 def test_pipes_on_lines_side_by_side_stay_escaped(convert: Converter) -> None:
-    # markdownlint reads lines of pipes side by side as the rows of a table (MD075).
     modes = paragraph("Mode: on | off")
     ET.SubElement(ET.SubElement(modes, W + "r"), W + "br")
     modes.append(_ooxml.word_run("Speed: low | high"))

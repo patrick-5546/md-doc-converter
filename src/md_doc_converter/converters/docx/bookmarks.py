@@ -21,8 +21,7 @@ from md_doc_converter.converters.docx.models import (
 from md_doc_converter.converters.docx.prepare import MISSING_BOOKMARK
 from md_doc_converter.converters.docx.tree import Element, JSONValue
 
-# Content that shows something: a bookmark before it, or after it in its paragraph, is not at
-# the next heading.
+# Content that shows something, so that a bookmark before it is not at the next heading.
 _VISIBLE = frozenset({"Code", "Math", "Image", "CodeBlock", "RawBlock", "Table"})
 
 
@@ -95,7 +94,6 @@ def collect_navigation(
     current: str | None = None
     pending: list[str] = []
     spans: set[str] = set()
-    # The paragraphs, by identity, that have shown something so far.
     shown: set[int] = set()
     for element, in_table, heading, paragraph in _events(blocks):
         name = element["t"]

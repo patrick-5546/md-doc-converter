@@ -228,8 +228,7 @@ def link_titles(value: JSONValue) -> list[str]:
 
 @pytest.mark.parametrize("reader", ["gfm", READER], ids=["gfm", "renderer"])
 @given(title=st.text(st.characters(categories=("L", "M", "N", "P", "S", "Zs")), min_size=1))
-# A character reference, which GitHub and Pandoc's GFM reader decode in a title even after a
-# backslash.
+# A character reference, which readers decode in a title even after a backslash.
 @example(title="&#0;")
 def test_any_word_screen_tip_reads_back_as_the_link_title(
     reader: str, title: str, pandoc: str

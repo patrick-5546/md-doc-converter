@@ -349,12 +349,11 @@ def _pipe_table(content: list[JSONValue]) -> bool:
 
 
 def escape_link_titles(value: JSONValue) -> JSONValue:
-    r"""Escape the characters a Markdown link title reads specially: \ and " with a backslash,
-    and & as &amp;.
+    r"""Escape the characters a Markdown link title reads specially: \, " and &.
 
     Pandoc's GFM writer (3.12.1) writes a title between double quotes as it is, so a double
     quote, or a final backslash, breaks the link, and a character reference such as &amp;
-    reads back as its character, which GitHub and Pandoc's GFM reader do even after a
+    reads back as its character. GitHub and Pandoc's GFM reader do so even after a
     backslash. Since 3.12, Pandoc reads Word ScreenTips as link titles. Spaces around a
     title are dropped: Pandoc's Markdown reader reads no link whose title starts with one.
     """

@@ -154,8 +154,7 @@ def unwrap_containers(blocks: list[JSONValue]) -> None:
 
 
 def _one_line(inlines: list[JSONValue]) -> None:
-    """Make *inlines*, and the inlines that they hold, one line: a break becomes a space. The
-    notes that they refer to keep their lines."""
+    """Make *inlines*, and the inlines that they hold, one line: a break becomes a space."""
     for value in _tree.lists(inlines, skip=frozenset({"Note"})):
         if _tree.kind(value) != "inline":
             continue
@@ -177,8 +176,8 @@ def _one_line(inlines: list[JSONValue]) -> None:
 def single_lines(blocks: list[JSONValue], report: TransformReport) -> None:
     """Write each heading and link text on one line, which Markdown needs: a Word line break
     in one becomes a space. The breaks that start or end a heading, which show nothing, as
-    those of a paragraph, go; those that start or end a link's text go before or after the
-    link, where they show. A note that one refers to keeps its line breaks."""
+    those of a paragraph, go. Those that start or end a link's text move outside it, where
+    they show. A note that one refers to keeps its line breaks."""
 
     def outside(element: Element) -> list[Element]:
         if element["t"] != "Link":
@@ -220,8 +219,7 @@ def _invisible_markup(value: JSONValue) -> bool:
 
 
 def _shown(breaks: list[JSONValue]) -> list[Element]:
-    """What *breaks* show between the words around them: a line break if one is, or else a
-    space; nothing if there are none."""
+    """What *breaks* show between the words around them."""
     if any(_tree.tag(value) == "LineBreak" for value in breaks):
         return [_tree.element("LineBreak")]
     return [_tree.element("Space")] if breaks else []
@@ -229,11 +227,10 @@ def _shown(breaks: list[JSONValue]) -> list[Element]:
 
 def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> list[JSONValue]:
     """Remove the breaks and spaces at one end of *inlines*, inside formatting there too, and
-    the formatting that they leave empty; the breaks beyond a bookmark or a highlight's tag,
-    which show nothing, go too. Return the breaks and spaces removed."""
+    the formatting that they leave empty. The breaks beyond a bookmark or a highlight's tag go
+    too. Return the breaks and spaces removed."""
     removed: list[JSONValue] = []
     step = -1 if end else 1
-    # The lists that hold the formatting gone into, each with the formatting's position.
     path: list[tuple[list[JSONValue], int]] = []
     current = inlines
     index = len(current) - 1 if end else 0
@@ -254,8 +251,7 @@ def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> list[JSONValue]:
                 return removed
         if not path:
             return removed
-        # The formatting shows nothing at this end: it goes if it is empty, and the breaks
-        # beyond it go too.
+        # The formatting shows nothing at this end, so the breaks beyond it go too.
         holder, position = path.pop()
         if current:
             index = position + step
@@ -447,15 +443,12 @@ def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
     return None
 
 
-# A line that Markdown can read as a horizontal rule, three or more of one of -, * and _ with
-# any spaces or tabs between them, or as the underline of a heading, only dashes or only
-# equals signs.
+# A line that Markdown can read as a horizontal rule or as the underline of a heading.
 _RULE_OR_UNDERLINE = re.compile(r"(?:([-*_])(?:[ \t]*\1){2,}|-+|=+)[ \t]*$")
 
 
 def _outside_tables(blocks: list[JSONValue]) -> Iterator[Element]:
-    """Every element of *blocks* outside tables, which write their own lines, and in the notes
-    that tables refer to, which are written outside them."""
+    """Every element of *blocks* outside tables, and in the notes that tables refer to."""
     for element in _tree.walk(blocks, skip=frozenset({"Table"})):
         yield element
         if element["t"] == "Table":
@@ -469,9 +462,9 @@ def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:
     after a line break, as the underline of a heading.
 
     Pandoc's GFM writer (3.12.1) writes dashes and equals signs as they are
-    (https://github.com/jgm/pandoc/issues/11992), so "---" or "-- --" alone would be a
-    horizontal rule, and after a Word line break "---" or "===" would make the paragraph a
-    heading. Tables write their own lines, but not those of the notes that they refer to.
+    (https://github.com/jgm/pandoc/issues/11992), so "---" alone would be a horizontal rule,
+    and after a Word line break it, or "===", would make the paragraph a heading. Tables
+    write their own lines, but not those of the notes that they refer to.
     """
     for element in _outside_tables(blocks):
         if element["t"] not in {"Para", "Plain"}:
@@ -497,8 +490,7 @@ _LIST_MARKER = re.compile(r"[-+]|\d{1,9}[.)]")
 
 def keep_heading_note_breaks(blocks: list[JSONValue]) -> None:
     r"""Write each line break of a note that a heading refers to as GFM's backslash at the end
-    of a line, and escape a list item's marker that starts the next line, as Pandoc does
-    after a line break that it writes.
+    of a line, and escape a list item's marker that starts the next line, as Pandoc does.
 
     Pandoc's GFM writer (3.12.1) writes a heading on one line, with every line break in it as
     a space, even those of the notes that it refers to, which it defines apart. Tables are

@@ -309,10 +309,8 @@ def test_stars_underscores_pipes_and_hashes_lose_the_escapes_that_nothing_needs(
 def test_stars_underscores_pipes_and_hashes_that_could_be_markup_stay_escaped(
     pandoc: str,
 ) -> None:
-    # A list item, a heading, an Azure DevOps Wiki work item, two *s or _s, which emphasis or
-    # markdownlint's reading of it could pair, and what GitHub reads differently from Pandoc:
-    # a table that interrupts a paragraph, and a web address that it links with the escape in
-    # it.
+    # A list item, a heading, an Azure DevOps Wiki work item, emphasis, a table that interrupts
+    # a paragraph and a web address.
     text = (
         r"\* not an item and \#1" + "\n\n"
         r"\# not a heading" + "\n\n"
@@ -333,7 +331,6 @@ def test_stars_underscores_pipes_and_hashes_that_could_be_markup_stay_escaped(
 def test_a_note_that_starts_like_a_heading_or_list_item_stays_escaped(
     note: str, pandoc: str
 ) -> None:
-    # The text after "[^1]: " starts a line of the note, as the page shows it.
     text = r"Set bits \[3:0\] to idle and see \<speeds>.[^1]" + f"\n\n[^1]: {note}\n"
     assert _normalization.drop_unneeded_escapes(text, pandoc) == (
         text.replace(r"\[3:0\]", "[3:0]"),

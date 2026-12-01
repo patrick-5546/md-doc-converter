@@ -180,7 +180,6 @@ def test_each_line_stays_text(line: str, position: str, pandoc: str) -> None:
 
 @pytest.mark.parametrize("line", ["---", "-- --"])
 def test_a_line_in_a_note_that_a_table_refers_to_stays_text(line: str, pandoc: str) -> None:
-    # A table writes its own lines, but not those of the notes that its cells refer to.
     blocks, api = read(f"| Cell[^1] |\n| --- |\n| x |\n\n[^1]: \\{line}\n", pandoc, "gfm")
     expected = html(blocks, api, pandoc)
     _transforms.escape_rules_and_underlines(blocks)

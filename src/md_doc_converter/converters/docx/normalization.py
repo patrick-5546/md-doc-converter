@@ -173,12 +173,11 @@ _ESCAPE_SEPARATOR = "<!-- md-doc-converter escape check -->"
 _CODE_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _CELL_NUMBER = re.compile(r"(?:^\s*|(?<!\\))\|\s*\d{1,9}(\\)[.)]")
 _DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
-# What starts a line before its text: indentation, and the markers of a note's definition, as
-# in "[^1]: ", and of the list items and block quotes that hold the text.
+# What starts a line before its text, such as the "[^1]: " that defines a note.
 _LINE_START = re.compile(r"\s*(?:\[\^[^\]\s]+\]:\s*)?(?:(?:[-+*]|\d{1,9}[.)])\s+|>\s*)*")
 # A line that, without its escapes, could be the delimiter row of a table, as in "-|-".
 _DELIMITER_ROW = re.compile(r"[\s>|:\\-]*-[\s>|:\\-]*")
-# What starts a web or e-mail address that GitHub links in text, with any escape in it.
+# What starts a web or e-mail address that GitHub links in text.
 _ADDRESS_START = re.compile(r"www\.|://|@")
 EscapeGroup = tuple[int, ...]
 
@@ -208,7 +207,7 @@ def _emphasis_marks(line: str) -> Counter[str]:
 def _escape_groups(
     line: str, around: tuple[str, str] = ("", ""), *, lone: frozenset[str] = frozenset()
 ) -> list[EscapeGroup]:
-    """Offsets of the escapes in *line* that could go, in groups that go or stay together;
+    """Offsets of the escapes in *line* that could go, in groups that go or stay together.
     *around* holds the lines before and after it, and *lone* the characters of * and _ that
     its block has only one of, by _emphasis_marks.
 
@@ -221,15 +220,14 @@ def _escape_groups(
     it could start a block quote. The other escaped <s are a group with the next escaped >,
     since together they could enclose an autolink.
 
-    The writer also escapes every * and |, a _ at either edge of a word, and a # at its start.
-    Each is a group of its own, except on a line with a web or e-mail address, which GitHub
-    links with the escapes in it. An escaped * or _ goes only where its block has no other:
-    emphasis takes two, and so does markdownlint's reading of it (MD037). An escaped * is
-    also left out at the start of a line, where it could start a list item, and so is an
-    escaped #, which could start a heading, and a # before a digit, which Azure DevOps Wiki
-    links as a work item. An escaped | is left out in a table row; on or before a line that
-    could be a table's delimiter row, where GitHub, unlike Pandoc, could read a table in a
-    paragraph; and beside a line with a |, which markdownlint reads as a table's rows (MD075).
+    The writer also escapes *, _, | and #. These escapes stay on a line with a web or e-mail
+    address, which GitHub links with the escapes in it. An escaped * or _ goes only where its
+    block has no other: emphasis takes two, and so does markdownlint's reading of it (MD037).
+    An escaped * or # stays at the start of a line, where it could start a list item or a
+    heading. So does a # before a digit, which Azure DevOps Wiki links as a work item. An
+    escaped | stays in a table row and beside a line with a |, which markdownlint reads as a
+    table's rows (MD075). It also stays on or before a line that could be a delimiter row,
+    where GitHub, unlike Pandoc, could read a table in a paragraph.
     """
     escaped: list[int] = []
     plain: list[int] = []
@@ -528,9 +526,7 @@ def markdown_heading_lines(markdown: str) -> dict[int, tuple[int, str]]:
 
 
 def heading_reference_key(value: str) -> str:
-    r"""The text that the heading *value* shows, casefolded, which repeated headings share: the
-    text of its code and of its escaped characters, such as \<speeds>, without its HTML tags,
-    formatting and link targets."""
+    """The text that the heading *value* shows, casefolded, which repeated headings share."""
 
     def prose(text: str) -> str:
         # A tag after an even number of backslashes, which escape each other, is HTML.

@@ -99,7 +99,7 @@ def test_bookmarks_with_nothing_shown_before_a_heading_lead_to_it(
 def test_a_bookmark_at_the_end_of_a_sections_last_paragraph_stays_in_its_section(
     tmp_path: Path, pandoc: str
 ) -> None:
-    # Nothing shows after it before the next heading, but it is at its paragraph.
+    # Nothing shows after it before the next heading.
     ending = paragraph("Text that ends with a bookmark")
     ending.append(start("_End"))
     found, _blocks, _report = navigate(

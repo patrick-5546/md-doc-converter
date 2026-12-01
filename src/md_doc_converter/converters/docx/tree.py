@@ -275,10 +275,9 @@ def document(blocks: list[JSONValue], api: JSONValue) -> dict[str, JSONValue]:
 def _escape_destinations(root: JSONValue) -> None:
     r"""Escape, in place, what Pandoc's GFM writer (3.12.1) writes as is in link and image
     destinations and titles (https://github.com/jgm/pandoc/issues/11994): an ampersand, which
-    could start a character reference such as &copy;, as &amp;, and in a title \ and " with
-    a backslash; GitHub and Pandoc's GFM reader read a character reference in a title as its
-    character even after a backslash. A title's surrounding spaces go: Pandoc's Markdown
-    reader, which md-to-html uses, reads no link whose title starts with one."""
+    could start a character reference such as &copy;, and in a title \ and ". A title's
+    surrounding spaces go: Pandoc's Markdown reader, which md-to-html uses, reads no link
+    whose title starts with one."""
     for found in walk(root):
         if found["t"] in {"Link", "Image"}:
             target = items(items(found["c"])[2])
