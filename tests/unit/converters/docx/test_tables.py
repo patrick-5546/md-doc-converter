@@ -267,6 +267,27 @@ def test_structural_fallback_reports_reason_and_discards_widths() -> None:
     assert "style" not in rendered.text
 
 
+def test_a_blank_line_in_html_does_not_end_it() -> None:
+    # Markdown ends HTML at a line of nothing but spaces or tabs, which Pandoc writes in raw
+    # HTML with "&#10;" at its end.
+    rendered = _tables.render_source_table(
+        html_table(
+            '<table><tr><td colspan="2"><pre><code>a\n\nb\n    \nc</code></pre></td></tr></table>'
+        )
+    )
+    assert "<pre><code>a\n&#10;b\n    &#10;c</code></pre>" in rendered.text
+
+
+def test_a_note_reference_and_a_colon_that_start_a_cell_stay_html() -> None:
+    # Pandoc's writer would make them start the note's definition.
+    rendered = _tables.render_source_table(
+        html_table('<table><tr><td colspan="2">NOTE1X: text</td></tr></table>'),
+        re.compile(r"NOTE(\d+)X"),
+    )
+    assert '<td colspan="2">NOTE1X: text</td>' in rendered.text
+    assert rendered.notes == (("NOTE1X", 1),)
+
+
 def _omit(markup: str) -> tuple[str, int]:
     """The HTML *markup* without its empty list items, and how many went."""
     root = _reference.parse_html(f"<div>{markup}</div>").find("div")

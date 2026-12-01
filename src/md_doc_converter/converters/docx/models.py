@@ -55,6 +55,9 @@ class TableRendering:
     markdown: bool
     reason: str | None = None
     omitted: int = 0
+    # The references that the HTML keeps, as their paragraphs cannot be Markdown: each one's
+    # placeholder and note number.
+    notes: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)

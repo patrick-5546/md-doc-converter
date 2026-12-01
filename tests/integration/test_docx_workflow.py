@@ -36,6 +36,7 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import tree as _tree
 from md_doc_converter.converters.docx import validation as _validation
+from tests.support import documents
 from tests.support.docx import (
     PNG,
     SVG,
@@ -2440,6 +2441,81 @@ def test_footnotes_are_numbered_in_order_and_defined_at_the_end(convert: Convert
         "# One\n\nText[^1]\n\n| Cell[^2] | x |\n| --- | --- |\n| a | b |\n\n"
         "# Two\n\nMore[^3]\n\n[^1]: First note\n\n[^2]: Cell note\n\n[^3]: Second note\n"
     )
+
+
+def _noted(content: ET.Element, number: int) -> ET.Element:
+    """The paragraph *content*, ending in a reference to footnote *number*."""
+    ET.SubElement(ET.SubElement(content, W + "r"), W + "footnoteReference", {W + "id": str(number)})
+    return content
+
+
+def _footnotes(*texts: str) -> dict[str, bytes]:
+    """A footnotes part with a note of each of *texts*, numbered from 1."""
+    notes = ET.Element(W + "footnotes")
+    for number, text in enumerate(texts, 1):
+        ET.SubElement(notes, W + "footnote", {W + "id": str(number)}).append(paragraph(text))
+    return {"word/footnotes.xml": _ooxml.word_xml_bytes(notes)}
+
+
+def test_a_footnote_in_a_table_that_stays_html_is_a_footnote(
+    convert: Converter, pandoc: str
+) -> None:
+    # The merged cell keeps the table HTML. Each paragraph that refers to a note, in a list
+    # item too, is Markdown between blank lines, where GitHub and md-to-html read footnotes.
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Merged", colspan=2)),
+                row(
+                    cell(_noted(paragraph("Cell"), 1)),
+                    cell(_noted(numbered("Item"), 2), numbered("Other")),
+                ),
+            ),
+            _noted(paragraph("Body"), 3),
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={
+            **_footnotes("Cell note", "Item note", "Body note"),
+            "word/numbering.xml": numbering_xml("bullet", 1),
+        },
+    )
+    assert result == (
+        '<table>\n<tbody>\n<tr>\n<td colspan="2">Merged</td>\n</tr>\n<tr>\n<td>\n\nCell[^1]\n\n'
+        "</td>\n<td><ul>\n<li>\n\nItem[^2]\n\n</li>\n<li><p>Other</p></li>\n</ul></td>\n</tr>\n"
+        "</tbody>\n</table>\n\nBody[^3]\n\n[^1]: Cell note\n\n[^2]: Item note\n\n[^3]: Body note\n"
+    )
+    page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
+    references = [link.get("href") for link in page.iter("a") if link.get("role") == "doc-noteref"]
+    notes = [next(item.iter("p")).text for item in page.iter("li") if item.get("id")]
+    assert references == ["#fn1", "#fn2", "#fn3"]
+    assert notes == ["Cell note", "Item note", "Body note"]
+
+
+def test_a_footnote_in_a_heading_in_a_table_follows_the_table(convert: Converter) -> None:
+    # Markdown would make a heading one of the page's own, so it stays HTML. Its reference is a
+    # letter, which is not mistaken for the number of a footnote.
+    result, report, warnings = convert.reported(
+        [
+            table(
+                row(
+                    cell(_noted(paragraph("Scope", "Heading2"), 1)),
+                    cell(_noted(paragraph("Range", "Heading2"), 2)),
+                ),
+                row(cell("x"), cell("y")),
+            ),
+            _noted(paragraph("Body"), 3),
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras=_footnotes("Scope note", "Range note", "Body note"),
+    )
+    assert result == (
+        "<table>\n<tbody>\n<tr>\n<td><h2>Scope<sup>a</sup></h2></td>\n"
+        "<td><h2>Range<sup>b</sup></h2></td>\n</tr>\n<tr>\n<td>x</td>\n<td>y</td>\n</tr>\n"
+        "</tbody>\n</table>\n\n<sup>a</sup> Scope note\n\n<sup>b</sup> Range note\n\n"
+        "Body[^1]\n\n[^1]: Body note\n"
+    )
+    assert "Table 1 remains HTML: footnote 1 written after it, as a" in warnings
+    assert report.sections[_tables.NOTE_AFTER_TABLE] == "markdown"
 
 
 def test_bookmark_on_an_empty_heading_goes_to_the_heading_after_it(convert: Converter) -> None:

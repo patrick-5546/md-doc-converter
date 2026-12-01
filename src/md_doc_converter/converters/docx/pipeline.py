@@ -95,7 +95,10 @@ def _tree_markdown(
     tables = _tables.TableCounts()
     _phase(report, "converting tables")
     with _diagnostics.transform(report, "tables"):
-        tables = _tables.render_tables([blocks, *notes.contents], pandoc, api, math, report)
+        tables = _tables.render_tables(
+            [blocks, *notes.contents], pandoc, api, math, report, notes.pattern
+        )
+    _transforms.notes_after_tables(blocks, notes, tables.notes_after)
     _transforms.define_notes(blocks, notes, pandoc, api, math)
     _phase(report, "writing Markdown")
     markdown = _tree.write(tree, pandoc, _tree.gfm_writer(math), "Writing Markdown")

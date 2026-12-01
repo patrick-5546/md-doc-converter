@@ -817,13 +817,20 @@ class Notes:
 
     token: str = field(default_factory=lambda: "DOCXTOMDNOTE" + uuid.uuid4().hex.upper())
     contents: list[list[JSONValue]] = field(default_factory=list[list[JSONValue]])
+    # The notes whose text follows the table that refers to them, which are not defined.
+    placed: set[int] = field(default_factory=set[int])
+
+    @property
+    def pattern(self) -> re.Pattern[str]:
+        """The placeholders, with each one's note number as the group."""
+        return re.compile(re.escape(self.token) + r"N(\d+)X")
 
     def placeholder(self, number: int) -> str:
         return f"{self.token}N{number}X"
 
     def references(self, markdown: str) -> str:
         """*markdown* with each placeholder as its footnote reference."""
-        return re.sub(re.escape(self.token) + r"N(\d+)X", r"[^\1]", markdown)
+        return self.pattern.sub(r"[^\1]", markdown)
 
 
 def extract_notes(blocks: list[JSONValue], report: TransformReport) -> Notes:
@@ -859,29 +866,55 @@ def extract_notes(blocks: list[JSONValue], report: TransformReport) -> Notes:
     return notes
 
 
+def notes_after_tables(
+    blocks: list[JSONValue],
+    notes: Notes,
+    tables: list[tuple[Element, tuple[tuple[int, str], ...]]],
+) -> None:
+    """Write the text of each note that a table refers to by a letter, as its HTML cannot hold
+    the note's footnote reference, right after the table, starting with that letter."""
+    following = {id(table): labels for table, labels in tables}
+
+    def block(element: Element) -> list[Element]:
+        result = [element]
+        for number, label in following.get(id(element), ()):
+            content = [_tree.node(child) for child in notes.contents[number - 1]]
+            first: list[JSONValue] = [_tree.raw_inline("html", f"<sup>{label}</sup>")]
+            if content and content[0]["t"] in {"Para", "Plain"}:
+                first += [_tree.element("Space"), *_tree.items(content.pop(0)["c"])]
+            result += [_tree.element("Para", first), *content]
+            notes.placed.add(number)
+        return result
+
+    if following:
+        _tree.rewrite(blocks, block=block)
+
+
 def define_notes(
     blocks: list[JSONValue], notes: Notes, pandoc: str, api: JSONValue, math: MathSyntax
 ) -> None:
-    """Define the notes in GFM, in order, at the end of the document."""
-    if not notes.contents:
+    """Define the notes in GFM, in order, at the end of the document, but those placed after
+    a table."""
+    numbers = [n for n in range(1, len(notes.contents) + 1) if n not in notes.placed]
+    if not numbers:
         return
     batch: list[JSONValue] = []
-    markers = [f"{notes.token}D{number}X" for number in range(1, len(notes.contents) + 1)]
-    for marker, content in zip(markers, notes.contents, strict=True):
+    markers = {number: f"{notes.token}D{number}X" for number in numbers}
+    for number, marker in markers.items():
         batch.append(_tree.element("Para", [_tree.string(marker)]))
-        batch.extend(content)
+        batch.extend(notes.contents[number - 1])
     written = _tree.write(
         _tree.document(batch, api), pandoc, _tree.gfm_writer(math), "Writing Word's notes"
     )
     bodies: dict[str, list[str]] = {}
     current: list[str] | None = None
     for line in written.split("\n"):
-        if line.strip() in markers:
+        if line.strip() in markers.values():
             current = bodies.setdefault(line.strip(), [])
         elif current is not None:
             current.append(line)
     definitions: list[str] = []
-    for number, marker in enumerate(markers, 1):
+    for number, marker in markers.items():
         lines = "\n".join(bodies.get(marker, [])).strip("\n").split("\n")
         first = f"[^{number}]: {lines[0]}".rstrip()
         rest = "".join("\n" + (f"    {line}" if line.strip() else "") for line in lines[1:])
