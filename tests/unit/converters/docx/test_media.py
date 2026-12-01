@@ -750,15 +750,16 @@ def test_a_failed_background_conversion_fails_the_drawings_publication(
 
 
 # On Windows, joining D: to a folder's path leaves the folder for drive D:, NUL and, on
-# Windows 10, con.png name devices and x.png. names x.png.
+# Windows 10, con.png name devices, and media. names the folder media. Each name ends in an
+# image type, as a published picture's does.
 @pytest.mark.parametrize(
     "name",
     [
         pytest.param("D:/x.png", id="drive"),
         pytest.param("../x.png", id="parent"),
-        pytest.param("NUL", id="device"),
+        pytest.param("NUL/x.png", id="device"),
         pytest.param("con.png", id="device-with-extension"),
-        pytest.param("x.png.", id="trailing-dot"),
+        pytest.param("media./x.png", id="trailing-dot"),
     ],
 )
 def test_an_image_is_written_only_as_a_file_of_its_own_in_the_images_folder(
