@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -30,11 +29,9 @@ def test_git_ignores_a_folder_by_a_rule_for_it_or_a_parent(tmp_path: Path) -> No
         "docs/a": True,
         "kept": False,
     }
-    # Only some Windows users may create symbolic links.
-    if sys.platform != "win32":
-        # A link is judged as the folder that it leads to, whatever its own name.
-        (outer / "alias").symlink_to(outer / "build", target_is_directory=True)
-        expected["alias"] = True
+    # A link is judged as the folder that it leads to, whatever its own name.
+    (outer / "alias").symlink_to(outer / "build", target_is_directory=True)
+    expected["alias"] = True
 
     assert {folder: ignored_by_git(outer / folder) for folder in expected} == expected
 
