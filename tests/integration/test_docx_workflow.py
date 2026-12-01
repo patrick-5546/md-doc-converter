@@ -1766,6 +1766,32 @@ def test_bookmarks_in_leading_title_paragraphs_keep_their_position(convert: Conv
     assert "checks:" not in warnings
 
 
+@pytest.mark.parametrize(
+    ("mark", "attributes"),
+    [
+        pytest.param("bookmarkStart", {"id": "5", "name": "Start"}, id="bookmark"),
+        pytest.param("commentRangeStart", {"id": "5"}, id="comment"),
+        pytest.param("permStart", {"id": "5", "edGrp": "everyone"}, id="permission"),
+        pytest.param("proofErr", {"type": "spellStart"}, id="proofing-mark"),
+        pytest.param("moveToRangeStart", {"id": "5", "name": "move5"}, id="move"),
+    ],
+)
+def test_leading_metadata_paragraphs_after_range_markup_are_kept(
+    convert: Converter, mark: str, attributes: dict[str, str]
+) -> None:
+    # Pandoc skips the range markup, and reads the Date paragraph after it as metadata.
+    result, _stats = convert(
+        [
+            ET.Element(W + mark, {W + name: value for name, value in attributes.items()}),
+            paragraph("12 March", "Date"),
+            paragraph("Overview", "Heading1"),
+            paragraph("Text."),
+        ],
+        styles=(word_style("Date"),),
+    )
+    assert result == "12 March\n\n# Overview\n\nText.\n"
+
+
 def test_word_line_breaks_are_hard_line_breaks(convert: Converter) -> None:
     # A Markdown heading is one line, so a line break in one is a space.
     def broken(*parts: ET.Element | str, style: str | None = None) -> ET.Element:

@@ -126,6 +126,24 @@ _NOT_CODE = frozenset(
 _TRANSPARENT = frozenset(
     {WORD + "proofErr", WORD + "bookmarkStart", WORD + "bookmarkEnd", WORD + "permStart"}
 )
+# Range markup, which shows nothing: where a bookmark, comment, editing permission, proofing
+# mark or move starts or ends. Pandoc reads none of it as a block.
+_RANGE_MARKUP = frozenset(
+    WORD + name
+    for name in (
+        "bookmarkStart",
+        "bookmarkEnd",
+        "commentRangeStart",
+        "commentRangeEnd",
+        "permStart",
+        "permEnd",
+        "proofErr",
+        "moveFromRangeStart",
+        "moveFromRangeEnd",
+        "moveToRangeStart",
+        "moveToRangeEnd",
+    )
+)
 _RUN_WRAPPERS = frozenset(
     {WORD + "smartTag", WORD + "customXml", WORD + "sdt", WORD + "sdtContent"}
 )
@@ -510,11 +528,12 @@ def _keep_metadata_in_body(
     """Keep the leading Title, Subtitle, Author, Date and Abstract paragraphs in the body.
 
     Pandoc reads them as metadata, which it does not write; without the style, they are
-    paragraphs. The *title*, already a heading, is passed over.
+    paragraphs. The *title*, already a heading, is passed over, and so is range markup, such
+    as a bookmark's start, which Pandoc skips too.
     """
     body = root.find(WORD + "body")
     for paragraph in [] if body is None else list(body):
-        if paragraph is title:
+        if paragraph is title or paragraph.tag in _RANGE_MARKUP:
             continue
         if paragraph.tag != WORD + "p" or _ooxml.pandoc_heading(paragraph, styles.definitions):
             return
