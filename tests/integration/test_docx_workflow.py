@@ -4390,6 +4390,46 @@ def test_complex_hyperlink_field_and_tooltip_preserve_link(convert: Converter) -
 
 
 @pytest.mark.parametrize(
+    ("instruction", "shown"),
+    [
+        # A link without a target keeps only its text, as a Word hyperlink without one does.
+        pytest.param(' HYPERLINK "" ', "Label", id="empty-address"),
+        pytest.param(
+            ' HYPERLINK "" \\l "_Part" ', "[Label](#part)", id="empty-address-and-a-bookmark"
+        ),
+        pytest.param(
+            ' HYPERLINK "https://example.test/a" \\l "" ',
+            "[Label](https://example.test/a)",
+            id="an-address-and-an-empty-bookmark",
+        ),
+    ],
+)
+def test_an_empty_argument_of_a_hyperlink_field_names_no_target(
+    instruction: str, shown: str, convert: Converter
+) -> None:
+    content = paragraph_of(_ooxml.word_run("See "), *field(instruction, "Label"))
+    result, _report, warnings = convert.reported([bookmark("_Part", "Part", "Heading1"), content])
+    assert result == f"# Part\n\nSee {shown}\n"
+    assert warnings == ""
+
+
+def test_an_empty_hyperlink_field_in_a_note_keeps_its_text(convert: Converter) -> None:
+    noted = paragraph("Text")
+    ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
+    notes = ET.Element(W + "footnotes")
+    ET.SubElement(notes, W + "footnote", {W + "id": "1"}).append(
+        paragraph_of(_ooxml.word_run("See "), *field(' HYPERLINK "" ', "Label"))
+    )
+    result, _report, warnings = convert.reported(
+        [noted],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == "Text[^1]\n\n[^1]: See Label\n"
+    assert warnings == ""
+
+
+@pytest.mark.parametrize(
     "bold", [pytest.param(False, id="plain"), pytest.param(True, id="bold-tab-and-images")]
 )
 def test_field_boundary_run_content_survives_real_conversion(

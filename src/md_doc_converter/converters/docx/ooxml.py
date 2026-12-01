@@ -782,6 +782,11 @@ def _accept_changes(parent: ET.Element) -> None:
                 parent.insert(position + offset, item)
 
 
+def _field_argument(match: re.Match[str] | None) -> str:
+    """The argument, quoted or bare, that *match* found in a field's code; "" if it found none."""
+    return "" if match is None else next(group for group in match.groups() if group is not None)
+
+
 def _field_link(
     instruction: str, children: list[ET.Element], relationships: ET.Element
 ) -> ET.Element | None:
@@ -789,27 +794,27 @@ def _field_link(
         return None
     local = re.search(r'\\l\s+(?:"([^"]*)"|(\S+))', instruction)
     external = re.match(r'^\s*HYPERLINK\s+(?:"([^"]*)"|([^\\\s]\S*))', instruction, re.IGNORECASE)
+    if local is None and external is None:
+        raise ConversionError(f"Cannot decode Word hyperlink field: {instruction!r}")
+    # An empty argument, as in HYPERLINK "", names nothing; a link that names neither an
+    # address nor a bookmark has no target, and keeps only its text.
+    address, anchor = _field_argument(external), _field_argument(local)
     link = ET.Element(WORD + "hyperlink")
-    if local is not None and external is None:
-        link.set(WORD + "anchor", local.group(1) or local.group(2))
-    elif external is not None:
-        target = external.group(1) or external.group(2)
-        if local is not None:
-            target += "#" + (local.group(1) or local.group(2))
+    if address:
         relation_id = "docxField" + uuid.uuid4().hex
         ET.SubElement(
             relationships,
             PACKAGE_REL + "Relationship",
             {
                 "Id": relation_id,
-                "Target": target,
+                "Target": f"{address}#{anchor}" if anchor else address,
                 "TargetMode": "External",
                 "Type": REL[1:-1] + "/hyperlink",
             },
         )
         link.set(REL + "id", relation_id)
-    else:
-        raise ConversionError(f"Cannot decode Word hyperlink field: {instruction!r}")
+    elif anchor:
+        link.set(WORD + "anchor", anchor)
     # The ScreenTip, like a hyperlink element's w:tooltip, which Pandoc reads as the title.
     tip = re.search(r'\\o\s+"((?:\\.|[^"\\])*)"', instruction)
     if tip is not None:
