@@ -274,10 +274,12 @@ def rewrite_references(
     if linked is not None:
         linked.append(count)
     if isinstance(data, dict):
-        # The Markdown is written by Pandoc again, which needs the same help as the first time.
+        # The Markdown is written by Pandoc again, which needs the same help as the first time,
+        # and more, since the headings now hold the notes that they refer to.
         blocks = _reference.json_list(data.get("blocks"))
         _transforms.escape_rules_and_underlines(blocks)
         _transforms.short_rules(blocks)
+        _transforms.keep_heading_note_breaks(blocks)
     result = _reference.run_command(
         [
             pandoc,

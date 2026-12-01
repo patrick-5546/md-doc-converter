@@ -2767,6 +2767,44 @@ def test_a_footnote_in_a_heading_in_a_table_follows_the_table(convert: Converter
     assert report.sections[_tables.NOTE_AFTER_TABLE] == "markdown"
 
 
+def test_a_note_keeps_its_line_breaks_when_a_heading_or_link_refers_to_it(
+    convert: Converter,
+) -> None:
+    # A heading and a link's text are one line in Markdown, but the notes that they refer to
+    # are not, and a line of a note that starts like a list item stays text.
+    def refer(holder: ET.Element, number: str) -> ET.Element:
+        ET.SubElement(ET.SubElement(holder, W + "r"), W + "footnoteReference", {W + "id": number})
+        return holder
+
+    heading = refer(paragraph("Scope", "Heading1"), "1")
+    link = hyperlink("Spec", relation="site")
+    anchor = link.find(W + "hyperlink")
+    assert anchor is not None
+    refer(anchor, "2")
+    notes = ET.Element(W + "footnotes")
+    for number in ("1", "2"):
+        note = paragraph("Applies to:")
+        for line in ("- Block A", "1. Block B"):
+            ET.SubElement(ET.SubElement(note, W + "r"), W + "br")
+            note.append(_ooxml.word_run(line))
+        ET.SubElement(notes, W + "footnote", {W + "id": number}).append(note)
+    result, report, warnings = convert.reported(
+        [heading, link],
+        relations=(
+            ("notes", "footnotes", "footnotes.xml", "Internal"),
+            ("site", "hyperlink", "https://example.test/", "External"),
+        ),
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    definition = "Applies to:\\\n    \\- Block A\\\n    1\\. Block B"
+    assert result == (
+        "# Scope[^1]\n\n[Spec](https://example.test/)[^2]\n\n"
+        f"[^1]: {definition}\n\n[^2]: {definition}\n"
+    )
+    assert not report.records["headings"].skipped
+    assert "headings:" not in warnings
+
+
 def test_bookmark_on_an_empty_heading_goes_to_the_heading_after_it(convert: Converter) -> None:
     # Enter at the start of a heading leaves its table-of-contents bookmark in the
     # empty heading above it.

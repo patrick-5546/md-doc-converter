@@ -154,8 +154,9 @@ def unwrap_containers(blocks: list[JSONValue]) -> None:
 
 
 def _one_line(inlines: list[JSONValue]) -> None:
-    """Make *inlines*, and the inlines that they hold, one line: a break becomes a space."""
-    for value in _tree.lists(inlines):
+    """Make *inlines*, and the inlines that they hold, one line: a break becomes a space. The
+    notes that they refer to keep their lines."""
+    for value in _tree.lists(inlines, skip=frozenset({"Note"})):
         if _tree.kind(value) != "inline":
             continue
         result: list[JSONValue] = []
@@ -176,7 +177,8 @@ def _one_line(inlines: list[JSONValue]) -> None:
 def single_lines(blocks: list[JSONValue], report: TransformReport) -> None:
     """Write each heading and link text on one line, which Markdown needs: a Word line break
     in one becomes a space. The breaks that start or end a heading, which show nothing, as
-    those of a paragraph, go."""
+    those of a paragraph, go. A note that one refers to keeps its line breaks."""
+    notes = frozenset({"Note"})
     for element in _tree.walk(blocks):
         if element["t"] not in {"Header", "Link"}:
             continue
@@ -184,7 +186,7 @@ def single_lines(blocks: list[JSONValue], report: TransformReport) -> None:
         if element["t"] == "Header":
             _trim_breaks(inlines, end=False)
             _trim_breaks(inlines, end=True)
-            if any(found["t"] == "LineBreak" for found in _tree.walk(inlines)):
+            if any(found["t"] == "LineBreak" for found in _tree.walk(inlines, skip=notes)):
                 report.skipped(
                     "headings",
                     "Word line break in a heading; a Markdown heading is one line",
@@ -467,6 +469,46 @@ def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:
         first = _tree.text(_tree.node(inlines[start])["c"])
         rest: list[JSONValue] = [_tree.string(first[1:])] if first[1:] else []
         inlines[start : start + 1] = [_tree.raw_inline("gfm", "\\" + first[0]), *rest]
+
+
+# What Pandoc's GFM writer escapes after a line break, where it could start a list item.
+_LIST_MARKER = re.compile(r"[-+]|\d{1,9}[.)]")
+
+
+def keep_heading_note_breaks(blocks: list[JSONValue]) -> None:
+    r"""Write each line break of a note that a heading refers to as GFM's backslash at the end
+    of a line, and escape a list item's marker that starts the next line, as Pandoc does
+    after a line break that it writes.
+
+    Pandoc's GFM writer (3.12.1) writes a heading on one line, with every line break in it as
+    a space, even those of the notes that it refers to, which it defines apart. Tables are
+    left as they are: a line break written so would end a row.
+    """
+    notes = [
+        note
+        for heading in _tree.walk(blocks)
+        if heading["t"] == "Header"
+        for note in _tree.walk(heading)
+        if note["t"] == "Note"
+    ]
+    for note in notes:
+        for value in _tree.lists(note["c"], skip=frozenset({"Table"})):
+            if _tree.kind(value) != "inline":
+                continue
+            result: list[JSONValue] = []
+            after_break = False
+            for child in value:
+                if _tree.tag(child) == "LineBreak":
+                    result.append(_tree.raw_inline("gfm", "\\\n"))
+                    after_break = True
+                    continue
+                if after_break and _tree.tag(child) == "Str":
+                    text = _tree.text(_tree.node(child)["c"])
+                    if _LIST_MARKER.fullmatch(text):
+                        child = _tree.raw_inline("gfm", text[:-1] + "\\" + text[-1])
+                result.append(child)
+                after_break = False
+            value[:] = result
 
 
 def unnest_emphasis(blocks: list[JSONValue]) -> None:
