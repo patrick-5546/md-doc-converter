@@ -69,8 +69,10 @@ them, as Excel's own CSV export writes them:
 - a number in a format of digits, with decimals, a thousands separator, and a
   percent sign or an exponent, such as `#,##0.00`, `0%` and `0.00E+00`, as
   Excel shows it;
-- a number in any other format, such as one with text or a section for
-  negative numbers, as General shows it;
+- a number in any other format, such as one with text, as General shows it;
+- a negative number in a format with a section for negative numbers, such as
+  `0.00;(0.00)`, and zero in a format with a section for zero, as General shows
+  them too;
 - dates and times in ISO 8601, such as `2026-11-10 09:30`, whatever their
   format.
 
