@@ -482,7 +482,7 @@ def _list_numbering(
     if data is None:
         return frozenset(), frozenset(), {}, None
     try:
-        numbering = ET.fromstring(data)
+        numbering = _ooxml.read_xml(package.numbering_part, data)
     except ET.ParseError as error:
         report.failed("lists", ConversionError(f"Cannot read Word numbering: {error}"))
         return frozenset(), frozenset(), {}, None

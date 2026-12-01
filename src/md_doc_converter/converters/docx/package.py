@@ -82,7 +82,7 @@ def read_package(paths: ConversionPaths) -> WordPackage:
         # The package relationships name the main document part, which Word calls
         # word/document.xml; the parts it uses are found through its own relationships.
         package_relationships = (
-            ET.fromstring(parts["_rels/.rels"])
+            _ooxml.read_xml("_rels/.rels", parts["_rels/.rels"])
             if "_rels/.rels" in parts
             else ET.Element(PACKAGE_REL + "Relationships")
         )
@@ -91,10 +91,10 @@ def read_package(paths: ConversionPaths) -> WordPackage:
             _ooxml.related_parts(package_relationships, "", "officeDocument"),
             "word/document.xml",
         )
-        root = ET.fromstring(parts[document])
+        root = _ooxml.read_xml(document, parts[document])
         relationships_part = relationships_part_of(document)
         relationships = (
-            ET.fromstring(parts[relationships_part])
+            _ooxml.read_xml(relationships_part, parts[relationships_part])
             if relationships_part in parts
             else ET.Element(PACKAGE_REL + "Relationships")
         )
@@ -107,7 +107,7 @@ def read_package(paths: ConversionPaths) -> WordPackage:
             for kind in ("styles", "numbering")
         )
         styles = (
-            ET.fromstring(parts[styles_part])
+            _ooxml.read_xml(styles_part, parts[styles_part])
             if styles_part in parts
             else ET.Element(WORD + "styles")
         )

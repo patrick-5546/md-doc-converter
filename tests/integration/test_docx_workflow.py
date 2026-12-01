@@ -4034,6 +4034,61 @@ def test_a_package_that_expands_too_far_is_rejected_before_it_is_read(
     assert not source.with_suffix(".md").exists()
 
 
+def write_nested(source: Path, depth: int) -> None:
+    """Write a Word document whose text is *depth* elements deep, in a run that smart tags
+    wrap. The XML is written as text, since ElementTree writes elements recursively."""
+    write_docx(source, [paragraph("Deep")])
+    with zipfile.ZipFile(source) as archive:
+        parts = {entry.filename: archive.read(entry) for entry in archive.infolist()}
+    # The document, its body and the paragraph hold the tags, and the run holds the text.
+    tags = depth - 5
+    parts["word/document.xml"] = (
+        parts["word/document.xml"]
+        .replace(b"<w:r>", b'<w:smartTag w:element="place">' * tags + b"<w:r>")
+        .replace(b"</w:r>", b"</w:r>" + b"</w:smartTag>" * tags)
+    )
+    with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+
+
+@pytest.mark.parametrize(
+    "depth",
+    [pytest.param(_ooxml.MAX_DEPTH + 1, id="over-the-limit"), pytest.param(5_000, id="far-over")],
+)
+def test_a_document_nested_too_deeply_to_convert_is_refused(source: Path, depth: int) -> None:
+    write_nested(source, depth)
+    with pytest.raises(
+        _models.PackageError,
+        match=rf"^Cannot read DOCX package .+: word/document\.xml nests elements more than "
+        rf"{_ooxml.MAX_DEPTH} deep$",
+    ):
+        _pipeline.convert_docx(source)
+
+
+def test_a_document_nested_as_deeply_as_the_limit_allows_converts(source: Path) -> None:
+    # The steps that walk the elements recursively have room for them.
+    write_nested(source, _ooxml.MAX_DEPTH)
+    _pipeline.convert_docx(source)
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == "Deep\n"
+
+
+def test_numbering_nested_too_deeply_to_read_is_reported(convert: Converter) -> None:
+    # A list that takes its levels from a list style makes the conversion write the part again.
+    numbering = numbering_xml("bullet", 1, style_link="Bullets").replace(
+        b"</w:numbering>", b"<w:x>" * 5_000 + b"</w:x>" * 5_000 + b"</w:numbering>"
+    )
+    _result, report, _warnings = convert.reported(
+        [numbered("Alpha", number="2")],
+        styles=(word_style("Bullets", "numbering", number="1"),),
+        extras={"word/numbering.xml": numbering},
+    )
+    assert report.records["lists"].failure == (
+        "Cannot read Word numbering: word/numbering.xml nests elements more than "
+        f"{_ooxml.MAX_DEPTH} deep"
+    )
+
+
 def test_word_editing_protection_and_classification_metadata_remain_in_bundle(
     source: Path, tmp_path: Path
 ) -> None:

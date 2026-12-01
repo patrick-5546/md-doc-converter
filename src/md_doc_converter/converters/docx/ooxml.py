@@ -101,6 +101,25 @@ def word_run(text: str) -> ET.Element:
     return run
 
 
+# Far deeper than Word nests the elements of a part, and shallow enough for the steps that walk
+# them recursively, such as accepting tracked changes and writing the XML, which take one of the
+# 1,000 frames of Python's recursion limit for each level.
+MAX_DEPTH = 500
+
+
+def read_xml(part: str, data: bytes) -> ET.Element:
+    """The XML *data* of the Word part *part*; a ParseError, as for XML that is not well
+    formed, for elements nested more than MAX_DEPTH deep."""
+    events = ET.iterparse(io.BytesIO(data), events=("start", "end"))
+    _start, root = next(events)
+    depth = 1
+    for event, _element in events:
+        depth += 1 if event == "start" else -1
+        if depth > MAX_DEPTH:
+            raise ET.ParseError(f"{part} nests elements more than {MAX_DEPTH} deep")
+    return root
+
+
 # The prefixes that Pandoc's DOCX reader expects for Word's namespaces.
 _CONVENTIONAL_PREFIXES = {
     "w": WORD_NS,
