@@ -4436,7 +4436,6 @@ def test_complex_hyperlink_field_and_tooltip_preserve_link(convert: Converter) -
 @pytest.mark.parametrize(
     ("instruction", "shown"),
     [
-        # A link without a target keeps only its text, as a Word hyperlink without one does.
         pytest.param(' HYPERLINK "" ', "Label", id="empty-address"),
         pytest.param(
             ' HYPERLINK "" \\l "_Part" ', "[Label](#part)", id="empty-address-and-a-bookmark"

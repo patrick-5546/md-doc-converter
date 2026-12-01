@@ -796,8 +796,8 @@ def _field_link(
     external = re.match(r'^\s*HYPERLINK\s+(?:"([^"]*)"|([^\\\s]\S*))', instruction, re.IGNORECASE)
     if local is None and external is None:
         raise ConversionError(f"Cannot decode Word hyperlink field: {instruction!r}")
-    # An empty argument, as in HYPERLINK "", names nothing; a link that names neither an
-    # address nor a bookmark has no target, and keeps only its text.
+    # An empty argument, as in HYPERLINK "", names nothing. A link that names neither an
+    # address nor a bookmark keeps only its text.
     address, anchor = _field_argument(external), _field_argument(local)
     link = ET.Element(WORD + "hyperlink")
     if address:

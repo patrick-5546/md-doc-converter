@@ -767,7 +767,6 @@ def test_an_unexpected_failure_converting_drawings_fails_only_them(
         published = stager.publish("part:" + part, drawing, PurePosixPath("d.emf"), report)
     finally:
         stager.close()
-    # Published as it is, as a drawing whose conversion fails is.
     assert published == PurePosixPath("d.emf")
     assert (stager.root / "d.emf").read_bytes() == drawing
     assert dict(report.records["image-conversion"].skipped) == {

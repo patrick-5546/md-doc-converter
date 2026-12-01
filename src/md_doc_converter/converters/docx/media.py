@@ -1063,9 +1063,7 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
 
 
 def _vector_results(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict[str, VectorResult]:
-    """Convert *drawings* with `_convert_vectors`. An error that escapes it, other than a fatal
-    one, fails each of them, as a drawing's own failure does, rather than every image of the
-    document."""
+    """Convert *drawings* with `_convert_vectors`. An error that escapes it fails each of them."""
     try:
         return _convert_vectors(drawings, work)
     except FATAL_ERRORS:

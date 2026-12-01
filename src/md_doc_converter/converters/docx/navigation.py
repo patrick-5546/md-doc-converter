@@ -247,8 +247,8 @@ def rewrite_references(
             try:
                 relative = Path(os.path.relpath(original_path, output.parent)).as_posix()
             except ValueError:
-                # No relative path leads to another drive or network share on Windows: the
-                # target, which leads there already, stays as it is.
+                # No relative path leads to another drive or network share on Windows, and
+                # the target leads there already.
                 return target
             fragment = parsed.fragment
         else:

@@ -187,7 +187,6 @@ def validate_outputs(
                 )
                 continue
             parsed = _reference.split_uri(target)
-            # Such a link leads to the file on this computer only, not on GitHub or elsewhere.
             if parsed.scheme or parsed.path.startswith("/"):
                 issue(
                     "a local link works only on this computer",
