@@ -3619,6 +3619,48 @@ def test_unconverted_vector_image_is_published_as_is(
     assert "diagram.emf: synthetic .emf converter failure" in warnings
 
 
+def test_libreoffice_output_that_is_not_utf_8_fails_only_the_drawings(
+    convert: Converter, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # LibreOffice on Windows writes paths in the system's code page, such as cp1252, in which
+    # the é of a user's folder is not UTF-8.
+    python = "python" if sys.platform == "win32" else sys.executable
+    (tmp_path / "bin").mkdir()
+    office = write_executable(
+        tmp_path / "bin",
+        "soffice",
+        f"#!{python}\n"
+        "import sys\n"
+        "message = 'Error: C:/Users/Jos\\u00e9/a.emf could not be loaded\\n'.encode('cp1252')\n"
+        "sys.stdout.buffer.write(message)\n"
+        "sys.stderr.buffer.write(message)\n"
+        "sys.exit(1)\n",
+    )
+
+    def poppler(command: str) -> str:
+        # Never run, since LibreOffice exports no PDF for it to read.
+        return str(tmp_path / "bin" / command)
+
+    monkeypatch.setattr(executables, "libreoffice", lambda: str(office))
+    monkeypatch.setattr(executables, "poppler", poppler)
+    result, report, warnings = convert.reported(
+        [image("emf"), image("png")],
+        relations=(
+            ("emf", "image", "media/diagram.emf", "Internal"),
+            ("png", "image", "media/image.png", "Internal"),
+        ),
+        media={"diagram.emf": synthetic_emf(), "image.png": PNG},
+    )
+    assert "](.images/Synthetic%20Guide/diagram.emf)" in result
+    assert "](.images/Synthetic%20Guide/image.png)" in result
+    assert report.status("images") == "applied"
+    assert dict(report.records["image-conversion"].skipped) == {
+        "EMF to SVG conversion failed; published as EMF": 1
+    }
+    assert "diagram.emf: EMF-to-PDF conversion failed: Error: C:/Users/Jos\ufffd/a.emf" in warnings
+    assert report.status("checks") == "applied"
+
+
 def test_wmf_drawings_are_converted_like_emf(
     convert: Converter, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -749,6 +749,33 @@ def test_a_failed_background_conversion_fails_the_drawings_publication(
         stager.close()
 
 
+@pytest.mark.parametrize("shown", [True, False], ids=["in-the-background", "when-published"])
+def test_an_unexpected_failure_converting_drawings_fails_only_them(
+    shown: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def convert_vectors(
+        _drawings: dict[str, tuple[bytes, str]], _work: Path
+    ) -> dict[str, _media.VectorResult]:
+        raise ValueError("synthetic failure")
+
+    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    drawing = synthetic_emf()
+    part = "word/media/drawing.emf"
+    report = TransformReport()
+    stager = _media.ImageStager(tmp_path, _package({part: drawing}, shown=[part] if shown else []))
+    try:
+        published = stager.publish("part:" + part, drawing, PurePosixPath("d.emf"), report)
+    finally:
+        stager.close()
+    # Published as it is, as a drawing whose conversion fails is.
+    assert published == PurePosixPath("d.emf")
+    assert (stager.root / "d.emf").read_bytes() == drawing
+    assert dict(report.records["image-conversion"].skipped) == {
+        "EMF to SVG conversion failed; published as EMF": 1
+    }
+    assert report.findings == ["image-conversion: d.emf: ValueError: synthetic failure"]
+
+
 # On Windows, joining D: to a folder's path leaves the folder for drive D:, NUL and, on
 # Windows 10, con.png name devices, and media. names the folder media. Each name ends in an
 # image type, as a published picture's does.

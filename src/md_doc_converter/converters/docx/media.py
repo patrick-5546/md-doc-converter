@@ -23,7 +23,7 @@ from md_doc_converter import executables
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import timings as _timings
-from md_doc_converter.converters.docx.diagnostics import TransformReport
+from md_doc_converter.converters.docx.diagnostics import FATAL_ERRORS, TransformReport, describe
 from md_doc_converter.converters.docx.models import (
     ConversionError,
     ConversionPaths,
@@ -1062,6 +1062,18 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
     return results
 
 
+def _vector_results(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict[str, VectorResult]:
+    """Convert *drawings* with `_convert_vectors`. An error that escapes it, other than a fatal
+    one, fails each of them, as a drawing's own failure does, rather than every image of the
+    document."""
+    try:
+        return _convert_vectors(drawings, work)
+    except FATAL_ERRORS:
+        raise
+    except Exception as error:  # noqa: BLE001 - it fails only these drawings
+        return {name: (describe(error), []) for name in drawings}
+
+
 def _background_conversion(
     drawings: dict[str, tuple[bytes, str]], work: Path
 ) -> Callable[[], dict[str, VectorResult]]:
@@ -1071,7 +1083,7 @@ def _background_conversion(
 
     def convert() -> dict[str, VectorResult]:
         with _timings.converting_in_background():
-            return _convert_vectors(drawings, work)
+            return _vector_results(drawings, work)
 
     return lambda: context.run(convert)
 
@@ -1244,7 +1256,7 @@ class ImageStager:
             }
             pending[digest] = (data, suffix)
             self._runs += 1
-            self._store(_convert_vectors(pending, self._cache / f"run-{self._runs}"))
+            self._store(_vector_results(pending, self._cache / f"run-{self._runs}"))
         cached = self._converted[digest]
         label = suffix[1:].upper()
         for message in self._findings.pop(digest, []):

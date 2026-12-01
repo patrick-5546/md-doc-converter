@@ -149,11 +149,15 @@ def omit_empty_list_items(root: ET.Element) -> int:
 def run_command(
     command: list[str], description: str, *, input_text: str | None = None, quiet: bool = False
 ) -> str:
-    """Run *command* and return its standard output.
+    """Run *command*, with *input_text* as its standard input, and return its standard output.
 
-    Its standard error explains a failure; after success, unless *quiet*, each message in it
-    is a warning on the running command's console, which clears the status line first. The run
-    counts toward the running conversion's time in its program.
+    Its input and output are UTF-8 text; a byte of its output that is not UTF-8, such as one of
+    a path that LibreOffice writes in the Windows code page, reads as U+FFFD. A program that is
+    not installed, or that exits with a nonzero status, raises ConversionError, which gives its
+    standard error, or else its standard output or exit status; one that cannot start for
+    another reason raises OSError. After success, unless *quiet*, each message in its standard
+    error is a warning on the running command's console, which clears the status line first.
+    The run counts toward the running conversion's time in its program.
     """
     try:
         program = executables.resolve(command[0])
@@ -164,6 +168,8 @@ def run_command(
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
             )
     except FileNotFoundError as error:
         raise ConversionError(
