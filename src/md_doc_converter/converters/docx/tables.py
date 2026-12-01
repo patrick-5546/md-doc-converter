@@ -322,11 +322,14 @@ def compact_table_row(line: str) -> str:
     cells = split_table_row(line)
     if cells is None:
         return line
-    return "|" + "|".join(f" {cell.strip()} " if cell.strip() else " " for cell in cells) + "|"
+    # Only spaces go: the no-break spaces that indent a cell's first line stay.
+    trimmed = [cell.strip(" ") for cell in cells]
+    return "|" + "|".join(f" {cell} " if cell else " " for cell in trimmed) + "|"
 
 
 def _table_text(value: str | None) -> str:
-    text = re.sub(r"\s+", " ", value or "")
+    # Whitespace becomes single spaces, except the no-break spaces that indent a line.
+    text = re.sub(r"[^\S\u00a0]+", " ", value or "")
     escaped = re.sub(r"([\\`*_\[\]|])", r"\\\1", html.escape(text, quote=False))
     # Pandoc reads two tildes or more in a row as strikethrough, and writes one unescaped.
     return re.sub(r"~(?=~)|(?<=~)~", r"\\~", escaped)
@@ -512,7 +515,7 @@ def _cell_lines(cell: ET.Element, *, header: bool = False) -> tuple[str | None, 
             rendered = table_inline(child, header=header)
             if rendered is None:
                 return None, "unsupported cell content"
-            lines.append(rendered.strip())
+            lines.append(rendered.strip(" "))
             continue
         if child.tag not in {"ul", "ol"} or set(child.attrib) - {"start", "type"}:
             return None, "unsupported block or inline cell content"
@@ -542,7 +545,7 @@ def _cell_lines(cell: ET.Element, *, header: bool = False) -> tuple[str | None, 
                 if rendered is None:
                     return None, "unsupported cell content"
                 prefix = "" if position else f"{marker} "
-                lines.append(f"{prefix}{rendered.strip()}".rstrip())
+                lines.append(f"{prefix}{rendered.strip(' ')}".rstrip(" "))
     return (" ".join(filter(None, lines)) if header else "<br>".join(lines)), None
 
 
@@ -577,12 +580,13 @@ def _without_quotes(cell: ET.Element) -> ET.Element:
 
 def _cell_markdown(rendered: str, *, header: bool) -> str:
     """A cell without the empty lines that empty Word paragraphs or a trailing line break
-    leave at its start or end; a header cell's spaces are single, outside code."""
-    rendered = re.sub(r"^(?:\s*<br>)+|(?:<br>\s*)+$", "", rendered.strip()).strip()
+    leave at its start or end; a header cell's spaces are single, outside code, and its
+    lines, which become one, keep no indent."""
+    rendered = re.sub(r"^(?:\s*<br>)+|(?:<br>\s*)+$", "", rendered.strip(" ")).strip(" ")
     if header:
         rendered = _syntax.transform_outside_inline_code(
-            rendered, lambda text: re.sub(r" {2,}", " ", text)
-        )
+            rendered, lambda text: re.sub(r"[ \u00a0]{2,}", " ", text)
+        ).strip(" ")
     return rendered
 
 
@@ -616,7 +620,7 @@ def _pipe_table(root: ET.Element) -> tuple[str | None, str | None]:
                 paragraphs = [table_inline(child, header=header) for child in cell]
                 if any(value is None for value in paragraphs):
                     return None, "unsupported cell content"
-                lines = [value.strip() for value in paragraphs if value is not None]
+                lines = [value.strip(" ") for value in paragraphs if value is not None]
                 rendered = " ".join(filter(None, lines)) if header else "<br>".join(lines)
             elif any(child.tag in {"ul", "ol"} for child in cell):
                 rendered, reason = _cell_lines(cell, header=header)

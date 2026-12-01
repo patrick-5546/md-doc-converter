@@ -3507,6 +3507,28 @@ def test_unicode_spaces_become_spaces_except_an_indent(convert: Converter) -> No
     assert report.status("checks") == "applied", warnings
 
 
+def test_no_break_spaces_that_indent_a_line_in_a_table_cell_stay(convert: Converter) -> None:
+    indent = "\u00a0" * 4
+    broken = paragraph_of(_ooxml.word_run("Line"))
+    ET.SubElement(ET.SubElement(broken, W + "r"), W + "br")
+    broken.append(_ooxml.word_run(indent + "indented"))
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Name"), cell("Value", indent + "unit")),
+                row(cell(indent + "first"), cell(broken)),
+                row(cell("Top", indent + "second"), cell("x")),
+            )
+        ]
+    )
+    # The header's lines become one, which keeps no indent.
+    assert result == (
+        "| Name | Value unit |\n| --- | --- |\n"
+        f"| {indent}first | Line<br>{indent}indented |\n"
+        f"| Top<br>{indent}second | x |\n"
+    )
+
+
 def test_symbol_font_arrows_become_arrows_that_every_font_has(convert: Converter) -> None:
     # Pandoc reads Wingdings' arrows as Supplemental Arrows-C characters, which few fonts have.
     def arrow(before: str, symbol: str, after: str) -> ET.Element:
