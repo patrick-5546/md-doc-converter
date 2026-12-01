@@ -2009,8 +2009,8 @@ def test_equations_are_written_in_the_chosen_syntax(
 def test_pipes_in_an_equation_in_a_table_cell_are_escaped(
     math: Literal["github", "dollars"], absolute: str, norm: str, source: Path
 ) -> None:
-    # A pipe-table cell ends at any pipe without a backslash before it, even in an equation;
-    # GFM drops that backslash before it reads the equation, whose TeX writes ‖x‖ as \| x\|.
+    # The TeX of ‖x‖ is \| x\|. GFM takes the backslash off each pipe in a cell before it reads
+    # the equation.
     def equation(text: str) -> ET.Element:
         formula = ET.Element(M + "oMath")
         ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = text
@@ -2226,7 +2226,6 @@ def test_screen_tips_become_link_titles_and_double_strikethrough_is_struck(
 def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
     convert: Converter,
 ) -> None:
-    # A pipe-table cell ends at any pipe without a backslash before it, even in a link.
     tipped = hyperlink("Spec", relation="site")
     link = tipped.find(W + "hyperlink")
     assert link is not None
@@ -2460,8 +2459,7 @@ def _footnotes(*texts: str) -> dict[str, bytes]:
 def test_a_footnote_in_a_table_that_stays_html_is_a_footnote(
     convert: Converter, pandoc: str
 ) -> None:
-    # The merged cell keeps the table HTML. Each paragraph that refers to a note, in a list
-    # item too, is Markdown between blank lines, where GitHub and md-to-html read footnotes.
+    # The merged cell keeps the table HTML.
     result, _stats = convert(
         [
             table(
@@ -2492,8 +2490,6 @@ def test_a_footnote_in_a_table_that_stays_html_is_a_footnote(
 
 
 def test_a_footnote_in_a_heading_in_a_table_follows_the_table(convert: Converter) -> None:
-    # Markdown would make a heading one of the page's own, so it stays HTML. Its reference is a
-    # letter, which is not mistaken for the number of a footnote.
     result, report, warnings = convert.reported(
         [
             table(
@@ -3597,7 +3593,6 @@ def test_no_break_spaces_that_indent_a_line_in_a_table_cell_stay(convert: Conver
             )
         ]
     )
-    # The header's lines become one, which keeps no indent.
     assert result == (
         "| Name | Value unit |\n| --- | --- |\n"
         f"| {indent}first | Line<br>{indent}indented |\n"

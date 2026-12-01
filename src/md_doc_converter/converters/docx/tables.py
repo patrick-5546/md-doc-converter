@@ -438,8 +438,7 @@ def table_inline(
         # Markdown has no syntax for these, so they stay HTML tags around Markdown text, as
         # Pandoc writes them in prose; every Markdown renderer reads them in a table cell.
         return None if node.attrib else f"<{node.tag}>{content}</{node.tag}>"
-    # A paragraph, a cell, a caption, and a list item's content, which _cell_lines passes as a
-    # span, are their content.
+    # Callers wrap inline content, such as a list item's, in a span.
     if node.tag in {"p", "td", "th", "caption", "span"} and not node.attrib:
         return content
     return None
@@ -660,7 +659,6 @@ def _paragraph_start(text: str) -> str:
     return text
 
 
-# HTML elements that are blocks, rather than inline, such as paragraphs, lists and cells.
 _BLOCKS = frozenset(
     {
         *("blockquote", "caption", "dd", "div", "dl", "dt", "figcaption", "figure", "hr"),
@@ -728,10 +726,9 @@ def _note_paragraphs(
 def render_source_table(table: ET.Element, notes: re.Pattern[str] | None = None) -> TableRendering:
     """*table*, Pandoc's HTML of a Word table, as a pipe table, or else as minimal HTML.
 
-    In HTML, Markdown reads no footnote reference, so each paragraph that refers to a note,
-    by a placeholder of *notes*, is written as Markdown, between blank lines, which end the
-    HTML around it. A reference that a paragraph of Markdown cannot hold keeps its
-    placeholder, and the rendering lists those, with their notes' numbers.
+    Markdown reads no footnote reference in HTML, so each paragraph that refers to a note, by
+    a placeholder of *notes*, is written as Markdown, between blank lines. A reference that no
+    such paragraph can hold keeps its placeholder, and the rendering lists it.
     """
     cleaned = _table_presentation(table)
     omitted = _reference.omit_empty_list_items(cleaned)
@@ -743,9 +740,8 @@ def render_source_table(table: ET.Element, notes: re.Pattern[str] | None = None)
     kept: dict[str, int] = {}
     if notes is not None:
         paragraphs, kept = _note_paragraphs(cleaned, notes)
-    # A blank line, even one of spaces or tabs, ends HTML in Markdown, as it does around each
-    # paragraph of Markdown, so the HTML's own, as in code, are written as Pandoc writes those
-    # of raw HTML.
+    # A blank line, even one of spaces or tabs, ends HTML in Markdown. The HTML's own, as in
+    # code, are written as Pandoc writes those of raw HTML.
     text = re.sub(r"\n([ \t]*)\n", r"\n\1&#10;", _reference.html_element(cleaned) + "\n")
     for marker, paragraph in paragraphs.items():
         text = re.sub(rf"\n*{marker}\n*", marker, text).replace(marker, f"\n\n{paragraph}\n\n")
@@ -772,7 +768,6 @@ _TABLE_ID = "docx-to-md-table-"
 # Content of table cells that Pandoc's HTML cannot carry into a pipe table, held as a
 # placeholder until the Markdown is written.
 _PLACEHOLDER = "DOCXTOMDCELL"
-# The report's kind for a note whose text follows a table that refers to it by a letter.
 NOTE_AFTER_TABLE = "footnote in a table kept as HTML; written after the table"
 
 

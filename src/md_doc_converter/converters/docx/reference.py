@@ -369,11 +369,8 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
     A backslash before ASCII punctuation, or at the end of a text, becomes "&#92;", which
     reads back as a backslash both in Markdown and in the HTML that the writer uses for
     complex tables. In a pipe table, GFM ends a cell at any pipe without a backslash before
-    it, even in a code span, an equation or a link, but the writer leaves such pipes
-    unescaped. So in a cell, a code span with a pipe is written as raw Markdown, with the
-    pipe escaped, and an autolink with one as a link, with the pipe escaped in its text and
-    percent-encoded in its target; the pipes of an equation's TeX and of a link's title,
-    which the writer writes as they are, are escaped.
+    it, even in a code span, an equation or a link. The writer leaves such pipes unescaped,
+    so in a cell they are escaped here.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")

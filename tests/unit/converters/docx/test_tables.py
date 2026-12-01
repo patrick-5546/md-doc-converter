@@ -60,7 +60,6 @@ def test_compact_spacing_preserves_escaped_pipes_and_empty_cells() -> None:
     ],
 )
 def test_a_cell_that_ends_in_a_backslash_keeps_its_row(rows: str, expected: str) -> None:
-    # GFM keeps a pipe right after a backslash in the cell, even an escaped backslash.
     assert pipe_table(f"<table>{rows}</table>") == expected
 
 
@@ -268,8 +267,6 @@ def test_structural_fallback_reports_reason_and_discards_widths() -> None:
 
 
 def test_a_blank_line_in_html_does_not_end_it() -> None:
-    # Markdown ends HTML at a line of nothing but spaces or tabs, which Pandoc writes in raw
-    # HTML with "&#10;" at its end.
     rendered = _tables.render_source_table(
         html_table(
             '<table><tr><td colspan="2"><pre><code>a\n\nb\n    \nc</code></pre></td></tr></table>'
@@ -279,7 +276,6 @@ def test_a_blank_line_in_html_does_not_end_it() -> None:
 
 
 def test_a_note_reference_and_a_colon_that_start_a_cell_stay_html() -> None:
-    # Pandoc's writer would make them start the note's definition.
     rendered = _tables.render_source_table(
         html_table('<table><tr><td colspan="2">NOTE1X: text</td></tr></table>'),
         re.compile(r"NOTE(\d+)X"),

@@ -871,8 +871,8 @@ def notes_after_tables(
     notes: Notes,
     tables: list[tuple[Element, tuple[tuple[int, str], ...]]],
 ) -> None:
-    """Write the text of each note that a table refers to by a letter, as its HTML cannot hold
-    the note's footnote reference, right after the table, starting with that letter."""
+    """Write the text of each note that a table refers to by a letter right after the table,
+    starting with that letter."""
     following = {id(table): labels for table, labels in tables}
 
     def block(element: Element) -> list[Element]:
