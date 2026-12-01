@@ -4356,5 +4356,5 @@ def test_malformed_uri_is_kept_and_reported(convert: Converter) -> None:
         [hyperlink("Broken", relation="broken")],
         relations=(("broken", "hyperlink", "https://[bad", "External"),),
     )
-    assert "Broken" in result
+    assert result == "[Broken](https://[bad)\n"
     assert "Invalid retained URI" in warnings
