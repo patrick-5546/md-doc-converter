@@ -73,8 +73,11 @@ def docs() -> dict[str, str]:
 
 
 def mentions(pattern: str) -> dict[str, set[str]]:
-    """What *pattern*'s group matches in each doc that has a match; at least one must."""
-    found = {name: set(re.findall(pattern, text)) for name, text in docs().items()}
+    """What *pattern*'s group matches in each doc that has a match, wherever its lines wrap, with
+    each run of whitespace read as a space; at least one doc must match."""
+    found = {
+        name: set(re.findall(pattern, " ".join(text.split()))) for name, text in docs().items()
+    }
     found = {name: matches for name, matches in found.items() if matches}
     assert found, f"no doc matches {pattern!r}: update the docs or this test"
     return found
