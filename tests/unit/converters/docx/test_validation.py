@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from md_doc_converter.converters.docx import publication as _publication
 from md_doc_converter.converters.docx import validation as _validation
 from md_doc_converter.converters.docx.models import DocumentNavigation
+from md_doc_converter.markdown import file_paths
 
 SVG = '<svg xmlns="http://www.w3.org/2000/svg"><g id="layer"/></svg>'
 
@@ -117,6 +119,24 @@ def test_a_link_to_a_folder_that_exists_is_not_broken(validate: Validator) -> No
     # A folder has no anchors to look a fragment up in.
     assert validate("[Shared](shared) [Notes](shared/) [Part](shared#part)\n") == [
         "a link fragment into a local file cannot be checked"
+    ]
+
+
+def test_a_file_url_is_checked_as_the_absolute_path_it_names(validate: Validator) -> None:
+    # On Windows, the URL of C:\docs\notes.txt is file:///C:/docs/notes.txt.
+    notes = validate.root / "notes.txt"
+    notes.write_text("notes", encoding="utf-8")
+    assert validate(f"[Notes]({notes.as_uri()})\n") == []
+
+
+def test_a_file_url_with_a_windows_drive_is_absolute(
+    validate: Validator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Paths as Windows reads them, on any system.
+    monkeypatch.setattr(file_paths, "file_path", partial(file_paths.file_path, windows=True))
+    monkeypatch.setattr(_validation, "Path", PureWindowsPath)
+    assert validate("[Spec](file:///C:/md-doc-converter/missing.docx)\n") == [
+        "a local link target does not exist"
     ]
 
 

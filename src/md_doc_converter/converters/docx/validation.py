@@ -15,6 +15,7 @@ from md_doc_converter.converters.docx.models import (
     DocumentNavigation,
     DocumentReferences,
 )
+from md_doc_converter.markdown import file_paths
 
 Issue = tuple[str, str]
 """A generic reason for the transform summary, and the finding that names the item."""
@@ -59,7 +60,7 @@ def _local_target(target: str, paths: ConversionPaths) -> tuple[Path, str] | Non
         if parsed.scheme.casefold() == "file":
             raise ConversionError(f"Cannot validate remote file link: {target}")
         return None
-    decoded = urllib.parse.unquote(parsed.path)
+    decoded = file_paths.file_path(parsed.path)
     if parsed.scheme.casefold() == "file" and not Path(decoded).is_absolute():
         raise ConversionError(f"File URL is not absolute: {target}")
     destination = (paths.output.parent / decoded if decoded else paths.output).resolve()
