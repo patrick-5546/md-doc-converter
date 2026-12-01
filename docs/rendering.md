@@ -33,14 +33,10 @@ An existing output is replaced in one step, and only after rendering succeeds:
 a failed render leaves the previous file untouched. Rendering refuses an output
 that is the input, the extra stylesheet, a symlink or a directory.
 
-The source Markdown and its images are never changed, and no public
-intermediate files are written. The prepared document, generated styles and,
-for a PDF, the staged HTML stay in a private temporary directory that is
-removed after the render. To inspect them, keep them in a new or empty
-directory; they are kept even when rendering fails. The prepared document is
-the Markdown as parsed and prepared, in Pandoc's JSON format, which Pandoc then
-reads. In it, each embedded image's data is a short placeholder, which the HTML
-replaces with the data:
+The source Markdown and its images are never changed. The intermediate files,
+such as the prepared document and, for a PDF, the staged HTML, stay in a
+private temporary directory that is removed after the render. To inspect them,
+keep them in a new or empty directory; they are kept even when rendering fails:
 
 ```sh
 md-doc-converter md-to-pdf docs/spec.md --keep-intermediates spec-render
@@ -330,9 +326,3 @@ when cells must span columns; the classes apply to it in the same way:
 
 </div>
 ```
-
-## Reviewing a render
-
-Review the generated PDF for wide tables, diagram sizing, links, page breaks,
-the header and footer, and page numbering. The table classes above can tighten
-layout without changing the source data.
