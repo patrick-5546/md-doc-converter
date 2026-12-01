@@ -81,7 +81,8 @@ them, as Excel's own CSV export writes them:
   `0.00;(0.00)`, and zero in a format with a section for zero, as General shows
   them too;
 - dates and times in ISO 8601, such as `2026-11-10 09:30`, whatever their
-  format;
+  format, but with the decimals of a second that it shows, as `09:30:15.250` in
+  `hh:mm:ss.000`, and rounded as Excel rounds them;
 - durations as Excel shows them in an elapsed-time format, so 36 hours and 15
   minutes shows as `36:15:00` in `[h]:mm:ss` and as `2175:00` in `[mm]:ss`, and
   in one with text, such as `[h]" hours"`, as hours and minutes, with the

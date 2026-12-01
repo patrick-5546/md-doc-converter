@@ -488,9 +488,34 @@ def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
     assert values_csv(tmp_path, durations) == [text for *_, text in durations]
 
 
+def test_times_keep_the_decimals_of_a_second_that_their_format_shows(tmp_path: Path) -> None:
+    # The last moment that openpyxl gives of Excel's last day, which is datetime's too.
+    last = datetime.datetime(9999, 12, 31, 23, 59, 59, 999_000)
+    times = [
+        (datetime.time(9, 30, 15, 250_000), "hh:mm:ss.000", "09:30:15.250"),
+        (datetime.time(0, 1, 2, 340_000), "mm:ss.0", "00:01:02.3"),
+        (datetime.time(9, 30), "hh:mm:ss.00", "09:30:00.00"),
+        (
+            datetime.datetime(2026, 11, 10, 9, 30, 0, 500_000),
+            "yyyy-mm-dd hh:mm:ss.000",
+            "2026-11-10 09:30:00.500",
+        ),
+        # Excel rounds to the decimals that it shows, and to the second without them.
+        (datetime.time(9, 30, 59, 960_000), "h:mm:ss.0", "09:31:00.0"),
+        (datetime.time(9, 30, 15, 600_000), "h:mm:ss", "09:30:16"),
+        (datetime.datetime(2026, 11, 10, 23, 59, 59, 700_000), "m/d/yyyy h:mm:ss", "2026-11-11"),
+        # It has no next day to round into, so its fraction is cut.
+        (last, "m/d/yyyy h:mm:ss", "9999-12-31 23:59:59"),
+        (last, "m/d/yyyy h:mm:ss.0", "9999-12-31 23:59:59.9"),
+    ]
+    assert values_csv(tmp_path, times) == [text for *_, text in times]
+
+
 def values_csv(
     folder: Path,
-    values: Sequence[tuple[bool | float | datetime.datetime | datetime.timedelta, str, str]],
+    values: Sequence[
+        tuple[bool | float | datetime.datetime | datetime.time | datetime.timedelta, str, str]
+    ],
 ) -> list[str]:
     """The cells that excel-to-csv writes of a column of *values*, each in its number format."""
     workbook = openpyxl.Workbook()

@@ -68,6 +68,10 @@ _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
 _DURATION = re.compile(r"\[(h+|m+|s+)\]((?::mm?)?(?::ss?)?)(?:\.(0{1,3}))?", re.IGNORECASE)
 # The seconds in each unit of a duration.
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
+# The decimals of a second in a time format, such as the .000 of hh:mm:ss.000, outside the
+# quoted text, escaped characters and brackets of a format.
+_SUBSECONDS = re.compile(r"\.(0{1,3})")
+_LITERALS = re.compile(r'"[^"]*"|\\.|\[[^\]]*\]')
 # What Windows and Azure DevOps wikis do not allow in a file name.
 _UNSAFE = re.compile(r'[<>:"/\\|?*#\x00-\x1f\x7f-\x9f]')
 # openpyxl warns, as it reads a worksheet, that it would leave out an extension that it cannot
@@ -242,10 +246,43 @@ def _duration(value: datetime.timedelta, number_format: str) -> str:
     return f"-{text}" if value < datetime.timedelta(0) else text
 
 
+def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
+    """*value*, a date and time or a time of day, as ISO 8601 writes it, rounded as Excel rounds
+    it to the decimals of a second that *number_format* shows, such as the .000 of
+    hh:mm:ss.000, and written with them; without them, a time is rounded to the second and
+    written to the minute when its seconds are zero, and a date at midnight alone."""
+    section = _LITERALS.sub("", number_format.partition(";")[0])
+    decimals = max(map(len, _SUBSECONDS.findall(section)), default=0)
+    moment = (
+        value
+        if isinstance(value, datetime.datetime)
+        else datetime.datetime.combine(datetime.date.min, value)
+    )
+    midnight = datetime.datetime.combine(moment.date(), datetime.time())
+    of_day = moment - midnight
+    rounded = _rounded(of_day, decimals)
+    # Excel's calendar ends on 9999-12-31, as datetime's does: a time that would round past it is
+    # cut to the decimals instead.
+    if rounded > datetime.datetime.max - midnight:
+        step = datetime.timedelta(seconds=10**-decimals)
+        rounded = of_day // step * step
+    moment = midnight + rounded
+    timespec = "milliseconds" if decimals else "seconds" if moment.second else "minutes"
+    if not isinstance(value, datetime.datetime):
+        text = moment.time().isoformat(timespec)
+    elif decimals or moment.time() != datetime.time():
+        text = moment.isoformat(" ", timespec)
+    else:
+        return moment.date().isoformat()
+    # isoformat writes three decimals, and the rounding leaves zeros in those that the format
+    # does not show.
+    return text[: len(text) - 3 + decimals] if decimals else text
+
+
 def _shown(cell: Cell | MergedCell) -> str:
     """The text of *cell* as Excel shows it: TRUE or FALSE, a number in its number format, a
-    duration in its elapsed-time format, such as [h]:mm, a date or time as ISO 8601 writes it, and
-    any other value as it is."""
+    duration in its elapsed-time format, such as [h]:mm, a date or time as ISO 8601 writes it,
+    with the decimals of a second that its format shows, and any other value as it is."""
     value = cell.value
     if value is None:
         return ""
@@ -256,12 +293,8 @@ def _shown(cell: Cell | MergedCell) -> str:
         return _formatted(Decimal(repr(value)), cell.number_format)
     if isinstance(value, datetime.timedelta):
         return _duration(value, cell.number_format)
-    if isinstance(value, datetime.datetime):
-        if value.time() == datetime.time():
-            return value.date().isoformat()
-        return value.isoformat(" ", "seconds" if value.second else "minutes")
-    if isinstance(value, datetime.time):
-        return value.isoformat("seconds" if value.second else "minutes")
+    if isinstance(value, datetime.datetime | datetime.time):
+        return _time(value, cell.number_format)
     if isinstance(value, datetime.date):
         return value.isoformat()
     return str(value)
