@@ -588,24 +588,23 @@ def collect_directory(
             return True
         return False
 
-    # Links may lead to pages and folders in the folder that images come from, or in the input
-    # folder itself, wherever it is. Folders are compared as files, not by how their paths are
-    # spelled: macOS finds a folder whatever the case typed, and Git names it as on disk.
-    within = image_root(root)
-    allowed = {_identity(within), _identity(root)}
+    # Links may lead only to pages and folders in the input folder, wherever it is. Folders are
+    # compared as files, not by how their paths are spelled, since macOS finds a folder whatever
+    # the case typed.
+    input_folder = _identity(root)
     # Each folder read, by its real path, with the path that it was read by.
     read_folders: dict[Path, Path] = {root.resolve(): root}
 
     def _inside(path: Path) -> bool:
-        """Whether *path*, wherever its links lead, is in an allowed folder; if not, say so."""
+        """Whether *path*, wherever its links lead, is in the input folder; if not, say so."""
         real = path.resolve()
-        if any(_identity(folder) in allowed for folder in (real, *real.parents)):
+        if any(_identity(folder) == input_folder for folder in (real, *real.parents)):
             return True
-        active().warning(f"skipping {shown(path)}, which is outside {within}", kind=_SKIPPED)
+        active().warning(f"skipping {shown(path)}, which is outside {shown(root)}", kind=_SKIPPED)
         return False
 
     def _first_reading(folder: Path) -> bool:
-        """Whether *folder* is in an allowed folder and not read yet; if not, say so."""
+        """Whether *folder* is in the input folder and not read yet; if not, say so."""
         if not _inside(folder):
             return False
         real = folder.resolve()
@@ -704,10 +703,16 @@ def collect_directory(
         all_parts.extend(parts)
         return all_parts
 
-    # Top-level: check for sibling .md to use as title page
+    # The input folder's title page is beside it, so outside it: it is read unless it is a link
+    # that leads elsewhere.
     sibling_md = root.parent / f"{root.name}.md"
     title_content: _CollectedMarkdown | None = None
-    if root.name and sibling_md.is_file() and not _is_ignored(sibling_md) and _inside(sibling_md):
+    if (
+        root.name
+        and sibling_md.is_file()
+        and not _is_ignored(sibling_md)
+        and (not sibling_md.is_symlink() or _inside(sibling_md))
+    ):
         title_content = _read_md(sibling_md)
 
     collected = _collect(root, title_content)

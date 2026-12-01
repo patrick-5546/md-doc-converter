@@ -129,8 +129,36 @@ def test_links_to_pages_and_folders_outside_the_root_are_skipped(
 
     assert collected_titles(docs) == ["Intro", "Linked", "Page", "Page"]
     assert capsys.readouterr().err.splitlines() == [
-        f"md-doc-converter: warning: skipping {path}, which is outside {project}"
+        f"md-doc-converter: warning: skipping {path}, which is outside {docs}"
         for path in (project / "docs.md", docs / "key.md", docs / "linked", docs / "pages.md")
+    ]
+
+
+@pytest.mark.parametrize("git", [False, True], ids=["outside-git", "in-git"])
+def test_links_lead_only_into_the_input_folder_in_a_repository_or_not(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], git: bool
+) -> None:
+    project = tmp_path / "project"
+    docs = project / "docs"
+    write_tree(
+        project,
+        {
+            "docs.md": "# Title\n",
+            "docs/intro.md": "# Intro\n",
+            "notes/shared.md": "# Shared\n",
+            "notes/more/page.md": "# More\n",
+        },
+    )
+    if git:
+        subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+    (docs / "more").symlink_to(Path("..", "notes", "more"), target_is_directory=True)
+    (docs / "shared.md").symlink_to(Path("..", "notes", "shared.md"))
+
+    # The title page beside the input folder is read, though it is outside it.
+    assert collected_titles(docs) == ["Title", "Intro"]
+    assert capsys.readouterr().err.splitlines() == [
+        f"md-doc-converter: warning: skipping {docs / name}, which is outside {docs}"
+        for name in ("more", "shared.md")
     ]
 
 

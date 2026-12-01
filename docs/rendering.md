@@ -79,11 +79,10 @@ them. Without `.order`, entries are sorted by name, except that the first
 Markdown file leads when the folder has no title page. Entries whose names
 begin with `.` are skipped.
 
-Symbolic links are followed only to pages and folders inside the folder's Git
-repository or, outside Git, the folder that holds it, as for images; see
-[Images and documents from elsewhere](#images-and-documents-from-elsewhere).
-A link that leads elsewhere, or to a folder already read, is skipped with a
-warning.
+Symbolic links are followed only to pages and folders inside the folder. A
+link that leads outside it, or to a folder already read, such as the folder
+that holds the link, is skipped with a warning. The folder's title page,
+beside it, is read too, unless it is a link that leads outside the folder.
 
 When the folder is inside a Git work tree, Git-ignored files are skipped,
 unless Git ignores the folder itself, as it might a scratch folder of local
