@@ -203,6 +203,45 @@ def test_a_skipped_test_fails_the_run(project: pytest.Pytester) -> None:
     result.stdout.fnmatch_lines(["*tests must not skip: Skipped: missing tool*"])
 
 
+def test_a_module_or_conftest_that_skips_as_it_is_imported_fails_the_run(
+    project: pytest.Pytester,
+) -> None:
+    project.makepyfile(
+        **{
+            "test_passing": """
+                def test_passes():
+                    pass
+                """,
+            "test_skipped": """
+                import pytest
+
+                pytest.skip("missing tool", allow_module_level=True)
+
+                def test_never_run():
+                    pass
+                """,
+            "tools/conftest": """
+                import pytest
+
+                pytest.importorskip("a_missing_module")
+                """,
+            "tools/test_tool": """
+                def test_never_run():
+                    pass
+                """,
+        }
+    )
+    result = project.runpytest("-p", "no:cacheprovider")
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.assert_outcomes(errors=2)
+    result.stdout.fnmatch_lines_random(
+        [
+            "*tests must not skip: Skipped: missing tool*",
+            "*tests must not skip: Skipped: could not import 'a_missing_module'*",
+        ]
+    )
+
+
 def test_missing_prerequisites_stop_the_run_before_collection(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -20,8 +20,8 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "md-doc-converter"))
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    del config
     suites.use_project_toolchain()
+    config.pluginmanager.register(SkipsFail(), "skips-fail")
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
@@ -35,14 +35,34 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         pytest.exit("prerequisites missing: " + ", ".join(missing))
 
 
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport() -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    report = yield
+class SkipsFail:
+    """Make every skip fail: a test's, or a module's or a conftest.py's as pytest imports it.
+
+    The hooks are a plugin's, since pytest collects a folder, and imports the folder's
+    conftest.py, without the hooks of any conftest.py.
+    """
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_makereport(self) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+        report = yield
+        _fail_if_skipped(report)
+        return report
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_make_collect_report(
+        self,
+    ) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+        report = yield
+        _fail_if_skipped(report)
+        return report
+
+
+def _fail_if_skipped(report: pytest.TestReport | pytest.CollectReport) -> None:
+    """Fail *report* if it skipped; an expected failure, which pytest reports as a skip, stays."""
     if report.skipped and not hasattr(report, "wasxfail"):
         reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else report.longrepr
         report.outcome = "failed"
         report.longrepr = f"tests must not skip: {reason}"
-    return report
 
 
 @pytest.fixture(scope="session")
