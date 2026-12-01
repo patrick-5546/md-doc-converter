@@ -193,8 +193,9 @@ try {
 } catch (error) {
 	if (error?.name === "TimeoutError" || String(error?.message).includes("protocolTimeout")) {
 		console.error(`print-pdf: ${error.message}`);
+		const seconds = timeoutSeconds === 1 ? "second" : "seconds";
 		fail(
-			`a browser step exceeded ${timeoutSeconds} seconds; ` +
+			`a browser step exceeded ${timeoutSeconds} ${seconds}; ` +
 				"raise --pdf-timeout or MD_DOC_CONVERTER_PDF_TIMEOUT (seconds, 0 = no limit)",
 		);
 	}

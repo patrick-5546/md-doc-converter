@@ -495,22 +495,34 @@ def render_markdown(
             if pdf:
                 active().status("printing the PDF")
                 staged = staged_dir / f"{name}.pdf"
-                subprocess.run(
-                    [
-                        executables.resolve("node", environment.get("PATH")),
-                        str(PDF_PRINTER),
-                        "--node-modules",
-                        str(tools.node_modules),
-                        "--timeout-seconds",
-                        str(timeout),
-                        "-o",
-                        str(staged),
-                        str(html),
-                    ],
+                printer = [
+                    executables.resolve("node", environment.get("PATH")),
+                    str(PDF_PRINTER),
+                    "--node-modules",
+                    str(tools.node_modules),
+                    "--timeout-seconds",
+                    str(timeout),
+                    "-o",
+                    str(staged),
+                    str(html),
+                ]
+                printed = subprocess.run(
+                    printer,
                     cwd=work,
                     env=environment,
-                    check=True,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    check=False,
                 )
+                # The printer's messages, such as a time limit's, go through the console, which
+                # clears the status line for them.
+                messages = [
+                    line.rstrip() for line in (printed.stderr or "").splitlines() if line.strip()
+                ]
+                if printed.returncode:
+                    raise RenderError(_failed_step(printer, printed.returncode, messages))
+                for message in messages:
+                    active().warning(message)
             if not staged.is_file():
                 raise RenderError(f"Renderer did not produce {staged.name}")
             validate_destinations((destination,), protected)
@@ -521,11 +533,10 @@ def render_markdown(
     return destination
 
 
-def _failed_step(command: object, status: int, messages: list[str] | None = None) -> str:
+def _failed_step(command: list[str], status: int, messages: list[str]) -> str:
     """That *command* failed with exit status *status*, then its *messages*, which say why,
     each on a line of its own."""
-    program = command[0] if isinstance(command, list) and command else command
-    failed = f"{Path(str(program)).name.removesuffix('.exe')} failed with exit status {status}"
+    failed = f"{Path(command[0]).name.removesuffix('.exe')} failed with exit status {status}"
     return "\n  ".join([f"{failed}:", *messages]) if messages else failed
 
 
@@ -616,10 +627,6 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
     with activated(console):
         try:
             destination = render_markdown(arguments.input, output_format, arguments.output, options)
-        except subprocess.CalledProcessError as error:
-            console.finish()
-            console.error(_failed_step(error.cmd, error.returncode))
-            return 1
         except (RenderError, OSError) as error:
             console.finish()
             console.error(str(error))
