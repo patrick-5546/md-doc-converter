@@ -168,10 +168,11 @@ def test_the_readme_points_every_command_to_its_guide() -> None:
 
 
 def test_the_readme_links_to_files_by_their_address_on_github() -> None:
-    # The README is also the package's PyPI page, where a link relative to the repository leads
-    # nowhere. So it links to a file on GitHub, which rumdl does not follow: this test checks the
-    # link as rumdl checks a relative one, that the file is tracked and has the named heading.
+    # rumdl does not follow links to GitHub, so check them as it checks relative ones: the file is
+    # tracked and has the named heading.
     files = repository_files()
+    # A link to a file or folder of the repository, on any branch.
+    into_repository = re.compile(re.escape(files.removesuffix("blob/main/")) + "(?:blob|tree|raw)/")
     tracked = set(
         subprocess.run(
             ["git", "ls-files"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
@@ -182,7 +183,8 @@ def test_the_readme_links_to_files_by_their_address_on_github() -> None:
         if target.startswith("#"):
             continue  # a heading of the README itself, which rumdl checks
         assert re.match(r"[a-z][a-z0-9+.-]*:", target), f"README.md: relative link {target}"
-        if target.startswith(files):
+        if into_repository.match(target):
+            assert target.startswith(files), f"README.md: {target} is not a file on main"
             path, _, anchor = target.removeprefix(files).partition("#")
             assert path in tracked, f"README.md: {target} names no tracked file"
             text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
