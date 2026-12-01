@@ -220,37 +220,29 @@ def trim_fence_info_strings(text: str, source_path: str | None, stats: Counter[s
 
 
 def strip_ado_macros(text: str, source_path: str | None, stats: Counter[str]) -> str:
-    """Remove Azure DevOps wiki macro lines such as [[_TOC_]] and [[_TOSP_]].
+    """Remove Azure DevOps wiki macro lines such as [[_TOC_]] and [[_TOSP_]], outside code.
 
-    Each leaves an empty line, so the lines after it keep their numbers, and code keeps its
-    blank lines.
+    Each leaves an empty line, so the lines after it keep their numbers.
     """
-    text, removed = re.subn(r"^\[\[_(?:TOC|TOSP)_\]\][ \t]*$", "", text, flags=re.MULTILINE)
-    if removed:
-        stats["macros removed"] += removed
-    return text
+
+    def _strip(prose: str) -> str:
+        prose, removed = re.subn(r"^\[\[_(?:TOC|TOSP)_\]\][ \t]*$", "", prose, flags=re.MULTILINE)
+        if removed:
+            stats["macros removed"] += removed
+        return prose
+
+    return transform_outside_code(text, _strip)
 
 
 def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -> str:
-    r"""Defuse accidental link reference definitions formed by bit notation.
+    r"""Escape the brackets of bit notation that would define a link reference, such as
+    [1:0]: Mode.
 
-    Hardware docs use ``[N]`` / ``[N:M]`` notation heavily (e.g. ``[31:0]``).
-    Pandoc turns *every* ``[N]`` into a reference link if a matching link
-    reference definition exists anywhere in the document, and such a definition
-    is easily formed by accident: a bullet written ``* [1:0]: FIELD[1:0]`` (a
-    literal bit-field description) parses as a definition of label ``1:0`` and
-    then linkifies every ``[1:0]`` in the whole document (rendering each as a
-    blue link to ``FIELD[1:0]``).
-
-    A link reference definition must *begin a block*, so only the ``[N]`` that
-    starts a line, list item, or blockquote and is immediately followed by ``:``
-    can create one. Pandoc also reads the text that starts a block-level HTML
-    element as Markdown, so ``<td>[1:0]: Mode</td>`` in a raw HTML table defines
-    one too, although GFM shows that cell as written. Escaping just those brackets
-    defuses the definition:
-    ``\[1:0\]`` renders identically to ``[1:0]`` but no longer registers a
-    definition, so the many ``[N]`` *uses* -- including any inside code -- render
-    as the literal bit notation the author intended and are left untouched.
+    Such a line, list item or block quote defines the label 1:0, and Pandoc then links every
+    [1:0] in the document. So does the text that starts a block-level HTML element, such as
+    <td>[1:0]: Mode</td>, which Pandoc reads as Markdown, though GitHub shows that cell as
+    written. \[1:0\] shows the same text and defines nothing. Code, which would show the
+    backslashes, is left as it is.
     """
 
     def _sub(m: re.Match[str]) -> str:
@@ -367,24 +359,16 @@ def warn_missing_anchors(
 
 
 def warn_undefined_references(text: str, source_path: str | None, stats: Counter[str]) -> str:
-    """Warn about reference-style links/images with undefined labels (a read-only check).
+    """Warn about full and collapsed reference links and images, [text][label], [label][] and
+    ![text][label], whose label has no definition, so that they render as literal text; each
+    label once.
 
-    Recovers the useful part of markdownlint's MD052 (disabled for these docs)
-    without its bit-notation false positives. Flags the reference forms whose
-    ``][`` structure is an unambiguous reference intent -- full ``[text][label]``,
-    collapsed ``[label][]``, and reference images ``![text][label]`` -- when
-    *label* has no matching ``[label]: url`` definition, so the token renders as
-    literal text. Each undefined label is reported once on stderr.
-
-    Numeric and bit-range labels (``[1][15:0]``, ``[7:0]``) are skipped: they are
-    hardware bit-slice notation, not references, and are why MD052 was disabled.
-    Shortcut references ``[label]`` (bare single brackets) are intentionally not
-    flagged -- they collide with the many non-link uses of ``[...]`` in these
-    docs. Inline links ``[text](url)`` (``](`` not ``][``) are never matched.
+    Code is not read, for references or definitions. Bit notation, such as [1][15:0], and
+    shortcut references, [label], which other bracketed text resembles, are not checked.
     """
 
     def _norm(label: str) -> str:
-        # Reference labels are case-insensitive and whitespace-normalised.
+        # Reference labels are case-insensitive and whitespace-normalized.
         return re.sub(r"\s+", " ", label.strip()).casefold()
 
     # Collect defined link reference labels: ``[label]: url``.

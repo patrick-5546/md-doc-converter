@@ -63,41 +63,23 @@ def transform_outside_inline_code(text: str, transform: Callable[[str], str]) ->
 
 
 def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
-    """Apply *transform* to Markdown prose, preserving inline and fenced code."""
+    """Apply *transform* to the Markdown of *text* outside code, as Pandoc's Markdown reader
+    reads it: to each run of consecutive lines that markdown_prose_lines(text, html=True)
+    returns, outside the run's inline code spans. A run also ends before each further item of a
+    list, since Pandoc ends a code span there."""
+    prose, items = _scan(text, html=True)
     parts: list[str] = []
-    prose_start = 0
-    fence_start: int | None = None
-    fence_char = ""
-    fence_length = 0
-    offset = 0
-
-    for line in text.splitlines(keepends=True):
-        body = line.rstrip("\r\n")
-        if fence_start is None:
-            opener = re.match(r"^ {0,3}(`{3,}|~{3,})", body)
-            if opener:
-                marker = opener.group(1)
-                parts.append(transform_outside_inline_code(text[prose_start:offset], transform))
-                fence_start = offset
-                fence_char = marker[0]
-                fence_length = len(marker)
+    run: list[str] = []
+    for index, line in enumerate(text.splitlines(keepends=True)):
+        if run and (index not in prose or index in items):
+            parts.append(transform_outside_inline_code("".join(run), transform))
+            run.clear()
+        if index in prose:
+            run.append(line)
         else:
-            closer = re.match(r"^ {0,3}(`+|~+)[ \t]*$", body)
-            if closer:
-                marker = closer.group(1)
-                if marker[0] == fence_char and len(marker) >= fence_length:
-                    line_end = offset + len(line)
-                    parts.append(text[fence_start:line_end])
-                    prose_start = line_end
-                    fence_start = None
-                    fence_char = ""
-                    fence_length = 0
-        offset += len(line)
-
-    if fence_start is not None:
-        parts.append(text[fence_start:])
-    else:
-        parts.append(transform_outside_inline_code(text[prose_start:], transform))
+            parts.append(line)
+    if run:
+        parts.append(transform_outside_inline_code("".join(run), transform))
     return "".join(parts)
 
 
@@ -110,16 +92,38 @@ RAW_BLOCK_TAGS = (
 # A tag name ends at whitespace, ">", "/>" or the line end, so an autolink such as
 # <https://example.com> or <name@example.com> is not a tag.
 TAG_NAME_END = r"(?=[ \t]|/?>|$)"
+# The elements whose text Pandoc's Markdown reader keeps as written, as it does a code block's.
+LITERAL_TAGS = frozenset({"pre", "script", "style", "textarea"})
 
 
 def container_line(line: str) -> tuple[str, str]:
-    match = re.match(r"^( {0,3}(?:>[ \t]? {0,3})+)(.*)$", line, re.DOTALL)
+    match = re.match(r"^((?: {0,3}>[ \t]?)+)(.*)$", line, re.DOTALL)
     return (match.group(1), match.group(2)) if match else ("", line)
 
 
-def markdown_prose_lines(markdown: str) -> set[int]:
-    """Recognize literal fences, indented code, and raw HTML before editing syntax."""
+def _fence(text: str) -> tuple[str, int] | None:
+    """The character and length of the fence that opens a code block at the start of *text*."""
+    marker = re.match(r"(`{3,}|~{3,})(.*)$", text)
+    if marker is None or (marker.group(1)[0] == "`" and "`" in marker.group(2)):
+        return None
+    return marker.group(1)[0], len(marker.group(1))
+
+
+def markdown_prose_lines(markdown: str, *, html: bool = False) -> set[int]:
+    """The indices of the lines of *markdown* that are prose: those that are not blank, code or
+    raw HTML. Code is fenced or indented, also in a list item or a block quote.
+
+    With *html*, raw HTML is prose too, as Pandoc's Markdown reader reads the Markdown in it,
+    except for comments and the elements whose text it keeps as written, such as <pre>.
+    """
+    return _scan(markdown, html=html)[0]
+
+
+def _scan(markdown: str, *, html: bool) -> tuple[set[int], set[int]]:
+    """markdown_prose_lines(markdown, html=html), and those of its lines that start a further
+    item of a list."""
     eligible: set[int] = set()
+    items: set[int] = set()
     fence: tuple[str, int, int] | None = None
     raw_tag: str | None = None
     raw_depth = 0
@@ -161,13 +165,20 @@ def markdown_prose_lines(markdown: str) -> set[int]:
         if not text:
             blank = True
             continue
-        marker = re.match(r"(`{3,}|~{3,})(.*)$", text)
-        allowed_indent = (list_indents[-1] if list_indents else 0) + 3
-        if marker and indentation <= allowed_indent:
-            token = marker.group(1)
-            if token[0] != "`" or "`" not in marker.group(2):
-                fence = (token[0], len(token), indentation)
-                continue
+        opener = _fence(text)
+        if opener and indentation <= (list_indents[-1] if list_indents else 0) + 3:
+            fence = (*opener, indentation)
+            continue
+        in_list = bool(list_indents)
+        while list_indents and indentation < list_indents[-1] - 2:
+            list_indents.pop()
+        # An HTML block is indented by at most three spaces, so indented code may hold what
+        # would open one, such as <?php or <!--.
+        code_indent = (list_indents[-1] if list_indents else 0) + 4
+        if indentation >= code_indent and (blank or indented_code):
+            indented_code = True
+            continue
+        indented_code = False
         for start, end in (("<!--", "-->"), ("<?", "?>"), ("<![CDATA[", "]]>")):
             if text.startswith(start):
                 if end not in text[len(start) :]:
@@ -177,7 +188,7 @@ def markdown_prose_lines(markdown: str) -> set[int]:
             start_html = re.match(
                 rf"<({RAW_BLOCK_TAGS}|[A-Za-z][\w:-]*){TAG_NAME_END}", text, re.IGNORECASE
             )
-            if start_html:
+            if start_html and (not html or start_html.group(1).casefold() in LITERAL_TAGS):
                 tag = start_html.group(1).casefold()
                 raw_depth = sum(
                     -1 if closing else (0 if self_closing else 1)
@@ -191,30 +202,37 @@ def markdown_prose_lines(markdown: str) -> set[int]:
                 if raw_depth > 0 and tag not in VOID_TAGS:
                     raw_tag = tag
                 continue
-            if re.match(r"<![A-Z]", text) or re.fullmatch(
-                rf"</?[A-Za-z][\w:-]*{TAG_NAME_END}[^>]*>\s*", text
+            if not html and (
+                re.match(r"<![A-Z]", text)
+                or re.fullmatch(rf"</?[A-Za-z][\w:-]*{TAG_NAME_END}[^>]*>\s*", text)
             ):
                 continue
             list_match = re.match(r"(?:[-+*]|\d+[.)])([ \t]+)", text)
-            while list_indents and indentation < list_indents[-1] - 2:
-                list_indents.pop()
-            code_indent = (list_indents[-1] if list_indents else 0) + 4
-            if indentation >= code_indent and (blank or indented_code):
-                indented_code = True
-                continue
-            indented_code = False
             if list_match:
-                content_indent = indentation + list_match.end()
+                if in_list:
+                    items.add(index)
+                rest = text[list_match.end() :]
+                spaces = len(list_match.group(1))
+                # Text more than four columns after the marker is indented code, and the item's
+                # content starts one column after the marker.
+                opens_code = spaces > 4 and bool(rest)
+                content_indent = indentation + list_match.end() - (spaces - 1 if opens_code else 0)
                 while list_indents and content_indent <= list_indents[-1]:
                     list_indents.pop()
                 list_indents.append(content_indent)
+                if opens_code:
+                    indented_code = True
+                    continue
+                if opener := _fence(rest):
+                    fence = (*opener, content_indent)
+                    continue
             elif indentation == 0:
                 list_indents.clear()
             eligible.add(index)
             blank = False
             continue
         continue
-    return eligible
+    return eligible, items & eligible
 
 
 def _whitespace(character: str | None) -> bool:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import textwrap
 from collections import Counter
 from unittest import mock
 
@@ -78,6 +79,36 @@ def test_prepared_code_blocks_are_the_ones_github_shows(pandoc: str) -> None:
     prepared = preprocess.preprocess(FENCES)
 
     assert code_blocks(prepared, READER, pandoc) == code_blocks(FENCES, "gfm", pandoc)
+
+
+# Code that preparing once edited as prose: bit notation that would define a link, a wiki macro
+# line, and brackets that read as a reference link.
+CODE = "[1:0]: Mode\n[[_TOC_]]\nx = a[i][j]"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(f"Map:\n\n{textwrap.indent(CODE, '    ')}\n", id="indented"),
+        pytest.param(f"```text\n{CODE}\n```\n", id="fenced"),
+        pytest.param(f"1. Step\n\n{textwrap.indent(CODE, '       ')}\n", id="in-a-list-item"),
+        pytest.param(
+            f"- ```text\n{textwrap.indent(CODE, '  ')}\n  ```\n", id="opening-a-list-item"
+        ),
+        pytest.param(f"> ~~~text\n{textwrap.indent(CODE, '> ')}\n> ~~~\n", id="in-a-block-quote"),
+        pytest.param(
+            f"<details>\n<summary>Map</summary>\n\n```text\n{CODE}\n```\n\n</details>\n",
+            id="in-html",
+        ),
+    ],
+)
+def test_preparing_leaves_code_as_github_shows_it(
+    source: str, pandoc: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prepared = preprocess.preprocess(source, "page.md")
+
+    assert code_blocks(prepared, READER, pandoc) == code_blocks(source, "gfm", pandoc)
+    assert capsys.readouterr().err == ""
 
 
 def test_a_first_word_in_pandocs_attribute_syntax_is_left_alone() -> None:

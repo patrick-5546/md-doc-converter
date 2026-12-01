@@ -249,7 +249,7 @@ def test_directory_normalization_keeps_distinct_footnote_bodies(
 
 
 def test_structural_html_targets_are_rewritten_but_literal_code_is_not(
-    rendered: Render, pandoc: str
+    rendered: Render, pandoc: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     source = """# Page
 
@@ -268,6 +268,7 @@ def test_structural_html_targets_are_rewritten_but_literal_code_is_not(
 """
     result = preprocess.preprocess(source, source_path="/docs/input.md")
     output = rendered(result)
+    assert "undefined reference" not in capsys.readouterr().err
     assert output.links == [("/docs/real.md", "", "HTML link")]
     assert output.images == [("/docs/pic.png", "Title")]
     written = documents.markdown(pandoc, result)
@@ -334,13 +335,51 @@ def test_bit_ranges_starting_html_block_text_are_escaped() -> None:
     source = (
         "<table>\n<tr>\n<td>[1:0]: Mode selector</td>\n<td><p>[10:2]: SlotID</p></td>\n"
         "<TH class=x> [11]: Foo</TH>\n<td>[11] Foo</td>\n</tr>\n</table>\n\n"
-        "<pre>[3:0]: literal</pre>\n\nInline <span>[2:0]: text</span> and `<td>[4:0]: code`\n"
+        "<pre>[3:0]: literal</pre>\n\n<pre>\n[5:0]: literal\n</pre>\n\n"
+        "Inline <span>[2:0]: text</span> and `<td>[4:0]: code`\n"
     )
     stats: Counter[str] = Counter()
     assert preprocess.escape_bit_ranges(source, None, stats) == source.replace(
         "<td>[1:0]", r"<td>\[1:0\]"
     ).replace("<p>[10:2]", r"<p>\[10:2\]").replace("> [11]:", r"> \[11\]:")
     assert stats["bit-range definitions defused"] == 3
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        pytest.param("Type a ` to start.\n\n- [1:0]: Mode\n\nA closing ` here.\n", id="paragraphs"),
+        pytest.param("- Type a ` to start.\n- [1:0]: Mode\n- A closing ` here.\n", id="tight-list"),
+        pytest.param("1. Type a ` to start.\n2. [1:0]: Mode\n3. A closing ` here.\n", id="ordered"),
+    ],
+)
+def test_a_lone_backtick_leaves_bit_notation_in_a_later_block_escaped(
+    blocks: str, rendered: Render
+) -> None:
+    # Taken as the ends of one code span, the two backticks hid the definition between them.
+    source = f"{blocks}\nThe field [1:0] is set.\n"
+    assert rendered(preprocess.preprocess(source)).links == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        pytest.param("A PHP page starts with:\n\n    <?php\n    echo $mode;\n", id="php"),
+        pytest.param("A comment starts with:\n\n    <!--\n", id="comment"),
+        pytest.param("1. Write:\n\n       <pre>\n", id="pre-in-a-list-item"),
+    ],
+)
+def test_indented_code_that_opens_html_leaves_the_rest_of_the_page_prepared(
+    code: str, rendered: Render, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An HTML block is indented by at most three spaces, so these open no raw HTML.
+    source = f"{code}\n[[_TOC_]]\n\n- [1:0]: Mode\n\nThe field [1:0] is set, and see [old][ref].\n"
+
+    output = rendered(preprocess.preprocess(source, "page.md"))
+
+    assert output.links == []
+    assert "TOC" not in "".join(output.text)
+    assert "undefined reference link '[ref]'" in capsys.readouterr().err
 
 
 def test_html_table_cells_with_bit_ranges_keep_their_text(convert: Convert) -> None:
