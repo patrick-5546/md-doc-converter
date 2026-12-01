@@ -154,8 +154,10 @@ def _caption_title(paragraph: ET.Element) -> str | None:
 def image_descriptions(
     root: ET.Element,
     units: list[ET.Element] | None = None,
+    numbers: dict[ET.Element, int] | None = None,
 ) -> list[ImageDescription]:
-    """Describe each image by its figure caption, or else by Word's alt text.
+    """Describe each image by its figure caption, or else by Word's alt text, and by the
+    number of its paragraph: the one in *numbers* if given, else its index outside text boxes.
 
     A caption is the nearest paragraph with text above or below a paragraph with one image,
     in the same table cell or body. An image with a caption on both sides takes the one on
@@ -163,7 +165,11 @@ def image_descriptions(
     """
     parents = {child: parent for parent in root.iter() for child in parent}
     paragraphs = list(_ooxml.scoped_iter(root, WORD + "p"))
-    paragraph_indices = {paragraph: index for index, paragraph in enumerate(paragraphs)}
+    paragraph_indices = (
+        {paragraph: index for index, paragraph in enumerate(paragraphs)}
+        if numbers is None
+        else numbers
+    )
     drawings = _ooxml.image_units(root) if units is None else units
 
     def ancestor(node: ET.Element, tags: set[str]) -> ET.Element | None:
@@ -235,7 +241,7 @@ def image_descriptions(
         result.append(
             ImageDescription(
                 title or description,
-                paragraph_indices[paragraph] if paragraph is not None else -1,
+                paragraph_indices.get(paragraph, -1) if paragraph is not None else -1,
                 from_caption=title is not None,
             )
         )

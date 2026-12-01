@@ -3430,6 +3430,41 @@ def test_text_boxes_are_reported_without_stopping_conversion(convert: Converter)
     assert "DrawingML text box at paragraph 2: no embedded image" in warnings
 
 
+def test_warnings_number_paragraphs_as_the_document_has_them(convert: Converter) -> None:
+    # A text box's paragraphs, which follow the paragraph that holds it, take its number, and
+    # code made of paragraphs takes the number of its first.
+    boxed = text_box("Label one", legacy=True)
+    next(boxed.iter(_ooxml.TEXT_BOX_CONTENT)).append(paragraph("Label two"))
+    _result, _report, warnings = convert.reported(
+        [
+            boxed,
+            paragraph_of(_ooxml.word_run("Table "), *field(" SEQ Table \\* ARABIC ")),
+            paragraph("", "Heading1"),
+            image("art", alt=None),
+            numbered("Build", 0),
+            numbered("Compile", 1),
+            paragraph_of(code_run("make all")),
+            paragraph_of(code_run("make test")),
+            numbered("Test", 1),
+        ],
+        relations=(("art", "image", "media/art.png", "Internal"),),
+        media={"art.png": PNG},
+        extras={"word/numbering.xml": numbering_xml("decimal", 1, indent=720)},
+    )
+    places = [
+        re.sub(r"(paragraph \d+).*", r"\1", line.removeprefix("docx-to-md: warning: "))
+        for line in warnings.splitlines()
+        if re.search(r"paragraph \d+", line)
+    ]
+    assert places == [
+        "fields: paragraph 2",
+        "images: VML text box at paragraph 1",
+        "headings: paragraph 3",
+        "lists: paragraph 7",
+        "Unresolved alt text: word/media/art.png at source paragraph 4",
+    ]
+
+
 def _labels(*texts: str) -> list[ET.Element]:
     """VML text boxes holding *texts*, as a Word drawing's labels."""
     boxes = []

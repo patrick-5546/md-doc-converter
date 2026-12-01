@@ -459,16 +459,15 @@ def _unlink_targetless_links(
             _unwrap(link, parents)
 
 
-def _text_boxes_after_paragraphs(root: ET.Element, report: TransformReport) -> set[ET.Element]:
+def _text_boxes_after_paragraphs(
+    root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
+) -> set[ET.Element]:
     """Move the paragraphs of each text box after the paragraph it is anchored to; return them.
 
     Pandoc reads a VML text box where it is, splitting its paragraph, which a list item does
     not survive, and drops the text of a DrawingML one without a VML copy.
     """
     parents = {child: parent for parent in root.iter() for child in parent}
-    numbers = {
-        paragraph: index for index, paragraph in enumerate(_ooxml.scoped_iter(root, WORD + "p"))
-    }
     moved: dict[ET.Element, int] = {}
     boxed: set[ET.Element] = set()
     for container in list(_ooxml.scoped_iter(root)):
@@ -642,6 +641,7 @@ def _prepare_headings(
     styles: _Styles,
     list_item: Callable[[ET.Element], bool],
     in_table: Callable[[ET.Element], bool],
+    numbers: dict[ET.Element, int],
     report: TransformReport,
 ) -> tuple[list[ET.Element], ET.Element | None]:
     """Give each heading a "heading N" style at its final level, and make the rest paragraphs.
@@ -661,7 +661,8 @@ def _prepare_headings(
     levels: dict[ET.Element, int] = {}
     title: ET.Element | None = None
     titled = False
-    for index, paragraph in enumerate(_ooxml.scoped_iter(root, WORD + "p")):
+    for paragraph in _ooxml.scoped_iter(root, WORD + "p"):
+        where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
         if not titled and _is_title(paragraph, styles) and _shows_text(paragraph):
             titled = True
             if not in_table(paragraph) and all(in_table(heading) for heading in levels):
@@ -688,7 +689,7 @@ def _prepare_headings(
             report.skipped(
                 "headings",
                 reason + "; kept as a paragraph",
-                f"paragraph {index + 1}: {error}; kept as a paragraph",
+                f"{where}: {error}; kept as a paragraph",
                 section="markdown" if "no Markdown equivalent" in reason else "word",
             )
             _make_plain_paragraph(paragraph)
@@ -701,11 +702,11 @@ def _prepare_headings(
             and list_item(paragraph)
             and not _numbered_by_its_style(paragraph)
         ):
-            report.skipped("headings", _LISTED_HEADING, f"paragraph {index + 1}: {_LISTED_HEADING}")
+            report.skipped("headings", _LISTED_HEADING, f"{where}: {_LISTED_HEADING}")
             continue
         if not _shows_text(paragraph):
             reason = _PICTURE_HEADING if _has_picture(paragraph) else _EMPTY_HEADING
-            report.skipped("headings", reason, f"paragraph {index + 1}: {reason}")
+            report.skipped("headings", reason, f"{where}: {reason}")
             _make_plain_paragraph(paragraph)
             continue
         levels[paragraph] = level
@@ -886,6 +887,7 @@ def _prepare_code(
     package: WordPackage,
     headings: Collection[ET.Element],
     list_item: Callable[[ET.Element], bool],
+    numbers: dict[ET.Element, int],
     report: TransformReport,
 ) -> None:
     """Mark text in a monospace font in *body*, the document's body or a note, as code, in the
@@ -990,10 +992,11 @@ def _prepare_code(
         indent = _paragraph_indent(group[0], styles)
         for paragraph in group:
             body.remove(paragraph)
-        body.insert(
-            position,
-            _code_paragraph(lines, styles.style("paragraph", _CODE_BLOCK_STYLE), indent),
-        )
+        code = _code_paragraph(lines, styles.style("paragraph", _CODE_BLOCK_STYLE), indent)
+        body.insert(position, code)
+        if group[0] in numbers:
+            # Warnings name the code by the paragraph where it starts.
+            numbers[code] = numbers[group[0]]
 
     in_blocks = {paragraph for group in groups for paragraph in group}
     for paragraph in list(_ooxml.scoped_iter(body, WORD + "p")):
@@ -1140,6 +1143,7 @@ def _prepare_images(
     relationships: ET.Element,
     package: WordPackage,
     modified: dict[str, bytes],
+    numbers: dict[ET.Element, int],
     report: TransformReport,
 ) -> dict[str, PreparedImage]:
     """Point each picture at a media part of its own, holding the image it shows.
@@ -1150,7 +1154,7 @@ def _prepare_images(
     parents = {child: parent for parent in root.iter() for child in parent}
     relations = {node.get("Id", ""): node for node in relationships}
     units = _ooxml.image_units(root)
-    descriptions = _media.image_descriptions(root, units)
+    descriptions = _media.image_descriptions(root, units, numbers)
     images: dict[str, PreparedImage] = {}
     folder = posixpath.dirname(package.document_part)
     for unit, description in zip(units, descriptions, strict=True):
@@ -1184,8 +1188,6 @@ def _prepare_images(
             )
         if unit.tag != WORD + "drawing":
             _separate_vml_images(unit, shown[1:], parents)
-    paragraphs = list(_ooxml.scoped_iter(root, WORD + "p"))
-    numbers = {paragraph: index for index, paragraph in enumerate(paragraphs)}
     for container in _ooxml.image_containers_without_images(root):
         owner = parents.get(container)
         while owner is not None and owner.tag != WORD + "p":
@@ -1248,6 +1250,7 @@ def _mark_list_content(
     list_of: Callable[[ET.Element], str | None],
     boxed: Collection[ET.Element],
     marker: str,
+    numbers: dict[ET.Element, int],
     report: TransformReport,
 ) -> None:
     """Mark each table and paragraph between two items of a Word list in the body for the tree
@@ -1280,7 +1283,6 @@ def _mark_list_content(
     body = root.find(WORD + "body")
     if body is None or not levels:
         return
-    numbers = _paragraph_numbers(root)
 
     def item(node: ET.Element) -> _OpenItem | None:
         """*node* as an item of a Word list that Pandoc reads as one, with its level."""
@@ -1854,6 +1856,8 @@ def prepare_document(
     modified: dict[str, bytes] = {}
     for text in texts:
         _ooxml.accept_view(text)
+    # Every warning names paragraphs by these numbers, as the document has them, before the
+    # preparation moves, joins or omits any.
     numbers = _paragraph_numbers(root, texts[1:])
     _report_imported_documents(texts, numbers, report)
     with transform(report, "fields"):
@@ -1927,7 +1931,7 @@ def prepare_document(
         # Pandoc reads only the first picture of a run, and none of its text.
         _ooxml.split_drawing_runs(text)
         _prepare_tables(text, numbers, report)
-    boxed = _text_boxes_after_paragraphs(root, report)
+    boxed = _text_boxes_after_paragraphs(root, numbers, report)
     numbered, unlabeled, levels, numbering = _list_numbering(package, styles, report)
     if numbering is not None:
         modified[package.numbering_part] = numbering
@@ -1964,15 +1968,15 @@ def prepare_document(
     headings: list[ET.Element] = []
     title: ET.Element | None = None
     with transform(report, "headings"):
-        headings, title = _prepare_headings(root, styles, list_item, in_table, report)
+        headings, title = _prepare_headings(root, styles, list_item, in_table, numbers, report)
     with transform(report, "code"):
         # The blocks of the body, and of each note.
         bodies = [*root.findall(WORD + "body"), *(note for text in texts[1:] for note in text)]
         for body in bodies:
-            _prepare_code(body, styles, package, set(headings), list_item, report)
+            _prepare_code(body, styles, package, set(headings), list_item, numbers, report)
     images: dict[str, PreparedImage] = {}
     with transform(report, "images"):
-        images = _prepare_images(root, relationships, package, modified, report)
+        images = _prepare_images(root, relationships, package, modified, numbers, report)
         for part in notes:
             _choose_note_pictures(part, package, numbers, report)
     with transform(report, "lists"):
@@ -1980,7 +1984,7 @@ def prepare_document(
     # Set before marking, so that the tree removes every marker even if marking fails.
     list_marker = LIST_MARKER + uuid.uuid4().hex.upper()
     with transform(report, "lists"):
-        _mark_list_content(root, styles, levels, list_of, boxed, list_marker, report)
+        _mark_list_content(root, styles, levels, list_of, boxed, list_marker, numbers, report)
     _report_drifted_bookmarks(root, report)
     bookmarks = _prepare_links(root, relationships, paths, report)
     for part in notes:
