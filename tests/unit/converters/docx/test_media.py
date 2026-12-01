@@ -901,19 +901,161 @@ def test_images_below_headings_take_their_caption_or_word_alt_text() -> None:
     ) == [("Caption", True), ("Word", False)]
 
 
+def _svg(content: str, dtd: str = "") -> str:
+    """An SVG of *content*, after the document type declaration *dtd*."""
+    return f'{dtd}<svg xmlns="http://www.w3.org/2000/svg">{content}</svg>'
+
+
+# XHTML's document type, in which Chrome knows XHTML's entities, such as &colon;.
+XHTML_DTD = (
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
+    '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">'
+)
+
+
 @pytest.mark.parametrize(
-    "content",
+    "svg",
     [
-        pytest.param("<script>alert(1)</script>", id="script"),
-        pytest.param('<rect onload="alert(1)"/>', id="event-handler"),
+        pytest.param(_svg("<script>alert(1)</script>"), id="script"),
+        pytest.param(_svg('<rect onload="alert(1)"/>'), id="event-handler"),
         pytest.param(
-            '<foreignObject><body xmlns="http://www.w3.org/1999/xhtml">'
-            "<script>alert(1)</script></body></foreignObject>",
+            _svg(
+                '<foreignObject><body xmlns="http://www.w3.org/1999/xhtml">'
+                "<script>alert(1)</script></body></foreignObject>"
+            ),
             id="html-script",
+        ),
+        pytest.param(
+            _svg(
+                '<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" '
+                'srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"/></foreignObject>'
+            ),
+            id="html-frame-document",
+        ),
+        pytest.param(
+            _svg(
+                '<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" '
+                'src="javascript:alert(1)"/></foreignObject>'
+            ),
+            id="html-frame-javascript",
+        ),
+        # A browser shows HTML only in a foreignObject, but loads a frame anywhere.
+        pytest.param(
+            _svg(
+                '<iframe xmlns="http://www.w3.org/1999/xhtml" '
+                'srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"/>'
+            ),
+            id="html-outside-foreign-object",
+        ),
+        pytest.param(_svg('<embed src="javascript:alert(1)"/>'), id="javascript-src"),
+        pytest.param(
+            _svg(
+                '<a><animate attributeName="href" values="javascript:alert(1)"/><text>x</text></a>'
+            ),
+            id="animated-link-values",
+        ),
+        pytest.param(
+            _svg(
+                '<a><animate attributeName="href" values="#x; javascript:alert(1)"/>'
+                "<text>x</text></a>"
+            ),
+            id="animated-link-later-value",
+        ),
+        pytest.param(
+            _svg('<a><set attributeName="xlink:href" to="javascript:alert(1)"/><text>x</text></a>'),
+            id="animated-link-to",
+        ),
+        pytest.param(
+            _svg(
+                '<a><animate attributeName="href" from="JavaScript:alert(1)" to="#x"/>'
+                "<text>x</text></a>"
+            ),
+            id="animated-link-from",
+        ),
+        # A browser reads a URL without its tabs and line breaks.
+        pytest.param(
+            _svg('<a><set attributeName="href" to="java&#9;script:alert(1)"/><text>x</text></a>'),
+            id="tab-in-the-scheme",
+        ),
+        pytest.param(
+            _svg('<a><set attributeName="href" to="vbscript:MsgBox(1)"/><text>x</text></a>'),
+            id="vbscript",
+        ),
+        pytest.param(
+            _svg(
+                '<a href="data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;"><text>x</text></a>'
+            ),
+            id="html-page-link",
+        ),
+        # The parser, which does not read XHTML's DTD, leaves the entity out of the value.
+        pytest.param(
+            _svg(
+                '<iframe xmlns="http&colon;//www.w3.org/1999/xhtml" '
+                'srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"/>',
+                XHTML_DTD,
+            ),
+            id="entity-in-the-html-namespace",
+        ),
+        pytest.param(
+            _svg(
+                '<a href="#r"><set attributeName="href" to="javascript&colon;alert(1)"/>'
+                '<rect id="r" width="9" height="9"/></a>',
+                XHTML_DTD,
+            ),
+            id="entity-in-a-script-url",
+        ),
+        # The parser stops reading declarations at a parameter entity that it does not read;
+        # Chrome reads the declarations after it.
+        pytest.param(
+            _svg(
+                "<text>x</text>",
+                '<!DOCTYPE svg [<!ENTITY % parts SYSTEM "parts.dtd"> %parts; '
+                '<!ATTLIST svg onload CDATA "alert(1)">]>',
+            ),
+            id="declaration-after-a-parameter-entity",
         ),
     ],
 )
-def test_svgs_with_script_are_refused(content: str) -> None:
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg">{content}</svg>'.encode()
+def test_svgs_with_script_are_refused(svg: str) -> None:
+    with pytest.raises(_models.ConversionError, match=r"SVG contains script"):
+        _media.validate_svg_bytes(svg.encode(), "drawing.svg")
+
+
+def test_an_svg_with_a_stylesheet_instruction_is_refused() -> None:
+    # A browser applies the stylesheet as it opens the SVG, and an XSLT stylesheet can write a
+    # script.
+    svg = (
+        b'<?xml-stylesheet type="text/xsl" href="drawing.xsl"?>'
+        b'<svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>'
+    )
     with pytest.raises(_models.ConversionError, match=r"SVG contains script"):
         _media.validate_svg_bytes(svg, "drawing.svg")
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        pytest.param(
+            _svg(
+                '<a href="#on"><animate attributeName="href" values="#on;#off" dur="1s"/>'
+                '<rect id="on"/><rect id="off"/></a>'
+            ),
+            id="link-animated-within-the-svg",
+        ),
+        pytest.param(
+            _svg('<image href="data:image/png;base64,iVBORw0KGgo="/>'), id="embedded-image"
+        ),
+        # As Adobe Illustrator writes one.
+        pytest.param(
+            _svg(
+                '<g xmlns:i="&ns_ai;"><rect/></g>',
+                '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
+                '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" '
+                '[<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">]>',
+            ),
+            id="dtd-that-declares-its-entities",
+        ),
+    ],
+)
+def test_svgs_without_script_are_kept(svg: str) -> None:
+    _media.validate_svg_bytes(svg.encode(), "drawing.svg")

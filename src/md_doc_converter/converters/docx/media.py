@@ -14,7 +14,9 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from pathlib import Path, PurePosixPath
+from typing import override
 from xml.etree import ElementTree as ET
+from xml.parsers import expat
 
 from md_doc_converter import executables
 from md_doc_converter.converters.docx import ooxml as _ooxml
@@ -210,20 +212,102 @@ def escape_image_alt_text(value: str) -> str:
 
 def validate_svg(path: Path) -> ET.Element:
     """Check the SVG at *path*, and return its root."""
+    return _checked_svg(path.read_bytes(), path)
+
+
+def validate_svg_bytes(data: bytes, label: str) -> None:
+    _checked_svg(data, label)
+
+
+class _SvgTree(ET.TreeBuilder):
+    """Builds an SVG's tree, and keeps the targets of its processing instructions, which the
+    tree leaves out, and whether it has a DTD."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.instructions: list[str] = []
+        self.dtd = False
+
+    @override
+    def pi(self, target: str, text: str | None = None) -> ET.Element:
+        self.instructions.append(target)
+        return super().pi(target, text)
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        self.dtd = True
+
+
+# References to entities by name, rather than to characters by number, and to parameter
+# entities.
+_ENTITY_REFERENCE = re.compile(r"&([^#;&\s][^;&\s]*);")
+_PARAMETER_REFERENCE = re.compile(r"%[^%;\s]+;")
+
+
+def _skips_entities(data: bytes) -> bool:
+    """Whether the parser skips an entity that the SVG *data*, which has a DTD, refers to.
+
+    The parser reads neither an external DTD nor an external parameter entity, and stops
+    reading the DTD's declarations at a reference to a parameter entity. It then leaves an
+    entity that it does not know out of an attribute's value, without a word. A browser can
+    know more: Chrome reads the declarations after such a reference, and knows XHTML's
+    entities, such as &colon;, in an SVG that names XHTML's DTD, so that it can read a
+    script's URL or the XHTML namespace where the check reads neither.
+    """
+    declared = {"amp", "apos", "gt", "lt", "quot"}
+    declarations: list[str] = []
+    markup: list[str] = []
+    parser = expat.ParserCreate()
+
+    def ignore(*_: str) -> None:
+        pass
+
+    def entity(name: str, parameter: bool, value: str | None, *_: object) -> None:
+        if not parameter:
+            declared.add(name)
+            markup.append(value or "")
+
+    def end() -> None:
+        parser.DefaultHandler = markup.append
+
+    # The DTD's declarations as written, then the tags and the entities' values, without the
+    # text, comments and instructions, which hold no references.
+    parser.DefaultHandler = declarations.append
+    parser.CharacterDataHandler = parser.CommentHandler = parser.ProcessingInstructionHandler = (
+        ignore
+    )
+    parser.EntityDeclHandler = entity
+    parser.EndDoctypeDeclHandler = end
     try:
-        root = ET.parse(path).getroot()
+        parser.Parse(data, True)
+    except expat.ExpatError:
+        return True
+    return bool(_PARAMETER_REFERENCE.search("".join(declarations))) or any(
+        name not in declared
+        for name in _ENTITY_REFERENCE.findall("".join([*declarations, *markup]))
+    )
+
+
+def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
+    tree = _SvgTree()
+    parser = ET.XMLParser(target=tree)
+    try:
+        parser.feed(data)
+        root = parser.close()
     except ET.ParseError as error:
         raise ConversionError(f"Invalid SVG {path}: {error}") from error
+    # A browser applies a stylesheet instruction as it opens the SVG, and an XSLT stylesheet
+    # can write a script; and it can read an entity that the parser skipped.
+    if "xml-stylesheet" in tree.instructions or (tree.dtd and _skips_entities(data)):
+        raise ConversionError(f"SVG contains script: {path}")
     _validate_svg_root(root, path)
     return root
 
 
-def validate_svg_bytes(data: bytes, label: str) -> None:
-    try:
-        root = ET.fromstring(data)
-    except ET.ParseError as error:
-        raise ConversionError(f"Invalid SVG {label}: {error}") from error
-    _validate_svg_root(root, label)
+# A URL that runs script, or opens an HTML page, anywhere in an attribute's value, such as in
+# an animation's list of values for a link.
+_SCRIPT_URL = re.compile(
+    r"(?:java|vb)script:|data:\s*(?:text/html|application/xhtml\+xml)", re.IGNORECASE
+)
 
 
 def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
@@ -238,8 +322,19 @@ def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
         handlers = [
             key for key in node.attrib if key.rsplit("}", 1)[-1].casefold().startswith("on")
         ]
-        # A script would run where the SVG is opened as a page rather than shown as an image.
-        if name == "script" or handlers:
+        # A script would run where the SVG is opened as a page rather than shown as an image:
+        # a script element, an event handler or a script's URL, which a browser reads without
+        # its tabs and line breaks; or HTML, which a browser shows only in a foreignObject, but
+        # whose frames it loads anywhere.
+        if (
+            name in {"script", "foreignObject"}
+            or node.tag.startswith(_XHTML)
+            or handlers
+            or any(
+                ":" in value and _SCRIPT_URL.search(re.sub(r"[\t\n\r]", "", value))
+                for value in node.attrib.values()
+            )
+        ):
             raise ConversionError(f"SVG contains script: {path}")
     css_attributes = {
         "style",
