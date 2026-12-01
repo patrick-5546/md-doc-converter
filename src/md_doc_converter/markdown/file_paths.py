@@ -2,8 +2,7 @@ r"""File system paths as the URL paths that link and image targets hold, and bac
 
 A URL path separates folders with slashes and percent-encodes the characters that would end the
 path or start a query or fragment. On Windows, it names the folder C:\docs as /C:/docs, as a
-file URL does, and a network share's \\server\share as //server/share. `elsewhere` tells
-whether Windows would connect to another computer just to look at a path.
+file URL does, and a network share's \\server\share as //server/share.
 """
 
 from __future__ import annotations
@@ -48,10 +47,7 @@ def elsewhere(path: str, here: str, *, windows: bool | None = None) -> bool:
     just to look at.
 
     *path* is judged as written, which Windows opens, and as ntpath.normpath normalizes it, which
-    Path.resolve opens. A device path, \\.\..., is elsewhere, since Windows applies its .. over the
-    drive or share in it, as in \\.\C:\..\UNC\server\share\.... So is a path that Windows takes
-    as written, such as \\?\GLOBALROOT\..., unless it names a drive or a share in another way:
-    \\?\C:\... or \\?\UNC\server\share\....
+    Path.resolve opens.
     """
     if not (WINDOWS if windows is None else windows):
         return False
@@ -73,6 +69,6 @@ def _share(path: str) -> str | None:
     drive = ntpath.normcase(ntpath.splitroot(path)[0])
     if not drive.startswith("\\\\"):
         return ""
-    # Two separators, then . or ? and a separator, start a device path, which Windows normalizes:
-    # \\.\ or //?/, say, though not \\?\ itself; \\. alone is the devices' root.
+    # A device path, such as \\.\ or //?/ though not \\?\, may be on any computer: Windows
+    # applies its .. over the drive or share in it. \\. alone is the devices' root.
     return None if drive[2:3] in {".", "?"} and drive[3:4] in {"", "\\"} else drive

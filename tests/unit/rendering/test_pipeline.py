@@ -669,8 +669,7 @@ def test_a_pandoc_failure_says_why_at_every_verbosity(
     monkeypatch.setattr(render, "toolchain", installed)
     monkeypatch.chdir(tmp_path)
     fake.pandoc_fails = True
-    # Pandoc writes its warnings as it goes, each one's further lines indented, and last,
-    # untagged, the error that stopped it; a filter may write lines of its own.
+    # A filter may write lines of its own.
     fake.pandoc_errors = (
         "[WARNING] Could not fetch resource clip.mp4\n"
         "written by a filter\n"

@@ -219,8 +219,7 @@ def test_without_a_terminal_there_is_no_status_line() -> None:
 def test_a_long_status_is_cut_to_the_width_of_its_terminal(
     monkeypatch: pytest.MonkeyPatch, terminal: Terminal
 ) -> None:
-    # The status line is on standard error's terminal; standard output's, which may be another
-    # or none, is wider.
+    # The status line is on standard error's terminal; standard output's is wider.
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.setattr(_console.os, "get_terminal_size", sized(20))
     monkeypatch.setattr(_console.shutil, "get_terminal_size", lambda: os.terminal_size((80, 24)))

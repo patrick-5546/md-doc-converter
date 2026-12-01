@@ -477,7 +477,7 @@ def render_markdown(
                 check=False,
             )
             stderr = converted.stderr or ""
-            # The error that stops Pandoc, which it writes last, is the render's, not a warning.
+            # The error that stops Pandoc is the render's, not a warning.
             logged, error = _pandoc.failure(stderr) if converted.returncode else (stderr, "")
             # Pandoc read the prepared document, not the Markdown, so its messages name no line.
             for message in pandoc_messages(logged, prepared.unembedded):
@@ -534,8 +534,8 @@ def render_markdown(
 
 
 def _failed_step(command: list[str], status: int, messages: list[str]) -> str:
-    """That *command* failed with exit status *status*, then its *messages*, which say why,
-    each on a line of its own."""
+    """That *command* failed with exit status *status*, then its *messages*, each on a line
+    of its own."""
     failed = f"{Path(command[0]).name.removesuffix('.exe')} failed with exit status {status}"
     return "\n  ".join([f"{failed}:", *messages]) if messages else failed
 

@@ -449,7 +449,6 @@ def warn_crossfile_md_links(
         if image or url.scheme or url.netloc or not url.path.lower().endswith(".md"):
             return target
         linked = source_dir / file_paths.file_path(url.path)
-        # A link to a file on another share is not looked at, as one to a URL is not.
         if file_paths.elsewhere(str(linked), source_path):
             return target
         if target in warned:

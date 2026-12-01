@@ -160,7 +160,7 @@ def test_images_are_embedded_from_the_repository_or_the_folder_holding_the_input
 
 
 if sys.platform == "darwin":
-    # macOS's file system ignores case, so a path typed in another case names the same folder.
+    # macOS's file system ignores case.
 
     def test_images_are_embedded_from_a_repository_whose_name_is_typed_in_another_case(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -237,8 +237,7 @@ SHARED = {rf"{SHARE}\docs\images\chart.png": b"chart"}
 
 class OnWindows(PureWindowsPath):
     """A path on a simulated Windows computer, whose only files are SHARED. Looking at any
-    other path fails the test, such as one on another computer's share, which Windows would
-    connect to that computer to look at."""
+    other path fails the test."""
 
     def _looked_at(self) -> str:
         path = ntpath.normpath(self)
