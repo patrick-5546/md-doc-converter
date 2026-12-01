@@ -1,10 +1,7 @@
 """Convert CSV files to Markdown pages, as docs/excel-and-csv.md describes.
 
-A folder's CSV files are those in it and its subfolders whose names end in .csv, in any case,
-except entries whose names begin with "." and, as gitignore.py decides, what Git ignores. Each
-is read as UTF-8 without its byte-order mark, its delimiter is detected from its header line,
-and markdown/tables.py writes its page without the empty rows and columns around its text,
-keeping each cell literal.
+gitignore.py decides which Git-ignored entries a folder input skips, and markdown/tables.py
+writes each page.
 """
 
 import argparse

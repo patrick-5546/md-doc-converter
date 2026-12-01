@@ -14,7 +14,7 @@ import shutil
 import sys
 from pathlib import Path
 
-# The extensions of the programs that Windows runs when PATHEXT does not list them.
+# The extensions that Windows tries when PATHEXT is not set.
 _DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD"
 # The folders that macOS keeps applications in, such as LibreOffice.app.
 _MACOS_APPLICATIONS = ("/Applications", "~/Applications")

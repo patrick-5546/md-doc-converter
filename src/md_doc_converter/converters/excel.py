@@ -255,11 +255,9 @@ def worksheets(excel_path: str) -> list[Worksheet]:
 
 
 def _file_name(title: str, used: set[str]) -> str:
-    """A file name for the worksheet *title* that Windows and Azure DevOps wikis accept, without
-    the spaces and dots around it, with - for each space in it, as wikis name a page, and _ for
-    each character they do not allow, and that is not in *used*, ignoring case: a second Notes is
-    Notes-2. A name that Windows keeps for a device, such as CON, gets _ after it, before any
-    dot. The name is added to *used*."""
+    """A file name for the worksheet *title*, as docs/excel-and-csv.md describes, without the
+    whitespace and dots around it and not in *used*, ignoring case; it is added to *used*. A
+    device name that Windows reserves, such as CON, gets _ after it, before any dot."""
     name = re.sub(r"^[\s.]+|[\s.]+$", "", _UNSAFE.sub("_", title))
     name = re.sub(r"\s", "-", name) or "Sheet"
     stem, dot, rest = name.partition(".")

@@ -1,13 +1,8 @@
-"""The test suites' policies, which tests/conftest.py applies.
+"""The test suites' policies, which tests/conftest.py applies and docs/development.md
+("Test suites") describes.
 
-- Tests use the checkout's toolchain, `.toolchain/`, unless MD_DOC_CONVERTER_HOME is set, with
-  its pinned Pandoc first on PATH, as the command does.
-- A run stops before collecting when the selected suites miss a prerequisite: Git, the pinned
-  Pandoc and permission to create symbolic links for every suite, and Node.js, Poppler,
-  LibreOffice and the installed toolchain for the rendering suite in tests/rendering.
-- The rendering suite runs Poppler's commands from the folder of its pdftocairo, so another
-  program of the same name earlier on PATH cannot stand in for one.
-- A skipped test fails the run, so a missing tool cannot quietly reduce coverage.
+The rendering suite runs Poppler's commands from the folder of its pdftocairo, so another program
+of the same name earlier on PATH cannot stand in for one.
 """
 
 from __future__ import annotations

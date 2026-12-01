@@ -49,7 +49,7 @@ def _example_label_end(text: str, start: int) -> int:
 
 def literal_cell(text: str) -> str:
     """Keep cell contents literal while retaining compact, readable Markdown."""
-    # Where the label ends of the example reference that the last @ left as text starts.
+    # The end of the label of the example reference that the last @ left as text begins, or -1.
     label_end = -1
 
     def _escape_run(match: re.Match[str]) -> str:

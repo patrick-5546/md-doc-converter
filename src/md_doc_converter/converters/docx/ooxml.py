@@ -1446,10 +1446,9 @@ _SHOWN_TEXT = {
 
 
 def _plain(text: str) -> str:
-    """*text* with each run of spaces, tabs and no-break spaces one space, no-break hyphens
-    plain, and no format characters, such as the left-to-right marks that Word puts in
-    caption numbers, which show nothing, as captions, their table-of-figures entries, and the
-    numbers that cross-references show are compared."""
+    """*text* as captions, their table-of-figures entries and the numbers that cross-references
+    show are compared: runs of spaces, tabs and no-break spaces as one space, no-break hyphens
+    plain, and no format characters, such as left-to-right marks."""
     text = text.replace(NO_BREAK_HYPHEN, "-")
     return " ".join(
         "".join(

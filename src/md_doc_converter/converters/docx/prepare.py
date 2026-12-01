@@ -1102,7 +1102,7 @@ def _join_split_lists(root: ET.Element, list_of: Callable[[ET.Element], str | No
     """Remove the empty paragraphs between two items of the same Word list; return how many.
 
     Word numbers a list on past them, but Pandoc ends a list at any paragraph that is not an
-    item: the list began again after one, and its next item lost its level. A paragraph that
+    item: the list begins again after one, and its next item loses its level. A paragraph that
     holds a bookmark stays.
     """
     removed = 0
@@ -1147,7 +1147,7 @@ def _mark_list_content(
 
     Word numbers a list on past a table or a paragraph without a number, such as a note, and
     an author shows one inside an item by indenting it to the item's text. Pandoc ends a list
-    at either: the items after it began a new list, each at the top level. Between two items
+    at either: the items after it begin a new list, each at the top level. Between two items
     of a list, that is before an item of the list of an open item, with only tables and
     paragraphs since the item before, each table and paragraph belongs to the deepest open
     item whose text starts no further right than it does, give or take _INDENT_TOLERANCE, and

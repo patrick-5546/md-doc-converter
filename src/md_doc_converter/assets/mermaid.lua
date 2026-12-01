@@ -2,12 +2,9 @@
 --
 -- mermaid-cli renders all of a document's diagrams in one run, with one browser. Each block
 -- becomes a paragraph holding an image of its diagram, embedded as a data URI and tagged with
--- the mermaid-diagram class that style-overrides.css scales. Mermaid's defaults apply,
--- including its theme and layout for each diagram type, except that mermaid-config.json gives
--- labels the text's fonts; a diagram can choose others in its front matter.
---
--- An image's alt text is the diagram's accessible title and description, its accTitle and
--- accDescr; or else the title in its front matter; or else its type, such as "Flowchart".
+-- the mermaid-diagram class that style-overrides.css scales. Mermaid's defaults apply, except
+-- mermaid-config.json's label fonts and, for the diagram types that it lists, its unlimited
+-- width, which style-overrides.css then limits.
 --
 -- MD_DOC_CONVERTER_MMDC names mermaid-cli's script, which MD_DOC_CONVERTER_NODE, Node.js, runs,
 -- and MD_DOC_CONVERTER_MERMAID_CONFIG an optional Mermaid configuration file.

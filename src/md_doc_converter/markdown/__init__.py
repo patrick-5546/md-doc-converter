@@ -1,1 +1,1 @@
-"""Markdown parsing, preprocessing, and literal serialization."""
+"""Markdown parsing, preprocessing and literal serialization."""

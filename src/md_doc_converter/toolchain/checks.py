@@ -63,10 +63,9 @@ POPPLER_FIX = _fix(
     macos="Install Poppler: `brew install poppler`",
     linux="Install Poppler (`poppler-utils` in most distributions)",
 )
-# Office documents, and drawings and images made with Office or draw.io, use Calibri, which only
-# Windows has. On Linux, fontconfig puts Carlito, which has Calibri's metrics, in its place. On
-# macOS, which has no fontconfig, LibreOffice brings its own Carlito, and the browser draws
-# Calibri in another font unless Calibri is installed.
+# Fonts are checked on Linux alone: Windows has Calibri, which Office documents and drawings use,
+# and Linux's fontconfig puts Carlito in its place; on macOS, which has no fontconfig, LibreOffice
+# brings its own Carlito, and the browser draws Calibri in another font unless it is installed.
 LINUX = sys.platform.startswith("linux")
 CARLITO_FIX = "Install Carlito (`fonts-crosextra-carlito` in Debian and Ubuntu)"
 FONTCONFIG_FIX = "Install fontconfig"

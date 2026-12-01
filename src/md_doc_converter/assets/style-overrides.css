@@ -1,19 +1,5 @@
-/*
-Overrides for the pandoc rendering pipeline:
-- US Letter page size
-- 1in margins all around (matching Microsoft Word "Normal" default)
-- Page numbers in the footer (only in PDF output)
-- Headings kept on the page of the text they introduce (PDF output)
-- Headings printed whole on the page that they start, and with the spaces
-  where they wrap, so that their PDF bookmarks show them as written (PDF
-  output)
-- Styling for the optional page header and footer text, whose content is
-  generated for each render
-- Font stacks of fonts that Linux, macOS and Windows have, replacing
-  browser-specific fonts from github-markdown-css
-- Overflow protection for tables, images, and code blocks
-- Mermaid diagram scaling: inline SVG diagrams are scaled down
-*/
+/* The shared styles, after github-markdown-css; docs/rendering.md's "Extra stylesheet" lists
+   them. */
 
 @page {
   size: letter;
@@ -107,11 +93,8 @@ html,
   height: auto;
 }
 
-/* Tables: github-markdown-css sets "display:block; width:max-content" which
-   removes table layout behaviour and lets the table grow past the page
-   (on the web this is fine because overflow:auto adds a scrollbar, but in
-   a PDF there is no scrollbar).  We restore proper table display so the
-   browser sizes columns proportionally to content within the page width. */
+/* github-markdown-css makes a table a block as wide as its content, scrolled on the web; a
+   page cannot scroll, so tables lay out as tables, as wide as the page. */
 .markdown-body table {
   display: table !important;
   table-layout: auto;
@@ -119,7 +102,7 @@ html,
 }
 
 /* All table cells: wrap at word boundaries; only break inside a word
-   when the word itself is wider than the column (e.g. long URLs). */
+   when the word itself is wider than the column (such as long URLs). */
 .markdown-body th,
 .markdown-body td {
   white-space: normal;

@@ -1,10 +1,9 @@
 """How long a Word conversion takes, for the end of its report with --verbose.
 
-A conversion's phases follow one another, from reading the document to writing the files. The
-drawings of the document's body convert in the background from the start, and the phases and
-that conversion run programs, such as Pandoc and LibreOffice. `timing` makes a conversion's
-timings active, so that running a program, or converting drawings in the background, adds to
-them, on any thread that runs in a copy of the conversion's context.
+The drawings of the document's body convert in the background from the start, and the phase
+that places images includes waiting for them. `timing` makes a conversion's timings active, so
+that running a program, or converting drawings in the background, adds to them on any thread
+that runs in a copy of the conversion's context.
 """
 
 from __future__ import annotations

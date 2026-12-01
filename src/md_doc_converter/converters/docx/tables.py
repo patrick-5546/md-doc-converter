@@ -1,4 +1,5 @@
-"""Recover Word table geometry and emit faithful Markdown or structural HTML."""
+"""Word tables: prepare them for Pandoc to read whole, and write each as a pipe table or
+minimal HTML."""
 
 from __future__ import annotations
 

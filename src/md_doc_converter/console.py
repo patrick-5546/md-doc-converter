@@ -1,14 +1,9 @@
-"""What a command prints.
+"""What a command prints, as README.md's "Messages" describes.
 
-Warnings and errors go to standard error as ``<command>: warning: [<where>: ]<message>``, where
-*where* is a file, with its line when it is known. By default a command shows the first
-`EXAMPLES` warnings of each kind and then how many more there were; ``--verbose`` shows every
-warning and the details of each step, and ``--quiet`` only errors. On a terminal, a status line
-names the running step, and ``warning`` and ``error`` are colored, unless NO_COLOR is set or
-TERM is dumb. Both are escape codes, which a Windows console is asked to act on; one that cannot,
-such as a legacy console, gets plain messages. The result goes to standard output.
-
-The command's console is active while it runs, so that shared code reports through `active`.
+Warnings are counted by kind; without --verbose only the first `EXAMPLES` of each are shown. The
+status line and colors are escape codes, written only to a terminal whose TERM is not dumb, and
+on Windows only to a console that acts on them once asked to; NO_COLOR turns the colors off. The
+command's console is active while it runs, so that shared code reports through `active`.
 """
 
 from __future__ import annotations

@@ -202,7 +202,8 @@ def split_uri(target: str) -> urllib.parse.SplitResult:
 
 
 def encoded_uri(target: str) -> str:
-    """Use the emitted URI spelling without decoding existing escapes or delimiters."""
+    """*target* with the characters that not every Markdown renderer reads in a link, such as
+    spaces, parentheses and non-ASCII letters, percent-encoded; its escapes and delimiters stay."""
     return urllib.parse.quote(target, safe="/:#?=[]&%+@;,$!~*-._")
 
 

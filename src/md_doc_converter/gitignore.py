@@ -48,7 +48,7 @@ def skips_ignored(choice: bool | None, source: Path) -> bool:
 
 
 def in_git_work_tree(directory: Path) -> bool:
-    """Return True if git is available and *directory* is inside a work tree."""
+    """Whether *directory* is in a Git work tree; False without git."""
     git = executables.which("git")
     if git is None:
         return False
@@ -65,7 +65,7 @@ def in_git_work_tree(directory: Path) -> bool:
 
 
 def ignored_by_git(directory: Path) -> bool:
-    """Return True if git ignores *directory* itself, by a rule for it or for a parent.
+    """Whether Git ignores *directory* itself, by a rule for it or for a parent folder.
 
     Asked from inside *directory*, its own repository answers: the top of a work tree is never
     ignored, even when an enclosing repository ignores it.
@@ -78,13 +78,9 @@ def ignored_by_git(directory: Path) -> bool:
 
 
 def git_ignored(names: list[str], directory: Path) -> set[str]:
-    """Return the subset of *names* (entries of *directory*) that git ignores.
-
-    Runs ``git check-ignore`` from *directory*.  It honours .gitignore,
-    .git/info/exclude and the global excludes file, and (by consulting the
-    index) never reports tracked files, so a tracked file matching an ignore
-    rule is still kept.  Returns an empty set on any git error.
-    """
+    """The *names*, entries of *directory*, that Git ignores, as git check-ignore decides; none
+    if git fails. It never reports a tracked file, so a tracked file that matches an ignore rule
+    is kept."""
     if not names:
         return set()
     try:

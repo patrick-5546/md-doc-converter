@@ -584,7 +584,7 @@ def _page_svg(
     It is written in *work*; what could not be done is noted in *findings*.
     """
     svg, words = work / f"{pdf.stem}.svg", work / f"{pdf.stem}.html"
-    # Its warnings concern our intermediate PDF, which users cannot act on.
+    # Its warnings concern the intermediate PDF, which users cannot act on.
     _reference.run_command([cairo, "-svg", str(pdf), str(svg)], "PDF-to-SVG conversion", quiet=True)
     if not _produced(svg):
         raise ConversionError("PDF-to-SVG conversion produced no SVG")

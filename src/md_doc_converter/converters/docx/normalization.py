@@ -111,7 +111,8 @@ def compact_markdown_tables(markdown: str) -> str:
 
 
 def simplify_identifier_escapes(markdown: str, pandoc: str) -> str:
-    """Remove conservative escapes from identifiers without changing Markdown semantics."""
+    r"""Unescape the underscore that starts an identifier, as in \_Toc1, unless the page then
+    reads differently."""
     if r"\_" not in markdown:
         return markdown
 
@@ -272,7 +273,7 @@ _DEFINITION = re.compile(r" {0,3}\[[^\]\n]+\]:")
 def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     """Remove escapes that Pandoc's writer adds where nothing could be read differently.
 
-    A block loses its escapes when both md-doc-converter's reader and md-to-html's reader parse
+    A block loses its escapes when both docx-to-md's reader and md-to-html's reader parse
     it the same without them. In a block that would parse differently, each group is tried alone
     (a table row in a table of its own) and the groups that pass must then pass together. The
     page must still parse the same, or it is returned as it was. Return the page and how
@@ -297,8 +298,8 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
         blocks = _pandoc.parse_markdown(
             text, reader=reader, pandoc=pandoc, description="Escape validation"
         ).blocks
-        # Pandoc derives column widths from the length of a table's lines, but neither the
-        # Wiki nor md-to-html uses them.
+        # Pandoc gives a pipe table widths from its separator line when a line of it is longer
+        # than 72 characters, but neither GitHub, Azure DevOps Wiki nor md-to-html uses them.
         _strip_column_widths(blocks)
         return blocks
 

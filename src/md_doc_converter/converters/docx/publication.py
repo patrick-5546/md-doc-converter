@@ -261,7 +261,8 @@ def _cleanup_transfers(roots: list[Path], created: list[Path]) -> list[str]:
 
 
 def publish_outputs(staged_markdown: Path, staged_images: Path, paths: ConversionPaths) -> None:
-    """Prepare the entire batch locally; retain recovery data if rollback fails.
+    """Copy each output beside its destination, then back up and replace each; restore the
+    backups if a step fails, and keep and name them if that fails too.
 
     A document without images publishes no image directory: a previous one is removed, with
     its .images parent when that leaves the parent empty.

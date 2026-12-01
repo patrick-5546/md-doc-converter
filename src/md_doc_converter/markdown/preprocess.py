@@ -1,35 +1,9 @@
-"""
-Markdown preprocessor that prepares files for pandoc ingestion.
+"""Prepare Markdown for the renderer, as one Pandoc JSON document.
 
-Per-file text cleanup removes Azure DevOps macros and defuses accidental
-bit-notation reference definitions, and HTML comments are removed from the
-parsed document. Pandoc then resolves inline, full, collapsed
-and shortcut links/images with the renderer's reader. Targets are checked and
-made source-relative in each file's parsed document. The result is a Pandoc
-document, not Markdown, so a folder's files are combined as document trees:
-reference labels, footnotes and lists stay within their file. Source files are
-never rewritten.
-
-Warnings cover missing images, empty placeholder data URIs, undefined reference
-labels and same-file links without matching headings. Literal code is not
-interpreted as links or images.
-
-Additionally, for single-file input only, links to other ``.md`` files
-are checked: only directory-collection mode rewrites such links to internal
-anchors, so any left in a single-file build are reported on stderr as
-unresolvable (or broken, if the target file is missing).
-
-When the input is a directory, all ``.md`` files are collected recursively
-and each file is preprocessed individually.  A ``.order`` file in any
-directory controls the ordering of its entries (one stem per line).  If a
-directory has a sibling ``.md`` file with the same name (e.g.
-``topic.md`` next to ``topic/``), that file is used as the title page for
-the directory.  Cross-file ``.md`` links are resolved to internal heading
-anchors (bare links to the target's first heading, ``#fragment`` links to the
-matching heading or other anchor), and unresolved ones are reported on stderr.  Heading
-identifiers are the ones Pandoc gives the files' headings read as one document.
-``prepare_markdown(folder, respect_gitignore=True)`` skips files and directories
-that git ignores.
+Each file's text passes through TEXT_TRANSFORMS, is parsed once with the renderer's reader, and
+its parsed document passes through TARGET_TRANSFORMS and an ImageEmbedder. collect_directory
+joins a folder's files as document trees, each keeping its references, footnotes and lists.
+docs/rendering.md says what users see.
 """
 
 import base64
@@ -61,17 +35,8 @@ from md_doc_converter.markdown.syntax import (
 )
 from md_doc_converter.media_types import IMAGE_TYPES
 
-# ---------------------------------------------------------------------------
-
-# Transform functions
-#
-# Text transforms return a str; target transforms edit a parsed MarkdownDocument.
-# *source_path* is the path to the input markdown file (used to resolve
-# relative paths and to report file locations in warnings); it is None only
-# when unknown.  *stats* is a Counter, private to that transform, into which it
-# records how much it changed (e.g. ``stats["paths resolved"] += 1``); check-only
-# transforms leave it empty. Transforms are registered by phase below.
-# ---------------------------------------------------------------------------
+# Text transforms return the text; target transforms edit a parsed MarkdownDocument. Each takes
+# the file's *source_path*, None when unknown, and a Counter of its own, *stats*, of its changes.
 
 
 def remove_html_comments(
@@ -376,13 +341,7 @@ def warn_broken_images(
 def warn_missing_anchors(
     document: MarkdownDocument, source_path: str | None, stats: Counter[str]
 ) -> None:
-    """Warn about same-file ``[text](#anchor)`` links that match no heading or other anchor.
-
-    Computes the file's own heading anchors through Pandoc's typed AST using
-    the same reader as the renderer, and the ids of its other elements, such as
-    an HTML ``<a id="...">``, then reports any in-page ``#fragment`` link that
-    does not resolve to one.
-    """
+    """Warn about same-file ``[text](#anchor)`` links that match no heading or other anchor."""
     anchors = document.anchors
     warned: set[str] = set()
 
@@ -546,7 +505,7 @@ def _prepare_document(
 
     *stats*, when provided, is a mapping (created by the caller so it can be
     shared across many files) from transform name to a Counter of the changes
-    that transform made; :func:`print_stats` summarises it at end of run.
+    that transform made; :func:`print_stats` summarizes it at end of run.
     """
     if stats is None:
         stats = defaultdict(Counter)
@@ -595,29 +554,15 @@ def collect_directory(
     *,
     embed: Callable[[MarkdownDocument], None] | None = None,
 ) -> dict[str, _pandoc.JSONValue]:
-    """Collect all .md files in a directory tree into one document, as Pandoc JSON.
-
-    If a ``.order`` file exists in a directory, its lines determine the
-    order of entries (each line is a stem — either a ``.md`` file or a
-    subdirectory).  Entries not listed in ``.order`` are appended in
-    sorted order.  Directories without a ``.order`` file are sorted
-    alphabetically.
-
-    Each file is parsed on its own, so its reference definitions,
-    footnotes and lists stay its own, and its image paths are resolved
-    relative to its own location; the document is the files' parsed
-    blocks, in order.  Headings get the identifiers that Pandoc gives them
-    in one document of all the files, and cross-file ``.md`` links are
-    resolved to them when the target file is part of the collection.
+    """Collect the Markdown files of the folder *root*, as docs/rendering.md's "Folder input"
+    chooses and orders them, into one Pandoc JSON document, with the combined document's heading
+    identifiers and cross-file links to them.
 
     Raises MarkdownError when no file has any content, naming
     --no-respect-gitignore if Git-ignore filtering left out Markdown files or
     folders.
     """
-    # Cross-file link resolution state, populated after collection from each
-    # file's headings and their identifiers in the combined document, which
-    # Pandoc assigns: the renderer's GFM-compatible IDs, including Unicode,
-    # punctuation, explicit attributes and duplicate suffixes.
+    # Each file's first heading identifier, and its anchors' identifiers in the combined document.
     file_slug_map: dict[str, str] = {}
     file_anchor_map: dict[str, dict[str, str]] = {}
     # The Markdown files and folders that Git-ignore filtering left out.
