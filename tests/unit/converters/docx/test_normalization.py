@@ -288,6 +288,59 @@ def test_angle_brackets_that_could_start_markup_stay_escaped(pandoc: str) -> Non
     )
 
 
+def test_stars_underscores_pipes_and_hashes_lose_the_escapes_that_nothing_needs(
+    pandoc: str,
+) -> None:
+    text = (
+        r"a \* b, a\|b, see \#tag and a_b\_ here." + "\n\n"
+        r"Total: 5 \* 3 → 15." + "\n\n"
+        "| Op | Note |\n| --- | --- |\n"
+        r"| a\|b | 2 \* 3 |" + "\n"
+    )
+    expected = (
+        "a * b, a|b, see #tag and a_b_ here.\n\n"
+        "Total: 5 * 3 → 15.\n\n"
+        "| Op | Note |\n| --- | --- |\n"
+        r"| a\|b | 2 * 3 |" + "\n"
+    )
+    assert _normalization.drop_unneeded_escapes(text, pandoc) == (expected, 6)
+
+
+def test_stars_underscores_pipes_and_hashes_that_could_be_markup_stay_escaped(
+    pandoc: str,
+) -> None:
+    # A list item, a heading, an Azure DevOps Wiki work item, two *s or _s, which emphasis or
+    # markdownlint's reading of it could pair, and what GitHub reads differently from Pandoc:
+    # a table that interrupts a paragraph, and a web address that it links with the escape in
+    # it.
+    text = (
+        r"\* not an item and \#1" + "\n\n"
+        r"\# not a heading" + "\n\n"
+        r"5 \* 3 = 15 and 4 \* 2 = 8, x\_ and y\_" + "\n\n"
+        "Lead\\\na\\|b\\\n-\\|-\n\n"
+        r"see www.example.com/a_b\_ now" + "\n"
+    )
+    assert _normalization.drop_unneeded_escapes(text, pandoc) == (text, 0)
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        pytest.param(r"\# of samples per run.", id="heading"),
+        pytest.param(r"\* Estimated values.", id="list-item"),
+    ],
+)
+def test_a_note_that_starts_like_a_heading_or_list_item_stays_escaped(
+    note: str, pandoc: str
+) -> None:
+    # The text after "[^1]: " starts a line of the note, as the page shows it.
+    text = r"Set bits \[3:0\] to idle and see \<speeds>.[^1]" + f"\n\n[^1]: {note}\n"
+    assert _normalization.drop_unneeded_escapes(text, pandoc) == (
+        text.replace(r"\[3:0\]", "[3:0]"),
+        2,
+    )
+
+
 def test_brackets_markdownlint_could_read_as_links_stay_escaped(pandoc: str) -> None:
     text = (
         r"See \[a\](b), (x)\[y\], !\[i\] and \[c\]\[d\]." + "\n\n"

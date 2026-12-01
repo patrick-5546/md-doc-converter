@@ -4802,6 +4802,15 @@ def test_brackets_stay_escaped_only_where_they_could_be_read_differently(
     assert report.records["cleanup"].applied["unneeded escape(s) removed"] == 7
 
 
+def test_pipes_on_lines_side_by_side_stay_escaped(convert: Converter) -> None:
+    # markdownlint reads lines of pipes side by side as the rows of a table (MD075).
+    modes = paragraph("Mode: on | off")
+    ET.SubElement(ET.SubElement(modes, W + "r"), W + "br")
+    modes.append(_ooxml.word_run("Speed: low | high"))
+    result, _stats = convert([modes, paragraph("Choose on | off.")])
+    assert result == "Mode: on \\| off\\\nSpeed: low \\| high\n\nChoose on | off.\n"
+
+
 def test_list_items_without_text_are_omitted_keeping_word_numbers(convert: Converter) -> None:
     result, report, _warnings = convert.reported(
         [

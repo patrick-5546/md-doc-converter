@@ -173,7 +173,13 @@ _ESCAPE_SEPARATOR = "<!-- md-doc-converter escape check -->"
 _CODE_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _CELL_NUMBER = re.compile(r"(?:^\s*|(?<!\\))\|\s*\d{1,9}(\\)[.)]")
 _DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
-_LINE_START = re.compile(r"\s*(?:(?:[-+*]|\d{1,9}[.)])\s+|>\s*)*")
+# What starts a line before its text: indentation, and the markers of a note's definition, as
+# in "[^1]: ", and of the list items and block quotes that hold the text.
+_LINE_START = re.compile(r"\s*(?:\[\^[^\]\s]+\]:\s*)?(?:(?:[-+*]|\d{1,9}[.)])\s+|>\s*)*")
+# A line that, without its escapes, could be the delimiter row of a table, as in "-|-".
+_DELIMITER_ROW = re.compile(r"[\s>|:\\-]*-[\s>|:\\-]*")
+# What starts a web or e-mail address that GitHub links in text, with any escape in it.
+_ADDRESS_START = re.compile(r"www\.|://|@")
 EscapeGroup = tuple[int, ...]
 
 
@@ -181,8 +187,30 @@ class _Unaligned(Exception):
     """A text in a batched check ran into the separator after it."""
 
 
-def _escape_groups(line: str) -> list[EscapeGroup]:
-    """Offsets of the escapes in *line* that could go, in groups that go or stay together.
+def _emphasis_marks(line: str) -> Counter[str]:
+    """How many * and _ *line* has outside code, leaving out a _ inside a word, which could
+    not open or close emphasis."""
+    masked = list(line)
+    for start, end in _syntax.inline_code_spans(line):
+        masked[start:end] = " " * (end - start)
+    text = "".join(masked)
+    return Counter(
+        character
+        for index, character in enumerate(text)
+        if character == "*"
+        or (
+            character == "_"
+            and not (text[index - 1 : index].isalnum() and text[index + 1 : index + 2].isalnum())
+        )
+    )
+
+
+def _escape_groups(
+    line: str, around: tuple[str, str] = ("", ""), *, lone: frozenset[str] = frozenset()
+) -> list[EscapeGroup]:
+    """Offsets of the escapes in *line* that could go, in groups that go or stay together;
+    *around* holds the lines before and after it, and *lone* the characters of * and _ that
+    its block has only one of, by _emphasis_marks.
 
     Pandoc's writer escapes every [, ], < and >, and a number that starts a table cell. An
     escaped bracket pair is one group, left out after ")" (a reversed link, MD011), "!" or "]",
@@ -192,15 +220,26 @@ def _escape_groups(line: str) -> list[EscapeGroup]:
     start an HTML tag, a comment or an autolink, and an escaped > at the start of a line, where
     it could start a block quote. The other escaped <s are a group with the next escaped >,
     since together they could enclose an autolink.
+
+    The writer also escapes every * and |, a _ at either edge of a word, and a # at its start.
+    Each is a group of its own, except on a line with a web or e-mail address, which GitHub
+    links with the escapes in it. An escaped * or _ goes only where its block has no other:
+    emphasis takes two, and so does markdownlint's reading of it (MD037). An escaped * is
+    also left out at the start of a line, where it could start a list item, and so is an
+    escaped #, which could start a heading, and a # before a digit, which Azure DevOps Wiki
+    links as a work item. An escaped | is left out in a table row; on or before a line that
+    could be a table's delimiter row, where GitHub, unlike Pandoc, could read a table in a
+    paragraph; and beside a line with a |, which markdownlint reads as a table's rows (MD075).
     """
     escaped: list[int] = []
+    plain: list[int] = []
     start = 0
     for code_start, code_end in [*_syntax.inline_code_spans(line), (len(line), len(line))]:
-        escaped += [
-            start + match.start()
-            for match in re.finditer(r"\\(.)", line[start:code_start])
-            if match.group(1) in "[]<>"
-        ]
+        for match in re.finditer(r"\\(.)", line[start:code_start]):
+            if match.group(1) in "[]<>":
+                escaped.append(start + match.start())
+            elif match.group(1) in "*_|#":
+                plain.append(start + match.start())
         start = code_end
     groups: list[EscapeGroup] = []
     opened: list[int] = []
@@ -227,8 +266,27 @@ def _escape_groups(line: str) -> list[EscapeGroup]:
             if before not in {")", "!", "]"} and after not in {"(", "["} and not definition:
                 groups.append((first, position))
     groups += [(position,) for position in opened + angled]
-    if _tables.split_table_row(line) is not None:
+    row = _tables.split_table_row(line) is not None
+    if row:
         groups += [(match.start(1),) for match in _CELL_NUMBER.finditer(line)]
+    if _ADDRESS_START.search(line):
+        return groups
+    for position in plain:
+        character = line[position + 1]
+        after = line[position + 2 : position + 3]
+        line_start = _LINE_START.fullmatch(line[:position]) is not None
+        if character in "*_":
+            kept = character not in lone or (character == "*" and line_start)
+        elif character == "#":
+            kept = line_start or after.isdigit()
+        else:
+            kept = (
+                row
+                or any(_DELIMITER_ROW.fullmatch(text) for text in (line, around[1]))
+                or any("|" in text for text in around)
+            )
+        if not kept:
+            groups.append((position,))
     return groups
 
 
@@ -299,11 +357,20 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     many escapes went.
     """
     lines = markdown.split("\n")
-    groups = {
-        index: found
-        for index in sorted(_syntax.markdown_prose_lines(markdown))
-        if (found := _escape_groups(lines[index]))
-    }
+    prose = _syntax.markdown_prose_lines(markdown)
+    regions = _escape_blocks(lines)
+    groups: dict[int, list[EscapeGroup]] = {}
+    for first, end in regions:
+        indices = sorted(prose.intersection(range(first, end)))
+        marks = sum((_emphasis_marks(lines[index]) for index in indices), Counter[str]())
+        lone = frozenset(character for character in "*_" if marks[character] == 1)
+        for index in indices:
+            around = (
+                lines[index - 1] if index else "",
+                lines[index + 1] if index + 1 < len(lines) else "",
+            )
+            if found := _escape_groups(lines[index], around, lone=lone):
+                groups[index] = found
     if not groups:
         return markdown, 0
     readers = (_reference.DOCX_READER, _RENDER_READER)
@@ -369,9 +436,7 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
                 strict=True,
             )
         )
-        spans = [
-            span for span in _escape_blocks(lines) if any(index in groups for index in range(*span))
-        ]
+        spans = [span for span in regions if any(index in groups for index in range(*span))]
         accepted: dict[int, list[EscapeGroup]] = {}
         failing: list[tuple[int, int]] = []
         verdicts = same([(text(range(*span), {}), text(range(*span), groups)) for span in spans])
