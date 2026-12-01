@@ -139,8 +139,7 @@ class FakeDrawingTools:
         return [Path(source).stem for source in call[call.index("--outdir") + 2 :]]
 
 
-# Each drawing's result, as text, a PNG's bytes or the programs that are not installed, and the
-# findings about its conversion, by name.
+# Each drawing's result and the findings about its conversion, by name.
 Results = dict[str, tuple[str | bytes | _media.NotInstalled, list[str]]]
 Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 
@@ -149,8 +148,7 @@ Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 def convert(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Convert:
     """Convert one synthetic drawing per name in *outputs* with the native tools faked;
     *missing* names tools that are not installed, and *failing* makes LibreOffice's run fail
-    after its exports. Return each result, as text, a PNG's bytes or the programs that are not
-    installed, and the fakes."""
+    after its exports. Return each result and the fakes."""
 
     def run(
         outputs: dict[str, Outputs], *, missing: Collection[str] = (), failing: bool = False
@@ -827,7 +825,6 @@ def test_an_image_is_written_only_as_a_file_of_its_own_in_the_images_folder(
 def test_image_names_that_differ_only_in_unicode_normalization_do_not_collide(
     name: str, published: str, tmp_path: Path
 ) -> None:
-    # macOS takes é as one character and as an e with a combining accent for one file name.
     composed = PurePosixPath(unicodedata.normalize("NFC", "café.png"))
     decomposed = PurePosixPath(unicodedata.normalize("NFD", name))
     stager = _media.ImageStager(tmp_path, _package({}))

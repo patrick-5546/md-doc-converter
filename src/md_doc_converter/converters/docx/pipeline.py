@@ -96,9 +96,7 @@ def _tree_markdown(
     tables = _tables.TableCounts()
     _phase(report, "converting tables")
     with _diagnostics.transform(report, "tables"):
-        # Filled in as the tables are rendered, so that what was made before a failure is
-        # kept: the placeholders are restored, and the notes of the tables already written
-        # follow them.
+        # Filled in as the tables are rendered, so that what was made before a failure is kept.
         _tables.render_tables(
             [blocks, *notes.contents], pandoc, api, math, report, notes.pattern, tables
         )

@@ -823,9 +823,7 @@ def render_tables(
     Markdown when Markdown can hold it, with its references to *notes*, which are
     placeholders, as footnotes. A reference that HTML keeps is a letter instead, a, b and on
     down the page, which no footnote's number can be. A table it cannot render is left to
-    Pandoc's GFM writer, without Word's column widths. Each placeholder, which stands for
-    content of a cell such as math, and each table whose notes follow it go into the counts
-    as soon as they are made, so that they are kept even if this fails.
+    Pandoc's GFM writer, without Word's column widths.
     """
     counts = TableCounts() if counts is None else counts
     found = [

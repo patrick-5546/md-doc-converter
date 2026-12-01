@@ -3,8 +3,7 @@
 Each warning has a kind, generic text that the summary counts, and a part of the summary: "to
 check in Word" for what the document's author can fix, "expected in Markdown" for what
 Markdown shows differently; a detail, which only --verbose shows, is something that worked out.
-A warning without a kind, such as one about a program that is not installed, is no problem in
-the document, and the summary does not count it.
+The summary does not count a warning without a kind, such as one about a missing program.
 """
 
 from __future__ import annotations

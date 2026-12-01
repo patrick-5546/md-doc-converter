@@ -3448,7 +3448,6 @@ def test_media_with_same_basename_in_distinct_package_paths_are_not_flattened(
 
 
 def test_an_image_name_is_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
-    # é as an e and a combining accent, which Git on macOS commits as one character.
     decomposed = unicodedata.normalize("NFD", "café.png")
     result, _stats = convert(
         [image()],
@@ -3731,7 +3730,6 @@ def test_a_missing_program_is_one_warning_that_the_summary_does_not_count(
         f"docx-to-md: warning: {programs}, so EMF and WMF drawings are published as they are, "
         f"which browsers do not show; md-doc-converter doctor says how to install {pronoun}\n"
     )
-    # Each drawing's line is a detail, which only --verbose shows.
     assert f"image-conversion: third.wmf: published as WMF: {programs}" in report.findings
     assert f"image-conversion: fourth.emf: published as EMF: {programs}" in report.findings
     assert report.issues() == []
@@ -4290,8 +4288,7 @@ def test_a_table_written_before_the_tables_transform_fails_keeps_its_notes_and_e
     _fail_at_table(2, monkeypatch)
     result, report, _warnings = convert.reported(
         [
-            # The heading keeps the first table HTML: its note follows the table, after a
-            # letter, and the paragraph that refers to a note is Markdown, equation and all.
+            # The heading keeps the first table HTML.
             table(
                 row(cell(_noted(paragraph("Scope", "Heading2"), 1)), cell("x")),
                 row(cell(_noted(paragraph_of(formula), 2)), cell("y")),

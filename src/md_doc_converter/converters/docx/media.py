@@ -562,7 +562,7 @@ def _size_in_points(path: Path) -> None:
 @dataclass(frozen=True)
 class NotInstalled:
     """The programs that converting drawings needs and that are not installed, as a phrase such
-    as "LibreOffice and Poppler's pdfinfo", and how many they are."""
+    as "LibreOffice and Poppler's pdfinfo"."""
 
     programs: str
     count: int
@@ -571,8 +571,8 @@ class NotInstalled:
         return f"{self.programs} {'is' if self.count == 1 else 'are'} not installed"
 
 
-# A converted drawing's SVG, or its PNG, or why it could not be converted, which is NotInstalled
-# when a program that the conversion needs is missing; and notes on the conversion.
+# A converted drawing's SVG, or its PNG, or why it could not be converted, and notes on the
+# conversion.
 VectorResult = tuple[bytes | str | NotInstalled, list[str]]
 # The notes: the drawing could not be cut from LibreOffice's page, or it is published as a PNG,
 # which the Markdown shows; or its words could not be kept searchable, a detail.
@@ -990,8 +990,7 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
     One LibreOffice run with one profile exports every drawing as a tagged PDF; Poppler turns
     each into an SVG with pdftocairo, finds its frame with pdfinfo and its words with pdftotext.
     Each <use> element of an SVG, which Azure DevOps wikis remove, is then replaced by a copy of
-    what it shows. Without LibreOffice, pdftocairo or pdfinfo, no drawing converts, and each
-    result names every one of them that is not installed.
+    what it shows. Without LibreOffice, pdftocairo or pdfinfo, no drawing converts.
     """
     office = executables.libreoffice()
     cairo, info = executables.poppler("pdftocairo"), executables.poppler("pdfinfo")
@@ -1142,7 +1141,6 @@ class ImageStager:
                     background.setdefault(digest, (data, suffix))
         self._converted: dict[str, bytes | str | NotInstalled] = {}
         self._findings: dict[str, list[str]] = {}
-        # Whether the programs that are not installed have been named, which happens once.
         self._missing_reported = False
         # Each image's published name, or None for one that is not published.
         self._published: dict[str, PurePosixPath | None] = {}
@@ -1176,8 +1174,8 @@ class ImageStager:
         None for a file that is not an image, or an SVG that could run a script."""
         if key in self._published:
             return self._published[key]
-        # In NFC, with é as one character, as Git on macOS commits a file name, so that the link
-        # matches the file everywhere, and two names that macOS takes for one are the same here.
+        # In NFC, as Git on macOS commits a file name, so that the link matches the file
+        # everywhere. Two names that macOS takes for one are then the same here.
         preferred = PurePosixPath(unicodedata.normalize("NFC", preferred.as_posix()))
         suffix = preferred.suffix.casefold()
         if not _is_image(suffix, data):
@@ -1292,8 +1290,7 @@ class ImageStager:
         if isinstance(cached, NotInstalled):
             if not self._missing_reported:
                 self._missing_reported = True
-                # A warning without a kind, which the summary does not count, since the missing
-                # programs are no problem in the document.
+                # Without a kind, since the missing programs are no problem in the document.
                 report.warn(
                     f"{cached}, so EMF and WMF drawings are published as they are, which "
                     "browsers do not show; md-doc-converter doctor says how to install "
