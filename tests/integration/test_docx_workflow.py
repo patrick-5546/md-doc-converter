@@ -5049,12 +5049,13 @@ def test_a_local_hyperlink_to_another_drive_keeps_its_absolute_path(
 ) -> None:
     asset = tmp_path / "Other File.txt"
     asset.write_text("retained local target", encoding="utf-8")
-    relpath = os.path.relpath
+    # On Windows, os.path is ntpath, so take ntpath's relpath before replacing os.path's.
+    relpath, ntpath_relpath = os.path.relpath, ntpath.relpath
 
     def windows_relpath(path: str, start: str = os.curdir) -> str:
         # What Windows gives for a file on another drive than the Markdown's folder.
         if Path(path).name == asset.name:
-            return ntpath.relpath("D:\\docs\\Other File.txt", "C:\\wiki")
+            return ntpath_relpath("D:\\docs\\Other File.txt", "C:\\wiki")
         return relpath(path, start)
 
     monkeypatch.setattr(os.path, "relpath", windows_relpath)
