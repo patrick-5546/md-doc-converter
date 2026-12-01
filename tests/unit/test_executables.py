@@ -27,19 +27,35 @@ def test_a_program_on_path_is_found_by_its_absolute_path(
 ) -> None:
     tool = program(tmp_path / "bin", "tool")
     monkeypatch.chdir(tmp_path)
-    assert executables.which("tool", "bin") == str(tool)
+    assert executables.which(str(Path("bin", "tool"))) == str(tool)
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     assert executables.resolve("tool") == str(tool)
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param("{bin}", id="not-on-path"),
+        pytest.param("{bin}{sep}", id="empty-last"),
+        pytest.param("{sep}{bin}", id="empty-first"),
+        pytest.param("{bin}{sep}{sep}{lib}", id="empty-between"),
+        pytest.param("{bin}{sep}.", id="current"),
+        pytest.param("{bin}{sep}tools", id="relative"),
+    ],
+)
 def test_a_program_in_the_current_folder_is_never_found(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # As a pandoc.exe among documents would be, where Windows looks first.
-    program(tmp_path / "documents", "tool")
-    monkeypatch.chdir(tmp_path / "documents")
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    # As a pandoc among documents would be: Windows looks in the current folder first, and an
+    # empty or relative folder on PATH is the current folder or one in it.
+    documents = tmp_path / "documents"
+    program(documents, "tool")
+    program(documents / "tools", "tool")
+    monkeypatch.chdir(documents)
+    search = path.format(bin=tmp_path / "bin", lib=tmp_path / "lib", sep=os.pathsep)
+    monkeypatch.setenv("PATH", search)
     assert executables.which("tool") is None
+    assert executables.which("tool", search) is None
     with pytest.raises(FileNotFoundError, match="tool"):
         executables.resolve("tool")
 

@@ -1,9 +1,10 @@
 """Find the programs that md-doc-converter runs: on PATH, never in the current folder.
 
 Windows looks for a program in the current folder before PATH, both when it starts a program by
-name and in shutil.which. md-doc-converter converts and renders documents from anywhere, so it
-looks on PATH alone, as Linux does, and runs each program by its absolute path: a pandoc.exe or
-git.exe in a folder of documents never runs.
+name and in shutil.which. An empty or relative folder on PATH, such as the empty one in
+/usr/bin::/bin or ".", is the current folder or one in it. md-doc-converter converts and renders
+documents from anywhere, so it looks only in the absolute folders on PATH, and runs each program
+by its absolute path: a program named pandoc or git in a folder of documents never runs.
 """
 
 from __future__ import annotations
@@ -23,19 +24,25 @@ _MACOS_APPLICATIONS = ("/Applications", "~/Applications")
 def which(name: str, path: str | None = None) -> str | None:
     """The absolute path of the program *name*, or None if there is none.
 
-    A name without a folder is looked for on *path*, by default PATH, and on Windows with each
-    extension that PATHEXT lists; a name with a folder is looked for there.
+    A name without a folder is looked for in the absolute folders on *path*, by default PATH,
+    and on Windows with each extension that PATHEXT lists; a name with a folder is looked for
+    there.
     """
-    found = _windows_which(name, path) if sys.platform == "win32" else shutil.which(name, path=path)
+    search = os.environ.get("PATH") if path is None else path
+    if search is not None:
+        absolute = [folder for folder in search.split(os.pathsep) if Path(folder).is_absolute()]
+        search = os.pathsep.join(absolute)
+    if sys.platform == "win32":
+        found = _windows_which(name, search or "")
+    else:
+        # Without PATH, shutil.which looks in the system's default folders, which are absolute.
+        found = shutil.which(name, path=search)
     return None if found is None else os.path.abspath(found)  # noqa: PTH100
 
 
-def _windows_which(name: str, path: str | None) -> str | None:
+def _windows_which(name: str, path: str) -> str | None:
     folder, file = os.path.split(name)
-    if folder:
-        folders = [folder]
-    else:
-        folders = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+    folders = [folder] if folder else path.split(os.pathsep)
     pathext = os.environ.get("PATHEXT") or _DEFAULT_PATHEXT
     extensions = [extension.lower() for extension in pathext.split(os.pathsep) if extension]
     # As cmd.exe does: a name that ends with one of the extensions as it is, then with each.
