@@ -79,6 +79,14 @@ tell how each part works.
   the imperative and without a final period, such as "Leave HTML comments out
   of rendered HTML"; the body says what happened before, what happens now, and
   why.
+- **Pull requests:** every change reaches `main` through a pull request, which
+  is squash-merged, so its title becomes the commit's subject and is written as
+  one. A ruleset on `main` requires every CI check to pass and every
+  conversation to be resolved before merging, and refuses force pushes and
+  deleting the branch; a repository admin may merge a pull request whose checks
+  have not passed, but nobody can push to `main` directly. A release's notes
+  list the pull requests merged since the last release, by title, so a change
+  made outside one would be missing from them.
 
 ## Documentation
 
@@ -275,6 +283,10 @@ jobs:
 The lint and test jobs run the same make tasks on every system, in each runner's
 default shell: bash on Linux and macOS, and PowerShell on Windows. The `install`
 job runs its checks with bash on all of them.
+
+The ruleset on `main` requires each job's check by its name, such as "Lint and
+core tests (Linux)", so renaming, adding or removing a job also changes the
+ruleset's required checks, in the repository's settings.
 
 ## Building
 
