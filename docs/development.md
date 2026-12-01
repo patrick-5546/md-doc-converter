@@ -84,9 +84,9 @@ tell how each part works.
   one. A release's notes list the pull requests by title; label each for what
   it changes for users, as [Releasing](#releasing) describes. A ruleset on
   `main` refuses direct pushes, force pushes and deleting the branch, and
-  requires every CI check to pass and every conversation to be resolved before
-  merging; a repository admin may merge a pull request whose checks have not
-  passed.
+  requires every CI check but macOS's to pass and every conversation to be
+  resolved before merging; a repository admin may merge a pull request whose
+  checks have not passed.
 
 ## Documentation
 
@@ -295,9 +295,12 @@ The lint and test jobs run the same make tasks on every system, in each runner's
 default shell: bash on Linux and macOS, and PowerShell on Windows. The `install`
 job runs its checks with bash on all of them.
 
-The ruleset on `main` requires each job's check by its name, such as "Lint and
-core tests (Linux)", so renaming, adding or removing a job also changes the
-ruleset's required checks, in the repository's settings.
+The ruleset on `main` requires each Linux and Windows job's check by its name,
+such as "Lint and core tests (Linux)", so renaming, adding or removing a job
+also changes the ruleset's required checks, in the repository's settings. The
+macOS jobs run on every pull request but are not required, since a job can
+wait a long time for a macOS runner, or be cancelled without one. A release
+still runs them all before it publishes.
 
 ## Releasing
 
