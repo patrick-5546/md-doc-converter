@@ -349,11 +349,13 @@ def _pipe_table(content: list[JSONValue]) -> bool:
 
 
 def escape_link_titles(value: JSONValue) -> JSONValue:
-    r"""Escape the characters a Markdown link title reads specially: \, " and &.
+    r"""Escape the characters a Markdown link title reads specially: \ and " with a backslash,
+    and & as &amp;.
 
     Pandoc's GFM writer (3.12.1) writes a title between double quotes as it is, so a double
-    quote, or a final backslash, breaks the link, and an entity such as &amp; reads back as
-    its character. Since 3.12, Pandoc reads Word ScreenTips as link titles. Spaces around a
+    quote, or a final backslash, breaks the link, and a character reference such as &amp;
+    reads back as its character, which GitHub and Pandoc's GFM reader do even after a
+    backslash. Since 3.12, Pandoc reads Word ScreenTips as link titles. Spaces around a
     title are dropped: Pandoc's Markdown reader reads no link whose title starts with one.
     """
     if isinstance(value, dict):
@@ -361,7 +363,7 @@ def escape_link_titles(value: JSONValue) -> JSONValue:
         if kind in {"Link", "Image"} and isinstance(content, list) and len(content) == 3:
             attributes, inlines, target = content
             if isinstance(target, list) and len(target) == 2 and isinstance(target[1], str):
-                title = re.sub(r'([\\"&])', r"\\\1", target[1].strip())
+                title = re.sub(r'([\\"])', r"\\\1", target[1].strip()).replace("&", "&amp;")
                 return {**value, "c": [attributes, escape_link_titles(inlines), [target[0], title]]}
         return {key: escape_link_titles(item) for key, item in value.items()}
     if isinstance(value, list):

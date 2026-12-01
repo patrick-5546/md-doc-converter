@@ -2460,7 +2460,7 @@ def test_screen_tips_become_link_titles_and_double_strikethrough_is_struck(
     tipped = hyperlink("Spec site", relation="site")
     link = tipped.find(W + "hyperlink")
     assert link is not None
-    link.set(W + "tooltip", 'Opens the "specification"')
+    link.set(W + "tooltip", 'Opens the "specification" &amp; &#0;')
     struck = paragraph_of(
         formatted(_ooxml.word_run("double"), "dstrike"),
         _ooxml.word_run(" and "),
@@ -2471,7 +2471,8 @@ def test_screen_tips_become_link_titles_and_double_strikethrough_is_struck(
         relations=(("site", "hyperlink", "https://example.test/spec", "External"),),
     )
     assert (
-        result == '[Spec site](https://example.test/spec "Opens the \\"specification\\"")\n\n'
+        result == "[Spec site](https://example.test/spec "
+        '"Opens the \\"specification\\" &amp;amp; &amp;#0;")\n\n'
         "~~double~~ and ~~single~~\n"
     )
 

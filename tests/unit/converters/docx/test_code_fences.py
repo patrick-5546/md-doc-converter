@@ -171,14 +171,12 @@ def test_titles_escape_backslashes_double_quotes_and_ampersands() -> None:
         link(""),
         {
             "t": "Link",
-            "c": [["", [], []], [link('in \\"x\\"', image=True)], ["u", "a\\&b\\\\"]],
+            "c": [["", [], []], [link('in \\"x\\"', image=True)], ["u", "a&amp;b\\\\"]],
         },
     ]
 
 
 def test_pandoc_writes_titles_that_read_back_unchanged(pandoc: str) -> None:
-    # A title such as &amp; is left out: escaped as \&amp;, it stays literal in CommonMark, but
-    # Pandoc's GFM reader reads it as &; the test above checks the escaping.
     titles = ['say "hi"', "ends\\", "back\\slash", "paren (x)", "it's", "<tag> & more"]
     document: JSONValue = {
         "pandoc-api-version": [1, 23, 1],
