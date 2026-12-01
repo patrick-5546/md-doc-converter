@@ -430,6 +430,20 @@ def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
     assert values_csv(tmp_path, general) == ["-0.333333333", "0.666666667"]
 
 
+def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path) -> None:
+    currencies = [
+        (1234.5, "[$€-2] #,##0.00", "€ 1,234.50"),
+        (1234.5, "[$€-2]\\ #,##0.00", "€ 1,234.50"),
+        (1234.5, "#,##0.00\\ [$€-1]", "1,234.50 €"),
+        (1234.5, "[$CHF-100C] #,##0.00", "CHF 1,234.50"),
+        # The minus sign comes first, as Excel shows it.
+        (-1234.5, "[$$-409]#,##0.00", "-$1,234.50"),
+        # A locale without a currency shows nothing.
+        (1234.5, "[$-409]#,##0.00", "1,234.50"),
+    ]
+    assert values_csv(tmp_path, currencies) == [text for *_, text in currencies]
+
+
 def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
     hours = datetime.timedelta(hours=36, minutes=15)
     durations = [

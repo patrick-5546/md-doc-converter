@@ -32,9 +32,19 @@ if TYPE_CHECKING:
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
+# Text around a number in its format: brackets, which show only the symbol of a currency, such
+# as the € of [$€-2], and spaces, also after a backslash.
+_AROUND = r"(?:\[[^\]]*\]|\\? )*"
 # The number formats written as Excel shows them: digits with or without a thousands
-# separator, decimals, and a percent sign or an exponent. Others are written as General.
-_DIGITS = re.compile(r"(?P<group>#,##)?0(?:\.(?P<decimals>0+))?(?:(?P<percent>%)|E\+00)?")
+# separator, decimals, and a percent sign or an exponent, with that text around them. Others
+# are written as General.
+_DIGITS = re.compile(
+    rf"(?P<before>{_AROUND})(?P<group>#,##)?0(?:\.(?P<decimals>0+))?"
+    rf"(?:(?P<percent>%)|(?P<exponent>E\+00))?(?P<after>{_AROUND})"
+)
+# A bracket in a number format: the symbol of a currency, such as the € of [$€-2], or nothing,
+# as for a color, a condition or a locale alone, such as [$-409].
+_SYMBOL = re.compile(r"\[(?:\$(?P<symbol>[^\]-]*)(?:-[^\]]*)?|[^\]]*)\]")
 # The color or condition of a format section, such as [Red], and a locale, such as [$-409],
 # but not an elapsed time, such as [h].
 _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
@@ -102,21 +112,32 @@ def _formatted(value: Decimal, number_format: str) -> str:
     # section, which may drop its sign, and zero with the third; those are written as General.
     if (value < 0 and len(sections) > 1) or (value == 0 and len(sections) > 2):
         return _general(value)
-    match = _DIGITS.fullmatch(_BRACKETS.sub("", sections[0]).strip())
+    match = _DIGITS.fullmatch(sections[0])
     if match is None:
         return _general(value)
     decimals = len(match["decimals"] or "")
+    group = "," if match["group"] else ""
     with localcontext() as context:
         context.rounding = ROUND_HALF_UP
         if match["percent"]:
-            return format(value * 100, f"{',' if match['group'] else ''}.{decimals}f") + "%"
-        if match[0].endswith("E+00"):
+            number = format(abs(value) * 100, f"{group}.{decimals}f") + "%"
+        elif match["exponent"]:
             # Decimal writes zero with the exponent that it keeps, as 0.00E+2 for 0.
             if not value:
-                return format(0, f".{decimals}f") + "E+00"
-            mantissa, power = format(value, f".{decimals}E").split("E")
-            return f"{mantissa}E{int(power):+03d}"
-        return format(value, f"{',' if match['group'] else ''}.{decimals}f")
+                number = format(0, f".{decimals}f") + "E+00"
+            else:
+                mantissa, power = format(abs(value), f".{decimals}E").split("E")
+                number = f"{mantissa}E{int(power):+03d}"
+        else:
+            number = format(abs(value), f"{group}.{decimals}f")
+    # Excel shows the minus sign before the text around the number, as in -€ 1.50.
+    shown = f"{_text_around(match['before'])}{number}{_text_around(match['after'])}".strip()
+    return f"-{shown}" if value < 0 else shown
+
+
+def _text_around(text: str) -> str:
+    """What *text*, around a number in its format, shows: its currency symbols and spaces."""
+    return _SYMBOL.sub(lambda match: match["symbol"] or "", text).replace("\\ ", " ")
 
 
 def _rounded(value: datetime.timedelta, decimals: int) -> datetime.timedelta:

@@ -71,7 +71,8 @@ them, as Excel's own CSV export writes them:
   `123456789012` as `1.23457E+11`;
 - a number in a format of digits, with decimals, a thousands separator, and a
   percent sign or an exponent, such as `#,##0.00`, `0%` and `0.00E+00`, as
-  Excel shows it;
+  Excel shows it, also with a currency symbol in brackets, as
+  `[$€-2] #,##0.00` shows `€ 1,234.50`;
 - a number in any other format, such as one with text, as General shows it;
 - a negative number in a format with a section for negative numbers, such as
   `0.00;(0.00)`, and zero in a format with a section for zero, as General shows
