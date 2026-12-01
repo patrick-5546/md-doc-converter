@@ -1,0 +1,23 @@
+# How GitHub generates a release's notes, which the release workflow asks for: the pull requests
+# merged since the last release, under a heading for what each one changes for users, by its label.
+# Dependabot labels its own pull requests, as dependabot.yml sets.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: Breaking changes
+      labels:
+        - breaking-change
+    - title: New features
+      labels:
+        - enhancement
+    - title: Bug fixes
+      labels:
+        - bug
+    - title: Renderer updates
+      labels:
+        - renderer
+    - title: Other changes
+      labels:
+        - "*"

@@ -10,6 +10,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    # Users never see the workflow's actions, so the release notes leave these updates out.
+    labels: [dependencies, ignore-for-release]
 
   - package-ecosystem: uv
     directory: /
@@ -20,6 +22,9 @@ updates:
     groups:
       python:
         update-types: [minor, patch]
+    # The lock is the development environment's alone: installing md-doc-converter resolves its own
+    # dependencies, so the release notes leave these updates out too.
+    labels: [dependencies, ignore-for-release]
 
   # The npm packages that `md-doc-converter setup` installs for rendering.
   - package-ecosystem: npm
@@ -31,3 +36,5 @@ updates:
     groups:
       renderer:
         update-types: [minor, patch]
+    # These change what setup installs, so the release notes list them.
+    labels: [dependencies, renderer]
