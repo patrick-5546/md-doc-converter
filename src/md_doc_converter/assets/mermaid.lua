@@ -8,10 +8,10 @@
 --
 -- MD_DOC_CONVERTER_MMDC names mermaid-cli's script, which MD_DOC_CONVERTER_NODE, Node.js, runs,
 -- and MD_DOC_CONVERTER_MERMAID_CONFIG an optional Mermaid configuration file.
--- MD_DOC_CONVERTER_PUPPETEER_CONFIG names the launch options of mermaid-cli's browser, whose
--- proxy, for loopback addresses too, is a closed port: mermaid-cli answers the requests for its
--- own scripts, stylesheets and fonts before they reach the network, and any other request, such
--- as for an image that a diagram names, fails.
+-- MD_DOC_CONVERTER_PUPPETEER_CONFIG names the launch options of mermaid-cli's browser. The
+-- browser's proxy, a closed port for loopback addresses too, fails every request that mermaid-cli
+-- does not answer itself. A diagram from elsewhere could otherwise tell its author when and where
+-- it was rendered, or reach addresses inside the network.
 
 local IMAGE_CLASS = "mermaid-diagram"
 -- In Markdown input, mmdc ends a diagram at a line of three backticks or colons.

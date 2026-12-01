@@ -193,7 +193,6 @@ def test_images_shown_by_url_are_downloaded_once_each(
 def test_an_image_whose_server_sends_no_valid_media_type_stays_a_reference(
     web: WebServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The warning would show what the server sent, such as escape codes, on the terminal.
     web.files["/escaped.png"] = (b"png", "text/html\x1b[31m")
     web.files["/quoted.png"] = (b"png", 'image/png"><b')
     escaped, quoted = f"{web.url}/escaped.png", f"{web.url}/quoted.png"

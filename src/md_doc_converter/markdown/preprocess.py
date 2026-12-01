@@ -549,7 +549,7 @@ def print_stats(stats: dict[str, Counter[str]]) -> None:
 
 
 def _identity(path: Path) -> tuple[int, int]:
-    """The device and inode of the file that *path* leads to, which identify it."""
+    """The device and inode of the file that *path* leads to."""
     info = path.stat()
     return info.st_dev, info.st_ino
 
@@ -588,9 +588,8 @@ def collect_directory(
             return True
         return False
 
-    # Links may lead only to pages and folders in the input folder, wherever it is. Folders are
-    # compared as files, not by how their paths are spelled, since macOS finds a folder whatever
-    # the case typed.
+    # A folder from elsewhere could otherwise copy any file, such as an SSH key, into the HTML.
+    # Folders are compared as files, since macOS finds a folder whatever the case typed.
     input_folder = _identity(root)
     # Each folder read, by its real path, with the path that it was read by.
     read_folders: dict[Path, Path] = {root.resolve(): root}
@@ -703,8 +702,7 @@ def collect_directory(
         all_parts.extend(parts)
         return all_parts
 
-    # The input folder's title page is beside it, so outside it: it is read unless it is a link
-    # that leads elsewhere.
+    # The input folder's title page is beside it, so outside it.
     sibling_md = root.parent / f"{root.name}.md"
     title_content: _CollectedMarkdown | None = None
     if (

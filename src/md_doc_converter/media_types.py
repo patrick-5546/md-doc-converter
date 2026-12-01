@@ -16,7 +16,6 @@ IMAGE_TYPES = {
     ".webp": "image/webp",
 }
 FONT_TYPES = {".otf": "font/otf", ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2"}
-# A valid media type: type/subtype, each a token, as RFC 9110 defines them. Only a server's type
-# of this form is embedded or shown as it is; another could end a style element, or hold escape
-# codes that a terminal acts on.
+# A valid media type: type/subtype, each a token, as RFC 9110 defines them. Any other that a
+# server sends could end a style element, or hold escape codes that a terminal acts on.
 MEDIA_TYPE = re.compile(r"[\w!#$%&'*+.^`|~-]+/[\w!#$%&'*+.^`|~-]+", re.ASCII)

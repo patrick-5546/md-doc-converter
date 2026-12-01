@@ -597,7 +597,6 @@ def test_files_that_the_extra_stylesheet_names_are_embedded(
 def test_a_downloaded_file_gets_a_valid_media_type(
     name: str, sent: str, kind: str, tmp_path: Path, web: WebServer
 ) -> None:
-    # The media type goes into the style element, which a server's could otherwise end.
     web.files[f"/{name}"] = (b"font", sent)
     css = f"@font-face {{ src: url({web.url}/{name}); }}\n"
 

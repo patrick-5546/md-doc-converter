@@ -114,7 +114,6 @@ def test_a_folder_with_no_markdown_to_render_is_an_error(
 def test_links_to_pages_and_folders_outside_the_root_are_skipped(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # A folder from elsewhere could otherwise copy any file, such as an SSH key, into the HTML.
     project, elsewhere = tmp_path / "project", tmp_path / "elsewhere"
     docs = project / "docs"
     write_tree(
@@ -154,7 +153,6 @@ def test_links_lead_only_into_the_input_folder_in_a_repository_or_not(
     (docs / "more").symlink_to(Path("..", "notes", "more"), target_is_directory=True)
     (docs / "shared.md").symlink_to(Path("..", "notes", "shared.md"))
 
-    # The title page beside the input folder is read, though it is outside it.
     assert collected_titles(docs) == ["Title", "Intro"]
     assert capsys.readouterr().err.splitlines() == [
         f"md-doc-converter: warning: skipping {docs / name}, which is outside {docs}"
@@ -165,8 +163,6 @@ def test_links_lead_only_into_the_input_folder_in_a_repository_or_not(
 def test_a_folder_that_links_lead_to_is_read_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # A link to a folder that holds it repeated a folder's pages until the system refused the
-    # path, and each link to a folder repeated its pages.
     docs = tmp_path / "docs"
     write_tree(
         docs, {"other/leaf.md": "# Leaf\n", "page.md": "# Page\n", "sub/child.md": "# Child\n"}
@@ -182,8 +178,7 @@ def test_a_folder_that_links_lead_to_is_read_once(
 
 
 if sys.platform == "darwin":
-    # macOS finds a folder whatever the case of the path typed, and Git names its work tree in
-    # the case that it has on disk.
+    # macOS finds a folder whatever the case of the path typed.
 
     def test_pages_are_inside_their_repository_whatever_the_case_of_its_path(
         tmp_path: Path,

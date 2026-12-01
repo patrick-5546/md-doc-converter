@@ -52,7 +52,6 @@ def test_a_failed_download_says_why(
     monkeypatch.setattr(download, "MAX_BYTES", MIB)
     web.files["/large.png"] = (b"x" * (MIB + 1), "image/png")
     web.raw["/not-http"] = b"not HTTP\r\n"
-    # urllib downloads the first over FTP, and refuses the second with a message of its own.
     web.raw["/to-ftp"] = redirect("ftp://127.0.0.1:9/x", "301 Moved Permanently")
     web.raw["/to-file"] = redirect("file:///etc/hosts")
 

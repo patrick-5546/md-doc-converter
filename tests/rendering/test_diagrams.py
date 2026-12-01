@@ -182,8 +182,6 @@ def test_zenuml_diagrams_are_drawn(tmp_path: Path) -> None:
 
 
 def test_diagrams_request_no_url(web: WebServer, tmp_path: Path) -> None:
-    # A diagram from elsewhere could tell its author when and where it was rendered, with the
-    # document's text in the address, and make rendering request addresses inside the network.
     [svg] = diagrams(
         "```mermaid\n---\nconfig:\n"
         f'  themeCSS: ".node rect {{ fill: url({web.url}/theme.png); }}"\n'
