@@ -311,7 +311,9 @@ def split_table_row(line: str) -> list[str] | None:
             current = []
         else:
             current.append(character)
-        escaped = not escaped if character == "\\" else False
+        # GFM keeps a pipe after a backslash in the cell, even after another backslash: a
+        # cell writes TeX's \| as \\|.
+        escaped = character == "\\"
     cells.append("".join(current))
     return cells
 
@@ -635,7 +637,8 @@ def _pipe_table(root: ET.Element) -> tuple[str | None, str | None]:
             text = text.replace("-", r"\-", 1)
         captions.append(text)
     rows = [rendered_rows[0], ["---"] * expected, *rendered_rows[1:]]
-    rendered = "\n".join(compact_table_row("|" + "|".join(row) + "|") for row in rows) + "\n"
+    # GFM keeps a pipe right after a backslash in the cell, so a space comes before each pipe.
+    rendered = "\n".join(compact_table_row("| " + " | ".join(row) + " |") for row in rows) + "\n"
     if captions:
         rendered = "\n\n".join(captions) + "\n\n" + rendered
     return rendered, None
@@ -751,6 +754,13 @@ def render_tables(
                 _tree.items(spec)[1] = _tree.element("ColWidthDefault")
             continue
         value = rendered.text.rstrip("\n")
+        if rendered.markdown:
+            # GFM ends a cell at any pipe without a backslash before it, even in an
+            # equation; the rows follow the caption, if any.
+            rows = value.rsplit("\n\n", 1)[-1]
+            for placeholder in set(re.findall(re.escape(token) + r"M\d+X", rows)):
+                written = counts.placeholders[placeholder]
+                counts.placeholders[placeholder] = written.replace("|", r"\|")
         table.clear()
         table.update(_tree.raw_block("gfm" if rendered.markdown else "html", value))
         report.applied("lists", "empty Word list item(s) omitted", rendered.omitted)

@@ -1998,6 +1998,42 @@ def test_equations_are_written_in_the_chosen_syntax(
     assert f"[^1]: See {inline}\n" in page
 
 
+@pytest.mark.parametrize(
+    ("math", "absolute", "norm"),
+    [
+        pytest.param("github", r"$`\|x\|`$", r"$`\\| x\\|`$", id="github"),
+        pytest.param("dollars", r"$\|x\|$", r"$\\| x\\|$", id="dollars"),
+    ],
+)
+def test_pipes_in_an_equation_in_a_table_cell_are_escaped(
+    math: Literal["github", "dollars"], absolute: str, norm: str, source: Path
+) -> None:
+    # A pipe-table cell ends at any pipe without a backslash before it, even in an equation;
+    # GFM drops that backslash before it reads the equation, whose TeX writes ‖x‖ as \| x\|.
+    def equation(text: str) -> ET.Element:
+        formula = ET.Element(M + "oMath")
+        ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = text
+        result = ET.Element(W + "p")
+        result.append(formula)
+        return result
+
+    write_docx(
+        source,
+        [
+            paragraph("Section", "Heading1"),
+            table(
+                row(cell("Name"), cell("Value"), cell("Unit")),
+                row(cell("a"), cell(equation("|x|")), cell("mm")),
+                row(cell("b"), cell(equation("\u2016x\u2016")), cell("m")),
+                columns=3,
+            ),
+        ],
+    )
+    _pipeline.convert_docx(source, math=math)
+    page = source.with_suffix(".md").read_text(encoding="utf-8")
+    assert f"| a | {absolute} | mm |\n| b | {norm} | m |\n" in page
+
+
 def test_equation_text_that_pandoc_cannot_read_back_is_kept_without_a_warning(
     convert: Converter,
 ) -> None:

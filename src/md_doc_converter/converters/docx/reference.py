@@ -364,20 +364,28 @@ BACKSLASH_REFERENCE = "&#92;"
 
 
 def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONValue:
-    r"""Give text that Pandoc's CommonMark writers garble a form that reads back unchanged.
+    r"""Give *value* a form that reads back unchanged once Pandoc's GFM writer writes it.
 
-    Those writers drop the character after a backslash that precedes ASCII punctuation:
-    "a\*b" is written "a\\b", which reads back as "a\b". "&#92;" reads back as a
-    backslash, both in Markdown and in the HTML the writers use for complex tables. They
-    also leave a pipe in a code span in a pipe table unescaped, which ends the cell; such a
-    span is written as raw Markdown, with the pipe escaped.
+    A backslash before ASCII punctuation, or at the end of a text, becomes "&#92;", which
+    reads back as a backslash both in Markdown and in the HTML that the writer uses for
+    complex tables. In a pipe table, GFM ends a cell at any pipe without a backslash before
+    it, even in a code span or an equation, but the writer leaves those pipes unescaped. So
+    in a cell, a code span with a pipe is written as raw Markdown, with the pipe escaped,
+    and an equation's pipes are escaped in its TeX, which the writer writes as it is.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")
-        if table_cell and kind == "Code" and isinstance(content, list) and len(content) == 2:
-            text = content[1]
-            if isinstance(text, str) and "|" in text:
+        if (
+            table_cell
+            and kind in {"Code", "Math"}
+            and isinstance(content, list)
+            and len(content) == 2
+            and isinstance(text := content[1], str)
+            and "|" in text
+        ):
+            if kind == "Code":
                 return {"t": "RawInline", "c": ["gfm", code_span(text, table_cell=True)]}
+            return {**value, "c": [content[0], text.replace("|", r"\|")]}
         if kind == "Table" and isinstance(content, list) and _pipe_table(content):
             # The caption, second, is written as a paragraph; the head, bodies, and foot follow.
             parts = [

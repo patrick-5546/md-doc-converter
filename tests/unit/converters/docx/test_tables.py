@@ -43,6 +43,27 @@ def test_compact_spacing_preserves_escaped_pipes_and_empty_cells() -> None:
     assert _tables.compact_table_row(r"|  A \| B  |    |") == r"| A \| B | |"
 
 
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        pytest.param(
+            "<tr><td>Folder</td><td>Use</td><td>Owner</td></tr>"
+            "<tr><td>C:\\Temp\\</td><td>scratch</td><td>ops</td></tr>",
+            "| Folder | Use | Owner |\n| --- | --- | --- |\n| C:\\\\Temp\\\\ | scratch | ops |\n",
+            id="body-cell",
+        ),
+        pytest.param(
+            "<tr><td>Root\\</td><td>Use</td></tr><tr><td>a</td><td>b</td></tr>",
+            "| Root\\\\ | Use |\n| --- | --- |\n| a | b |\n",
+            id="header-cell",
+        ),
+    ],
+)
+def test_a_cell_that_ends_in_a_backslash_keeps_its_row(rows: str, expected: str) -> None:
+    # GFM keeps a pipe right after a backslash in the cell, even an escaped backslash.
+    assert pipe_table(f"<table>{rows}</table>") == expected
+
+
 def test_a_blank_header_row_keeps_the_table_html() -> None:
     rendered = _tables.render_source_table(
         html_table(
