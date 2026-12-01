@@ -41,8 +41,7 @@ def too_large(entries: Iterable[zipfile.ZipInfo]) -> str | None:
     """Why a package whose members are *entries* is too large to read, or None.
 
     Python's zipfile returns no more of a member than the size that it declares, so the sizes
-    can be checked before any member is read; `Reader` reads the members in pieces, so that no
-    read decompresses much more than it returns.
+    can be checked before any member is read. `Reader` bounds what is decompressed.
     """
     expanded = sum(entry.file_size for entry in entries)
     if expanded <= MAX_EXPANDED_SIZE:

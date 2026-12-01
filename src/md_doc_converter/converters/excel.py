@@ -339,9 +339,8 @@ def _without_empty_cells(path: Path) -> Path | io.BytesIO:
 
     A cell without a reference takes the column after the cell before it, so a worksheet keeps
     its cells unless each one gives its reference first. openpyxl reads most parts whole, which
-    decompresses all that a crafted part holds, however little it declares; the copy's parts
-    are read in pieces and stored, so openpyxl decompresses none of them. A file that openpyxl
-    refuses by name is left for it to report.
+    decompresses all that a crafted part holds. The copy's parts are read in pieces and stored,
+    so openpyxl decompresses none. A file that openpyxl refuses by name is left for it to report.
     """
     from openpyxl.reader.excel import SUPPORTED_FORMATS
 

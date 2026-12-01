@@ -3971,8 +3971,6 @@ def test_a_part_whose_lzma_data_is_damaged_is_refused_with_its_name(source: Path
         _pipeline.convert_docx(source)
 
 
-# Windows reads D: as a drive, image.png:hidden as a stream of image.png, NUL and, on Windows
-# 10, con.png as devices and image.png. as image.png.
 @pytest.mark.parametrize(
     "name",
     [
@@ -4067,7 +4065,6 @@ def test_a_document_nested_too_deeply_to_convert_is_refused(source: Path, depth:
 
 
 def test_a_document_nested_as_deeply_as_the_limit_allows_converts(source: Path) -> None:
-    # The steps that walk the elements recursively have room for them.
     write_nested(source, _ooxml.MAX_DEPTH)
     _pipeline.convert_docx(source)
     assert source.with_suffix(".md").read_text(encoding="utf-8") == "Deep\n"

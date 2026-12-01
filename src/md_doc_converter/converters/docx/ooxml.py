@@ -101,9 +101,8 @@ def word_run(text: str) -> ET.Element:
     return run
 
 
-# Far deeper than Word nests the elements of a part, and shallow enough for the steps that walk
-# them recursively, such as accepting tracked changes and writing the XML, which take one of the
-# 1,000 frames of Python's recursion limit for each level.
+# Far deeper than Word nests a part's elements. The steps that walk them recursively, such as
+# writing the XML, take one of the 1,000 frames of Python's recursion limit for each level.
 MAX_DEPTH = 500
 
 

@@ -97,8 +97,6 @@ def test_reading_stops_as_soon_as_the_parts_expand_past_the_limit(
     assert sum(map(len, read)) == 3 * MIB
 
 
-# zipfile cuts what it reads of a member to the size that the member declares, but decompresses
-# all that a read asks for first.
 @pytest.mark.parametrize("compression", COMPRESSIONS)
 def test_a_word_part_is_read_in_little_memory_however_much_it_holds(
     tmp_path: Path, compression: int
