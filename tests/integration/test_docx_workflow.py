@@ -68,6 +68,7 @@ from tests.support.docx import (
     write_docx,
 )
 from tests.support.fake_tools import write_executable
+from tests.support.packages import damage
 
 COMMAND = [sys.executable, "-m", "md_doc_converter", "docx-to-md"]
 # Word document relationships: (identifier, type, target, target mode).
@@ -3961,6 +3962,15 @@ def test_a_damaged_package_is_refused_with_the_reason(source: Path) -> None:
         _pipeline.convert_docx(source)
 
 
+def test_a_part_whose_lzma_data_is_damaged_is_refused_with_its_name(source: Path) -> None:
+    write_docx(source, [paragraph("Text")])
+    damage(source, "word/document.xml", zipfile.ZIP_LZMA)
+    with pytest.raises(
+        _models.PackageError, match=r"^Cannot read DOCX package .+: word/document\.xml: .+$"
+    ):
+        _pipeline.convert_docx(source)
+
+
 # Windows reads D: as a drive, image.png:hidden as a stream of image.png, NUL and, on Windows
 # 10, con.png as devices and image.png. as image.png.
 @pytest.mark.parametrize(
@@ -4017,7 +4027,7 @@ def test_a_package_that_expands_too_far_is_rejected_before_it_is_read(
     expanded = sum(entry.file_size for entry in zipfile.ZipFile(source).infolist())
     monkeypatch.setattr(packages, "MAX_EXPANDED_SIZE", expanded - 1)
     read = mock.Mock(side_effect=AssertionError("a package member was read"))
-    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    monkeypatch.setattr(zipfile.ZipFile, "open", read)
     with pytest.raises(_models.PackageError, match=r"^DOCX package expands to .* MiB, more than"):
         _pipeline.convert_docx(source)
     read.assert_not_called()

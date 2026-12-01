@@ -18,7 +18,7 @@ from md_doc_converter.converters.docx.models import (
     relationships_part_of,
 )
 from md_doc_converter.converters.docx.ooxml import PACKAGE_REL, WORD
-from md_doc_converter.converters.packages import is_compound_file, too_large
+from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 
 # Strict Office Open XML names the elements and relationships of the Transitional form, which
 # Word writes by default, in its own namespaces; Transitional allows every Strict value.
@@ -43,7 +43,8 @@ def _part_of(parts: dict[str, bytes], candidates: list[str], default: str) -> st
 
 
 def read_package(paths: ConversionPaths) -> WordPackage:
-    """Read every part once; an unreadable or unsafe package is the only source error."""
+    """Read every part once, in pieces; raise PackageError for a package that is unsafe or
+    cannot be read."""
     if is_compound_file(paths.source):
         raise PackageError(
             f"Cannot read {paths.source}: it is encrypted, or in the Word 97-2003 format; "
@@ -74,7 +75,10 @@ def read_package(paths: ConversionPaths) -> WordPackage:
                     raise PackageError(f"Unsafe DOCX package member: {entry.filename!r}")
                 if stat.S_ISLNK(entry.external_attr >> 16):
                     raise PackageError(f"Symlink in DOCX package: {entry.filename!r}")
-            parts = _transitional({entry.filename: archive.read(entry) for entry in entries})
+            reader = Reader(archive)
+            parts = _transitional(
+                {entry.filename: b"".join(reader.pieces(entry)) for entry in entries}
+            )
         # The package relationships name the main document part, which Word calls
         # word/document.xml; the parts it uses are found through its own relationships.
         package_relationships = (
@@ -107,6 +111,8 @@ def read_package(paths: ConversionPaths) -> WordPackage:
             if styles_part in parts
             else ET.Element(WORD + "styles")
         )
+    except TooLarge as error:
+        raise PackageError(f"DOCX package {error}") from error
     except (
         zipfile.BadZipFile,
         zipfile.LargeZipFile,

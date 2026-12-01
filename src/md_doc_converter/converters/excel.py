@@ -15,16 +15,16 @@ import io
 import ntpath
 import operator
 import re
-import shutil
 import sys
 import warnings
 import zipfile
 import zlib
+from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
-from md_doc_converter.converters.packages import is_compound_file, too_large
+from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import table_page
 
 if TYPE_CHECKING:
@@ -314,14 +314,14 @@ def _cells(sheet: ReadOnlyWorksheet) -> list[list[str]]:
     ]
 
 
-def _pieces(stream: IO[bytes]) -> list[bytes]:
-    """The bytes of *stream* in pieces of about _PIECE bytes, each but the last ending with ">",
+def _pieces(blocks: Iterable[bytes]) -> list[bytes]:
+    """The bytes of *blocks* in pieces of about a block each, each but the last ending with ">",
     so that each piece can be searched alone, in memory in proportion to it: an empty cell holds
     no ">" before its end, and the reference that follows a cell's name holds none either.
     """
     pieces: list[bytes] = []
     rest = b""
-    while block := stream.read(_PIECE):
+    for block in blocks:
         block = rest + block
         end = block.rfind(b">") + 1
         if end:
@@ -333,37 +333,32 @@ def _pieces(stream: IO[bytes]) -> list[bytes]:
 
 
 def _without_empty_cells(path: Path) -> Path | io.BytesIO:
-    """*path*, or a copy of its workbook without the worksheet cells that hold nothing, which
-    openpyxl takes microseconds each to read: formatting whole rows makes Excel store every one
-    of their 16,384 cells.
+    """A copy of the workbook at *path* for openpyxl to read, without the worksheet cells that
+    hold nothing, which openpyxl takes microseconds each to read: formatting whole rows makes
+    Excel store every one of their 16,384 cells.
 
     A cell without a reference takes the column after the cell before it, so a worksheet keeps
-    its cells unless each one gives its reference first. A file that openpyxl refuses by name, or
-    cannot read as a workbook, is left for openpyxl to report.
+    its cells unless each one gives its reference first. openpyxl reads most parts whole, which
+    decompresses all that a crafted part holds, however little it declares; the copy's parts
+    are read in pieces and stored, so openpyxl decompresses none of them. A file that openpyxl
+    refuses by name is left for it to report.
     """
     from openpyxl.reader.excel import SUPPORTED_FORMATS
 
     if path.suffix.casefold() not in SUPPORTED_FORMATS:
         return path
     copy = io.BytesIO()
-    dropped = 0
-    try:
-        with zipfile.ZipFile(path) as source, zipfile.ZipFile(copy, "w") as target:
-            for info in source.infolist():
-                with source.open(info) as stream, target.open(info.filename, "w") as part:
-                    if not _WORKSHEET_PART.fullmatch(info.filename):
-                        shutil.copyfileobj(stream, part)
-                        continue
-                    pieces = _pieces(stream)
-                    if not any(_UNREFERENCED_CELL.search(piece) for piece in pieces):
-                        for index, piece in enumerate(pieces):
-                            pieces[index], count = _EMPTY_CELL.subn(b"", piece)
-                            dropped += count
-                    part.writelines(pieces)
-    except zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError:
-        return path
-    if not dropped:
-        return path
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(copy, "w") as target:
+        reader = Reader(source)
+        for info in source.infolist():
+            with target.open(info.filename, "w") as part:
+                if not _WORKSHEET_PART.fullmatch(info.filename):
+                    part.writelines(reader.pieces(info))
+                    continue
+                pieces = _pieces(reader.pieces(info, _PIECE))
+                if not any(_UNREFERENCED_CELL.search(piece) for piece in pieces):
+                    pieces = [_EMPTY_CELL.sub(b"", piece) for piece in pieces]
+                part.writelines(pieces)
     copy.seek(0)
     return copy
 
@@ -387,7 +382,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
         with zipfile.ZipFile(path) as archive:
             problem = too_large(archive.infolist())
     except zipfile.BadZipFile:
-        problem = None  # openpyxl names what the file is instead.
+        problem = None  # Reading it names what the file is instead.
     if problem is not None:
         raise ValueError(f"{excel_path} {problem}")
 
@@ -406,9 +401,17 @@ def worksheets(excel_path: str) -> list[Worksheet]:
                 ]
             finally:
                 workbook.close()
-    # openpyxl rejects other file types by name, and a damaged file as a zip archive, which it
-    # reads as each worksheet is read.
-    except (InvalidFileException, zipfile.BadZipFile, KeyError) as error:
+    except TooLarge as error:
+        raise ValueError(f"{excel_path} {error}") from error
+    # openpyxl rejects other file types by name, and zipfile a damaged workbook as it is copied.
+    except (
+        InvalidFileException,
+        zipfile.BadZipFile,
+        KeyError,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+    ) as error:
         raise ValueError(f"not an Excel workbook: {excel_path} ({error})") from error
 
 

@@ -31,6 +31,7 @@ from md_doc_converter.converters import csv as csv_to_md
 from md_doc_converter.converters import excel as excel_to_csv
 from md_doc_converter.converters import packages
 from md_doc_converter.markdown.tables import literal_cell, table_row
+from tests.support.packages import damage
 
 # The tables must read the same with a GFM reader and with the renderer's.
 READERS = [
@@ -794,6 +795,30 @@ def test_an_unreadable_workbook_is_reported(
     if content is not None:
         source.write_bytes(content)
     with pytest.raises(SystemExit, match=f"^{command}: error: {message}"):
+        main([command, str(source), "-o", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
+# zlib's error is reported as it is; the others name the part.
+@pytest.mark.parametrize(
+    ("compression", "reason"),
+    [
+        pytest.param(zipfile.ZIP_DEFLATED, r"Error -3 while decompressing data: .+", id="deflate"),
+        pytest.param(zipfile.ZIP_BZIP2, r"xl/worksheets/sheet1\.xml: .+", id="bzip2"),
+        pytest.param(zipfile.ZIP_LZMA, r"xl/worksheets/sheet1\.xml: .+", id="lzma"),
+        pytest.param(zipfile.ZIP_ZSTANDARD, r"xl/worksheets/sheet1\.xml: .+", id="zstandard"),
+    ],
+)
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+def test_a_workbook_whose_compressed_data_is_damaged_is_reported(
+    tmp_path: Path, command: str, compression: int, reason: str
+) -> None:
+    source = save_workbook(tmp_path / "damaged.xlsx")
+    damage(source, "xl/worksheets/sheet1.xml", compression)
+    with pytest.raises(
+        SystemExit,
+        match=rf"^{command}: error: not an Excel workbook: .*damaged\.xlsx \({reason}\)$",
+    ):
         main([command, str(source), "-o", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()
 
