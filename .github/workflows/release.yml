@@ -87,11 +87,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          # A version with a, b, rc or dev in it, such as 1.1.0rc1, is a pre-release.
+          # A version with a, b, rc or dev in it, such as 1.1.0rc1, is a pre-release, which uv
+          # installs only when asked for it by version.
           prerelease=()
+          install="Install it with \`uv tool install md-doc-converter\`, or upgrade with \`uv tool upgrade md-doc-converter\`"
           if [[ "$VERSION" =~ (a|b|rc)[0-9]+|\.dev[0-9]+ ]]; then
             prerelease=(--prerelease)
+            install="Install this pre-release with \`uv tool install md-doc-converter==$VERSION\`"
           fi
+          # gh puts these notes before the ones that it generates.
+          notes="$install, then run \`md-doc-converter setup\`, which installs the toolchain or brings it up to date. The same files are on [PyPI](https://pypi.org/project/md-doc-converter/$VERSION/)."
           # With files, gh makes the release a draft until they are attached, since a published
           # release's files cannot change.
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "${prerelease[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --notes "$notes" \
+            "${prerelease[@]}"

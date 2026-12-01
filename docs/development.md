@@ -317,8 +317,9 @@ with the same files. Pushing a tag `vX.Y.Z` starts
 3. uploads the `build` job's files to PyPI from the `pypi` environment, by
    trusted publishing, which needs no API token, with attestations that tie
    each file to the run;
-4. makes the GitHub release, with the same files and notes listing the pull
-   requests merged since the last release.
+4. makes the GitHub release, with the same files, and notes that say how to
+   install or upgrade to it and list the pull requests merged since the last
+   release.
 
 The notes list each pull request under a heading for its label, as
 `.github/release.yml` sets: Breaking changes for `breaking-change`, New
