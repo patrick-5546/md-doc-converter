@@ -96,15 +96,11 @@ and never changes its input.
 is described in:
 
 - [Word conversion](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/word-conversion.md),
-  for `docx-to-md`: what the Markdown holds, the report, and converting again;
+  for `docx-to-md`;
 - [Excel and CSV conversion](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/excel-and-csv.md),
-  for `excel-to-md`, `excel-to-csv` and `csv-to-md`: how worksheets and CSV
-  files become pages, and what makes clean output;
+  for `excel-to-md`, `excel-to-csv` and `csv-to-md`;
 - [Rendering](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/rendering.md),
-  for `md-to-html` and `md-to-pdf`: output names, folder input, how Markdown is
-  read, images from elsewhere, Mermaid diagrams, math, the page header and
-  footer, the document language, extra stylesheets, the PDF time limit and
-  table styling;
+  for `md-to-html` and `md-to-pdf`;
 - [Installation](#installation) and [Toolchain](#toolchain), for `setup` and
   `doctor`.
 
@@ -233,6 +229,5 @@ in the development guide.
 
 ## Development
 
-See [Development](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md)
-for the layout, the uv and make workflow, the test suites, continuous
-integration and releasing.
+To work on md-doc-converter, see the
+[development guide](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/development.md).

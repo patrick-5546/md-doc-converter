@@ -80,10 +80,35 @@ def mentions(pattern: str) -> dict[str, set[str]]:
     return found
 
 
-def github_anchors(markdown: str) -> set[str]:
-    """The anchors that GitHub gives the headings of a page."""
-    headings = HEADING.findall(FENCED_CODE.sub("", markdown))
-    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
+def repository_files() -> str:
+    """The address under which GitHub shows the files on the repository's main branch."""
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return project["project"]["urls"]["Repository"] + "/blob/main/"
+
+
+def github_sections(markdown: str) -> dict[str, str]:
+    """A page's text under each heading, up to the next one, by the anchor GitHub gives it."""
+    code = [match.span() for match in FENCED_CODE.finditer(markdown)]
+    headings = [
+        match
+        for match in HEADING.finditer(markdown)
+        if not any(start <= match.start() < end for start, end in code)
+    ]
+    ends = [match.start() for match in headings[1:]] + [len(markdown)]
+    return {
+        re.sub(r"[^\w\- ]", "", match[1].lower()).replace(" ", "-"): markdown[match.end() : end]
+        for match, end in zip(headings, ends, strict=True)
+    }
+
+
+def linked_text(target: str) -> str:
+    """What a link of the README leads to: a section of the README, or a tracked page or section."""
+    path, _, anchor = target.removeprefix(repository_files()).partition("#")
+    page = docs().get(path or "README.md")
+    assert page is not None, f"README.md: {target} leads to no tracked Markdown file"
+    sections = github_sections(page)
+    assert not anchor or anchor in sections, f"README.md: no heading {target}"
+    return sections[anchor] if anchor else page
 
 
 def test_the_pandoc_version_is_the_pinned_one() -> None:
@@ -126,20 +151,24 @@ def test_limits_are_the_codes(pattern: str, value: str) -> None:
 
 
 def test_the_readme_points_every_command_to_its_guide() -> None:
-    readme = docs()["README.md"]
-    start = readme.index("## Commands\n")
-    section = readme[start : readme.index("\n## ", start)]
-    named = set(re.findall(r"`([a-z]+(?:-to-[a-z]+)?)`", section))
-    assert named >= set(COMMANDS)
-    assert {name for name in named if "-to-" in name} <= set(COMMANDS)
+    section = github_sections(docs()["README.md"])["commands"]
+    pointed: set[str] = set()
+    for item in re.split(r"^- ", section, flags=re.MULTILINE)[1:]:
+        guides = [linked_text(target) for target in re.findall(r"\]\(([^)\s]+)\)", item)]
+        for command in re.findall(r"`([a-z]+(?:-to-[a-z]+)?)`", item):
+            assert command in COMMANDS, f"README.md: no command {command}"
+            named = re.compile(rf"`{command}\b|md-doc-converter {command}\b")
+            guided = any(named.search(guide) for guide in guides)
+            assert guided, f"README.md: {command} has no link to a guide that names it"
+            pointed.add(command)
+    assert pointed == set(COMMANDS)
 
 
 def test_the_readme_links_to_files_by_their_address_on_github() -> None:
     # The README is also the package's PyPI page, where a link relative to the repository leads
     # nowhere. So it links to a file on GitHub, which rumdl does not follow: this test checks the
     # link as rumdl checks a relative one, that the file is tracked and has the named heading.
-    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    files = project["project"]["urls"]["Repository"] + "/blob/main/"
+    files = repository_files()
     tracked = set(
         subprocess.run(
             ["git", "ls-files"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
@@ -154,7 +183,7 @@ def test_the_readme_links_to_files_by_their_address_on_github() -> None:
             path, _, anchor = target.removeprefix(files).partition("#")
             assert path in tracked, f"README.md: {target} names no tracked file"
             text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
-            assert not anchor or anchor in github_anchors(text), f"README.md: no heading {target}"
+            assert not anchor or anchor in github_sections(text), f"README.md: no heading {target}"
             linked.append(path)
     assert linked, "README.md links to no file of the repository: update the docs or this test"
 
