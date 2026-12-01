@@ -625,7 +625,7 @@ def collect_directory(
                     _leave_out(directory / e)
 
         if order_file.is_file():
-            lines = order_file.read_text(encoding="utf-8").splitlines()
+            lines = order_file.read_text(encoding="utf-8-sig").splitlines()
             order = [line.strip() for line in lines if line.strip()]
             # Build lookup: stem -> actual entry name. A directory owns its stem
             # so a same-stem title page (topic.md beside topic/) stays with it.
@@ -647,10 +647,10 @@ def collect_directory(
         return sorted(entries)
 
     def _read_md(file_path: Path) -> _CollectedMarkdown:
-        """Read a markdown file and run all transforms."""
+        """Read a Markdown file and run all transforms."""
         active().status(f"preparing {shown(file_path)}")
         active().detail(f"reading {shown(file_path)}")
-        content = file_path.read_text(encoding="utf-8")
+        content = file_path.read_text(encoding="utf-8-sig")
         document = _prepare_document(content, source_path=str(file_path), stats=stats, embed=embed)
         # Windows names a file in any case, so links find it whatever case they spell.
         return _CollectedMarkdown(os.path.normcase(os.path.normpath(file_path)), document)
@@ -1043,7 +1043,7 @@ def prepare_markdown(
         )
         print_stats(stats)
     else:
-        text = source.read_text(encoding="utf-8")
+        text = source.read_text(encoding="utf-8-sig")
         document = preprocess(
             text, source_path=str(source), stats=stats, single_file=True, embed=embed
         )

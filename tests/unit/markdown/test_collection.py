@@ -88,6 +88,14 @@ def test_a_page_that_order_lists_twice_is_read_once(tmp_path: Path) -> None:
     assert collected_titles(docs) == ["Setup", "Usage"]
 
 
+def test_an_order_file_with_a_byte_order_mark_keeps_its_order(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    write_tree(docs, {"alpha.md": "# Alpha\n", "zulu.md": "# Zulu\n"})
+    (docs / ".order").write_text("zulu\nalpha\n", encoding="utf-8-sig")
+
+    assert collected_titles(docs) == ["Zulu", "Alpha"]
+
+
 @pytest.fixture
 def ignoring_case(monkeypatch: pytest.MonkeyPatch) -> None:
     """Find a file by its name in any case, as the file systems of macOS and Windows do."""

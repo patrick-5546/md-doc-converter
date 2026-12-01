@@ -452,6 +452,20 @@ def test_wiki_macros_go_without_moving_lines_or_blank_lines_in_code(convert: Con
     assert "pass\n\n\n" in re.sub(r"<[^>]+>", "", html)
 
 
+@pytest.mark.parametrize("folder", [False, True], ids=["file", "folder"])
+def test_a_byte_order_mark_does_not_keep_the_macro_on_the_first_line(
+    tmp_path: Path, folder: bool
+) -> None:
+    # Some Windows editors save UTF-8 with a byte-order mark, which GitHub ignores.
+    source = tmp_path / "page.md"
+    source.write_text("[[_TOC_]]\n\n# Page\n", encoding="utf-8-sig")
+
+    blocks = preprocess.prepare_markdown(tmp_path if folder else source).document["blocks"]
+
+    assert isinstance(blocks, list)
+    assert [block["t"] for block in blocks if isinstance(block, dict)] == ["Header"]
+
+
 def test_html_comments_are_left_out_but_code_and_preformatted_text_keep_theirs(
     convert: Convert,
 ) -> None:
