@@ -3661,6 +3661,71 @@ def test_libreoffice_output_that_is_not_utf_8_fails_only_the_drawings(
     assert report.status("checks") == "applied"
 
 
+@pytest.mark.parametrize(
+    ("missing", "programs", "pronoun"),
+    [
+        pytest.param({"libreoffice"}, "LibreOffice is not installed", "it", id="libreoffice"),
+        pytest.param(
+            {"libreoffice", "pdftocairo", "pdfinfo", "pdftotext"},
+            "LibreOffice and Poppler's pdftocairo and pdfinfo are not installed",
+            "them",
+            id="libreoffice-and-poppler",
+        ),
+    ],
+)
+def test_a_missing_program_is_one_warning_that_the_summary_does_not_count(
+    missing: set[str],
+    programs: str,
+    pronoun: str,
+    convert: Converter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def poppler(command: str) -> str | None:
+        return None if command in missing else f"/test/{command}"
+
+    monkeypatch.setattr(
+        executables, "libreoffice", lambda: None if "libreoffice" in missing else "/test/soffice"
+    )
+    monkeypatch.setattr(executables, "poppler", poppler)
+    # The body's drawings convert in the background, and the note's when it is published.
+    notes = ET.Element(W + "footnotes")
+    ET.SubElement(notes, W + "footnote", {W + "id": "1"}).append(image("noted"))
+    note_relations = (
+        f'<Relationships xmlns="{_ooxml.PACKAGE_REL[1:-1]}"><Relationship Id="noted" '
+        f'Type="{R[1:-1]}/image" Target="media/fourth.emf"/></Relationships>'
+    )
+    result, report, warnings = convert.reported(
+        [image("first"), image("second"), image("wmf"), _noted(paragraph("Text"), 1)],
+        relations=(
+            ("first", "image", "media/first.emf", "Internal"),
+            ("second", "image", "media/second.emf", "Internal"),
+            ("wmf", "image", "media/third.wmf", "Internal"),
+            ("notes", "footnotes", "footnotes.xml", "Internal"),
+        ),
+        media={
+            "first.emf": synthetic_emf(1),
+            "second.emf": synthetic_emf(2),
+            "third.wmf": b"synthetic WMF",
+            "fourth.emf": synthetic_emf(4),
+        },
+        extras={
+            "word/footnotes.xml": _ooxml.word_xml_bytes(notes),
+            "word/_rels/footnotes.xml.rels": note_relations.encode(),
+        },
+    )
+    assert warnings == (
+        f"docx-to-md: warning: {programs}, so EMF and WMF drawings are published as they are, "
+        f"which browsers do not show; md-doc-converter doctor says how to install {pronoun}\n"
+    )
+    # Each drawing's line is a detail, which only --verbose shows.
+    assert f"image-conversion: third.wmf: published as WMF: {programs}" in report.findings
+    assert f"image-conversion: fourth.emf: published as EMF: {programs}" in report.findings
+    assert report.issues() == []
+    assert "](.images/Synthetic%20Guide/first.emf)" in result
+    assert "](.images/Synthetic%20Guide/third.wmf)" in result
+    assert "[^1]: ![Diagram](.images/Synthetic%20Guide/fourth.emf)" in result
+
+
 def test_wmf_drawings_are_converted_like_emf(
     convert: Converter, monkeypatch: pytest.MonkeyPatch
 ) -> None:

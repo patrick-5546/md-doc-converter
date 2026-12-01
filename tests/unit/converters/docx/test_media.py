@@ -139,8 +139,9 @@ class FakeDrawingTools:
         return [Path(source).stem for source in call[call.index("--outdir") + 2 :]]
 
 
-# Each drawing's result, as text, or a PNG, and the findings about its conversion, by name.
-Results = dict[str, tuple[str | bytes, list[str]]]
+# Each drawing's result, as text, a PNG's bytes or the programs that are not installed, and the
+# findings about its conversion, by name.
+Results = dict[str, tuple[str | bytes | _media.NotInstalled, list[str]]]
 Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 
 
@@ -148,7 +149,8 @@ Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 def convert(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Convert:
     """Convert one synthetic drawing per name in *outputs* with the native tools faked;
     *missing* names tools that are not installed, and *failing* makes LibreOffice's run fail
-    after its exports. Return each result, as text or a PNG's bytes, and the fakes."""
+    after its exports. Return each result, as text, a PNG's bytes or the programs that are not
+    installed, and the fakes."""
 
     def run(
         outputs: dict[str, Outputs], *, missing: Collection[str] = (), failing: bool = False
@@ -495,25 +497,26 @@ def test_a_failed_conversion_affects_only_its_drawing(
 
 def test_missing_office_is_a_clear_conditional_failure(convert: Convert) -> None:
     results, tools = convert({"a": {}, "b": {}}, missing=("libreoffice", "soffice"))
-    for result, findings in results.values():
-        assert isinstance(result, str)
-        assert "requires LibreOffice" in result
-        assert findings == []
+    assert results == {name: (_media.NotInstalled("LibreOffice", 1), []) for name in ("a", "b")}
     assert tools.calls == []
 
 
 @pytest.mark.parametrize(
-    ("missing", "tools"),
+    ("missing", "programs"),
     [
-        pytest.param(("pdftocairo",), "pdftocairo and pdfinfo", id="no-poppler"),
-        pytest.param(("pdfinfo",), "pdfinfo", id="no-pdfinfo"),
+        pytest.param(
+            ("pdftocairo",),
+            _media.NotInstalled("Poppler's pdftocairo and pdfinfo", 2),
+            id="no-poppler",
+        ),
+        pytest.param(("pdfinfo",), _media.NotInstalled("Poppler's pdfinfo", 1), id="no-pdfinfo"),
     ],
 )
 def test_missing_poppler_is_a_clear_conditional_failure(
-    missing: tuple[str, ...], tools: str, convert: Convert
+    missing: tuple[str, ...], programs: _media.NotInstalled, convert: Convert
 ) -> None:
     results, fakes = convert({"a": {}}, missing=missing)
-    assert results == {"a": (f"EMF conversion requires Poppler's {tools}; other images do not", [])}
+    assert results == {"a": (programs, [])}
     assert fakes.calls == []
 
 

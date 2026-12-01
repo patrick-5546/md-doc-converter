@@ -50,7 +50,9 @@ tell how each part works.
   `console.active().warning(message, kind=..., where=...)`. Word conversion
   reports with `report.warn` or `report.skipped`, giving the warning's kind and
   its section: `word` or `markdown`, the summary's two parts, or `detail`, which
-  only `--verbose` shows.
+  only `--verbose` shows. A program that it needs and that is not installed,
+  such as LibreOffice, is warned about once, with `report.warn` and no kind,
+  outside the summary.
 - **Packaged files:** adding, renaming or removing a file in `assets/` also
   changes `ASSETS` in `tests/unit/test_package.py` and the wheel check in
   `.github/workflows/ci.yml`.

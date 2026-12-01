@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import override
 from xml.etree import ElementTree as ET
@@ -558,9 +559,21 @@ def _size_in_points(path: Path) -> None:
     path.write_text(text[: start.start()] + tag + text[start.end() :], encoding="utf-8", newline="")
 
 
-# A converted drawing's SVG, or its PNG, or why it could not be converted, and notes on the
-# conversion.
-VectorResult = tuple[bytes | str, list[str]]
+@dataclass(frozen=True)
+class NotInstalled:
+    """The programs that converting drawings needs and that are not installed, as a phrase such
+    as "LibreOffice and Poppler's pdfinfo", and how many they are."""
+
+    programs: str
+    count: int
+
+    def __str__(self) -> str:
+        return f"{self.programs} {'is' if self.count == 1 else 'are'} not installed"
+
+
+# A converted drawing's SVG, or its PNG, or why it could not be converted, which is NotInstalled
+# when a program that the conversion needs is missing; and notes on the conversion.
+VectorResult = tuple[bytes | str | NotInstalled, list[str]]
 # The notes: the drawing could not be cut from LibreOffice's page, or it is published as a PNG,
 # which the Markdown shows; or its words could not be kept searchable, a detail.
 _WHOLE_PAGE = "kept LibreOffice's whole page around the drawing"
@@ -977,18 +990,19 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
     One LibreOffice run with one profile exports every drawing as a tagged PDF; Poppler turns
     each into an SVG with pdftocairo, finds its frame with pdfinfo and its words with pdftotext.
     Each <use> element of an SVG, which Azure DevOps wikis remove, is then replaced by a copy of
-    what it shows.
+    what it shows. Without LibreOffice, pdftocairo or pdfinfo, no drawing converts, and each
+    result names every one of them that is not installed.
     """
     office = executables.libreoffice()
     cairo, info = executables.poppler("pdftocairo"), executables.poppler("pdfinfo")
-    if office is None:
-        missing = "EMF conversion requires LibreOffice/soffice; other images do not"
-        return {name: (missing, []) for name in drawings}
-    if cairo is None or info is None:
-        tools = " and ".join(
+    if office is None or cairo is None or info is None:
+        poppler = [
             name for name, path in (("pdftocairo", cairo), ("pdfinfo", info)) if path is None
-        )
-        missing = f"EMF conversion requires Poppler's {tools}; other images do not"
+        ]
+        programs = ["LibreOffice"] if office is None else []
+        if poppler:
+            programs.append(f"Poppler's {' and '.join(poppler)}")
+        missing = NotInstalled(" and ".join(programs), len(poppler) + (office is None))
         return {name: (missing, []) for name in drawings}
     pdftotext = executables.poppler("pdftotext")
     sources, pdfs, svgs = work / "sources", work / "pdf", work / "svg"
@@ -1132,8 +1146,10 @@ class ImageStager:
                 self._vectors.setdefault(digest, (data, suffix))
                 if name in shown:
                     background.setdefault(digest, (data, suffix))
-        self._converted: dict[str, bytes | str] = {}
+        self._converted: dict[str, bytes | str | NotInstalled] = {}
         self._findings: dict[str, list[str]] = {}
+        # Whether the programs that are not installed have been named, which happens once.
+        self._missing_reported = False
         # Each image's published name, or None for one that is not published.
         self._published: dict[str, PurePosixPath | None] = {}
         self._names: set[str] = set()
@@ -1276,6 +1292,23 @@ class ImageStager:
                 report.warn(f"{preferred.as_posix()}: {message}", kind=kind, section="markdown")
             else:
                 report.warn(f"{preferred.as_posix()}: {message}", section="detail")
+        if isinstance(cached, NotInstalled):
+            if not self._missing_reported:
+                self._missing_reported = True
+                # A warning without a kind, which the summary does not count, since the missing
+                # programs are no problem in the document.
+                report.warn(
+                    f"{cached}, so EMF and WMF drawings are published as they are, which "
+                    "browsers do not show; md-doc-converter doctor says how to install "
+                    + ("it" if cached.count == 1 else "them")
+                )
+            report.skipped(
+                "image-conversion",
+                f"published as {label}: {cached}",
+                f"{preferred.as_posix()}: published as {label}: {cached}",
+                section="detail",
+            )
+            return None
         if isinstance(cached, str):
             report.skipped(
                 "image-conversion",
