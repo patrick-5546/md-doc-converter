@@ -64,9 +64,8 @@ def transform_outside_inline_code(text: str, transform: Callable[[str], str]) ->
 
 def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
     """Apply *transform* to the Markdown of *text* outside code, as Pandoc's Markdown reader
-    reads it: to each run of consecutive lines that markdown_prose_lines(text, html=True)
-    returns, outside the run's inline code spans. A run also ends before each further item of a
-    list, since Pandoc ends a code span there."""
+    reads it: to each run of prose lines, outside its inline code spans. A run also ends before
+    each further item of a list, since Pandoc ends a code span there."""
     prose, items = _scan(text, html=True)
     parts: list[str] = []
     run: list[str] = []
@@ -173,7 +172,7 @@ def _scan(markdown: str, *, html: bool) -> tuple[set[int], set[int]]:
         while list_indents and indentation < list_indents[-1] - 2:
             list_indents.pop()
         # An HTML block is indented by at most three spaces, so indented code may hold what
-        # would open one, such as <?php or <!--.
+        # would open one, such as <?php.
         code_indent = (list_indents[-1] if list_indents else 0) + 4
         if indentation >= code_indent and (blank or indented_code):
             indented_code = True

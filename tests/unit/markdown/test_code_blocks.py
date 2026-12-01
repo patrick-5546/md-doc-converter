@@ -81,8 +81,8 @@ def test_prepared_code_blocks_are_the_ones_github_shows(pandoc: str) -> None:
     assert code_blocks(prepared, READER, pandoc) == code_blocks(FENCES, "gfm", pandoc)
 
 
-# Code that preparing once edited as prose: bit notation that would define a link, a wiki macro
-# line, and brackets that read as a reference link.
+# Code that preparing edits in prose: bit notation that would define a link, a wiki macro line,
+# and brackets that read as a reference link.
 CODE = "[1:0]: Mode\n[[_TOC_]]\nx = a[i][j]"
 
 

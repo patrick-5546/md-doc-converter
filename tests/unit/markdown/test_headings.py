@@ -132,8 +132,7 @@ def test_gfm_heading_ids_match_pandoc(pandoc: str) -> None:
 def test_dashes_dots_and_quotes_stay_as_typed_and_give_githubs_heading_ids(
     pandoc: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # GitHub's IDs for these headings. Pandoc's smart punctuation, which GitHub does not have,
-    # made dashes of the hyphens, which an ID leaves out, as in setup--quick.
+    # GitHub's IDs for these headings.
     markdown = (
         '# Setup -- quick\n# A---B\n# Wait... what\n# It\'s "quoted"\n\n'
         "See [the setup](#setup----quick) and run it with --verbose.\n"

@@ -240,9 +240,8 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
 
     Such a line, list item or block quote defines the label 1:0, and Pandoc then links every
     [1:0] in the document. So does the text that starts a block-level HTML element, such as
-    <td>[1:0]: Mode</td>, which Pandoc reads as Markdown, though GitHub shows that cell as
-    written. \[1:0\] shows the same text and defines nothing. Code, which would show the
-    backslashes, is left as it is.
+    <td>[1:0]: Mode</td>, which Pandoc reads as Markdown. \[1:0\] shows the same text and
+    defines nothing. Code, which would show the backslashes, is left as it is.
     """
 
     def _sub(m: re.Match[str]) -> str:
@@ -276,12 +275,11 @@ def warn_broken_images(
 ) -> None:
     """Warn, once each, about the images whose local file is missing, and those whose data URI
     holds no data, which render blank, such as the data:image/x-emf;base64... that MarkItDown
-    writes for an image, or base64 data that is truncated or not base64. Data that is not
-    base64, such as an SVG image's URL-encoded text, is reported only when it is empty.
+    writes for an image. Data that is not base64, such as an SVG image's URL-encoded text, is
+    reported only when it is empty.
 
     It runs before resolve_relative_paths, so local paths are still relative to *source_path*'s
-    folder. On Windows, an image on a share other than the input's is not looked at, and the
-    embedder reports it.
+    folder.
     """
     source_dir = Path(source_path).parent if source_path else Path()
     warned_files: set[str] = set()
@@ -658,12 +656,7 @@ def collect_directory(
     ) -> list[_CollectedMarkdown]:
         """Recursively collect Markdown content from *directory*.
 
-        The page named after a folder among the entries that it reads, such as
-        ``topic.md`` beside ``topic/``, is that folder's title page, and stays a
-        page if the folder is skipped. If *title_content* is provided, it is
-        used as the title page. Otherwise, a directory without a ``.order``
-        file uses its first file as the title page; a ``.order`` file keeps its
-        listed order.
+        If *title_content* is provided, it is used as the title page.
         """
         explicit_order = (directory / ".order").is_file()
         parts: list[_CollectedMarkdown] = []

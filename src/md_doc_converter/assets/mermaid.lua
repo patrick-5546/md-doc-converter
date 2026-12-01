@@ -14,8 +14,7 @@
 -- it was rendered, or reach addresses inside the network.
 
 local IMAGE_CLASS = "mermaid-diagram"
--- In Markdown input, mmdc ends a diagram at the first line that ends with three backticks or
--- colons, in any mix, so a diagram with such a line renders on its own.
+-- In Markdown input, mmdc ends a diagram at the first line ending in three backticks or colons.
 local FENCE_END = "[`:][`:][`:][ \t]*\n"
 -- The alt text for each type of diagram, which Mermaid names in its SVG's aria-roledescription.
 local DIAGRAM_TYPES = {

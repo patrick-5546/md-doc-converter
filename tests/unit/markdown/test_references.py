@@ -356,7 +356,6 @@ def test_bit_ranges_starting_html_block_text_are_escaped() -> None:
 def test_a_lone_backtick_leaves_bit_notation_in_a_later_block_escaped(
     blocks: str, rendered: Render
 ) -> None:
-    # Taken as the ends of one code span, the two backticks hid the definition between them.
     source = f"{blocks}\nThe field [1:0] is set.\n"
     assert rendered(preprocess.preprocess(source)).links == []
 
@@ -372,7 +371,6 @@ def test_a_lone_backtick_leaves_bit_notation_in_a_later_block_escaped(
 def test_indented_code_that_opens_html_leaves_the_rest_of_the_page_prepared(
     code: str, rendered: Render, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # An HTML block is indented by at most three spaces, so these open no raw HTML.
     source = f"{code}\n[[_TOC_]]\n\n- [1:0]: Mode\n\nThe field [1:0] is set, and see [old][ref].\n"
 
     output = rendered(preprocess.preprocess(source, "page.md"))

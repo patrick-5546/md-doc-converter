@@ -14,9 +14,8 @@ completes, but not of pandoc's ``--to=json`` runs; and writes the files that the
   displayed; and otherwise writes a placeholder PDF, as the PDF printer would;
 - npm installs the package files that rendering reads, with the scripts of mermaid-cli's mmdc
   and Puppeteer's command line;
-- mmdc finds the diagrams in Markdown as mermaid-cli does, each ending at the first line that
-  ends with three backticks or colons; writes each diagram's text as its SVG, or a diagram that
-  is SVG as it is; and fails on a diagram that contains ``FAIL``;
+- mmdc finds the diagrams in Markdown as mermaid-cli does; writes each diagram's text as its SVG,
+  or a diagram that is SVG as it is; and fails on a diagram that contains ``FAIL``;
 - puppeteer installs a browser executable.
 
 Setting ``FAKE_TOOL_FAIL`` to a tool's name makes its other calls exit with status 3, unrecorded.

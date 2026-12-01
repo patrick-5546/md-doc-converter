@@ -1108,7 +1108,7 @@ def test_an_escaped_pipe_in_table_math_reads_as_pandocs_gfm_reader_reads_it(pand
         f"--lua-filter={asset_path('gfm-math.lua')}",
     )
     assert elements(ours, "Math") == elements(read("--from=gfm"), "Math")
-    # Before katex.lua replaces the math with HTML, and before gfm-math.lua reads math code.
+    # Before gfm-math.lua reads math code.
     assert defaults.index("table-code-pipes.lua") < defaults.index("gfm-math.lua")
 
 
