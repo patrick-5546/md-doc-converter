@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import unicodedata
 from collections.abc import Callable, Collection
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from xml.etree import ElementTree as ET
@@ -811,6 +812,32 @@ def test_an_image_is_written_only_as_a_file_of_its_own_in_the_images_folder(
     finally:
         stager.close()
     assert written == []
+
+
+@pytest.mark.parametrize(
+    ("name", "published"),
+    [
+        pytest.param("café.png", "café-2.png", id="decomposed"),
+        pytest.param("CAFÉ.PNG", "CAFÉ-2.PNG", id="decomposed-upper-case"),
+    ],
+)
+def test_image_names_that_differ_only_in_unicode_normalization_do_not_collide(
+    name: str, published: str, tmp_path: Path
+) -> None:
+    # macOS takes é as one character and as an e with a combining accent for one file name.
+    composed = PurePosixPath(unicodedata.normalize("NFC", "café.png"))
+    decomposed = PurePosixPath(unicodedata.normalize("NFD", name))
+    stager = _media.ImageStager(tmp_path, _package({}))
+    report = TransformReport()
+    try:
+        first = stager.publish("part:a", b"first", composed, report)
+        second = stager.publish("part:b", b"second", decomposed, report)
+    finally:
+        stager.close()
+    expected = PurePosixPath(unicodedata.normalize("NFD", published))
+    assert (first, second) == (composed, expected)
+    assert (stager.root / composed).read_bytes() == b"first"
+    assert (stager.root / expected).read_bytes() == b"second"
 
 
 def test_svg_css_resource_fragments_must_exist(tmp_path: Path) -> None:

@@ -1092,6 +1092,12 @@ def media_name(part: str, folder: str) -> PurePosixPath:
     return name.relative_to(folder) if name.is_relative_to(folder) else name
 
 
+def _name_key(name: PurePosixPath) -> str:
+    """*name* as macOS compares file names, ignoring case, as Windows does too, and Unicode
+    normalization, which writes é as one character or as e and a combining accent."""
+    return unicodedata.normalize("NFC", name.as_posix()).casefold()
+
+
 class ImageStager:
     """Publish each distinct image once under a unique name, converting EMF/WMF to SVG, or to
     PNG where its SVG would be too large.
@@ -1229,7 +1235,7 @@ class ImageStager:
 
     def _unique(self, preferred: PurePosixPath, report: TransformReport) -> PurePosixPath:
         name, ordinal = preferred, 1
-        while name.as_posix().casefold() in self._names:
+        while _name_key(name) in self._names:
             ordinal += 1
             name = preferred.with_name(f"{preferred.stem}-{ordinal}{preferred.suffix}")
         if name != preferred:
@@ -1237,7 +1243,7 @@ class ImageStager:
                 f"Image name {preferred.as_posix()} is already used; published as {name}",
                 section="detail",
             )
-        self._names.add(name.as_posix().casefold())
+        self._names.add(_name_key(name))
         return name
 
     def _convert(
