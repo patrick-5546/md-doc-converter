@@ -1,6 +1,6 @@
 # The renderer hands Pandoc the document that it prepared, as Pandoc JSON. It read the
 # Markdown with markdown/document.py's READER:
-# markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers
+# markdown-implicit_figures-yaml_metadata_block-smart+gfm_auto_identifiers
 from: json
 toc-depth: 6
 # The HTML has LF line endings on Windows too.

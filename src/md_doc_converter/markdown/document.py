@@ -12,7 +12,7 @@ from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.console import active, shown
 from md_doc_converter.markdown.headings import Heading, collect_headings
 
-READER = "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers"
+READER = "markdown-implicit_figures-yaml_metadata_block-smart+gfm_auto_identifiers"
 TargetTransform = Callable[[str, bool], str]
 
 

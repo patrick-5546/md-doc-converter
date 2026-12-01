@@ -30,16 +30,12 @@ from md_doc_converter.__main__ import main
 from md_doc_converter.converters import csv as csv_to_md
 from md_doc_converter.converters import excel as excel_to_csv
 from md_doc_converter.converters import packages
+from md_doc_converter.markdown.document import READER
 from md_doc_converter.markdown.tables import literal_cell, table_row
 from tests.support.packages import damage
 
 # The tables must read the same with a GFM reader and with the renderer's.
-READERS = [
-    pytest.param("gfm+raw_html", id="gfm"),
-    pytest.param(
-        "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers", id="renderer"
-    ),
-]
+READERS = [pytest.param("gfm+raw_html", id="gfm"), pytest.param(READER, id="renderer")]
 
 
 class TableContents(HTMLParser):

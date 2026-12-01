@@ -20,6 +20,7 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx import validation as _validation
+from md_doc_converter.markdown.document import READER
 from md_doc_converter.pandoc import JSONValue
 
 
@@ -203,11 +204,7 @@ def link_titles(value: JSONValue) -> list[str]:
     return []
 
 
-@pytest.mark.parametrize(
-    "reader",
-    ["gfm", "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers"],
-    ids=["gfm", "renderer"],
-)
+@pytest.mark.parametrize("reader", ["gfm", READER], ids=["gfm", "renderer"])
 @given(title=st.text(st.characters(categories=("L", "M", "N", "P", "S", "Zs")), min_size=1))
 def test_any_word_screen_tip_reads_back_as_the_link_title(
     reader: str, title: str, pandoc: str

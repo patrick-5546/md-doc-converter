@@ -95,6 +95,8 @@ error.
 Rendering reads Markdown with Pandoc, and prepares it so that Pandoc reads it
 as GitHub shows it:
 
+- Text shows as typed: `--` and `...` stay as they are, rather than becoming a
+  dash and an ellipsis, and straight quotes stay straight.
 - Heading IDs are GitHub's, the same that Word conversion writes. In a folder,
   links between files lead to the right heading of the combined document, even
   among repeated headings. A link can also lead to an HTML anchor, such as

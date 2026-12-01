@@ -33,8 +33,8 @@ EMBEDDED = "data:image/png;base64," + base64.b64encode(PNG).decode("ascii")
 
 
 def test_words_quotes_reach_the_html_as_the_author_typed_them(tmp_path: Path, pandoc: str) -> None:
-    # Pandoc reads the prepared document as parsed; written back to Markdown, the left quote of
-    # "Set to \u20181\u20191:" would read back as a right one.
+    # Pandoc reads the prepared document as parsed; written back to Markdown and read again with
+    # smart punctuation, the left quote of "Set to \u20181\u20191:" became a right one.
     text = "Set to \u20181\u20191: on."
     source = tmp_path / "input.md"
     source.write_text(f"# Bits\n\n{text} See [bits](#bits).\n", encoding="utf-8")

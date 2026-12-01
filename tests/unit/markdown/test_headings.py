@@ -12,6 +12,7 @@ from unittest import mock
 import pytest
 
 from md_doc_converter.markdown import preprocess
+from md_doc_converter.markdown.document import READER as RENDERER_READER
 from md_doc_converter.markdown.document import MarkdownDocument
 from md_doc_converter.markdown.headings import (
     HeaderBlock,
@@ -22,8 +23,6 @@ from md_doc_converter.markdown.headings import (
 )
 from md_doc_converter.pandoc import JSONValue
 from tests.support import documents
-
-RENDERER_READER = "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers"
 
 
 def header(level: int, identifier: str, text: str) -> HeaderBlock:
@@ -128,6 +127,31 @@ def test_gfm_heading_ids_match_pandoc(pandoc: str) -> None:
         "formatted-text-link",
     ]
     assert actual[-1].text == "Formatted Text Link"
+
+
+def test_dashes_dots_and_quotes_stay_as_typed_and_give_githubs_heading_ids(
+    pandoc: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # GitHub's IDs for these headings. Pandoc's smart punctuation, which GitHub does not have,
+    # made dashes of the hyphens, which an ID leaves out, as in setup--quick.
+    markdown = (
+        '# Setup -- quick\n# A---B\n# Wait... what\n# It\'s "quoted"\n\n'
+        "See [the setup](#setup----quick) and run it with --verbose.\n"
+    )
+
+    document = MarkdownDocument(markdown, pandoc=pandoc)
+    html = documents.convert(
+        pandoc, preprocess.preprocess(markdown, source_path="page.md"), "html5"
+    )
+
+    assert document.headings == [
+        Heading(1, "setup----quick", "Setup -- quick"),
+        Heading(1, "a---b", "A---B"),
+        Heading(1, "wait-what", "Wait... what"),
+        Heading(1, "its-quoted", 'It\'s "quoted"'),
+    ]
+    assert "run it with --verbose." in html
+    assert "broken anchor" not in capsys.readouterr().err
 
 
 def test_renderer_reader_honors_explicit_heading_ids(pandoc: str) -> None:
