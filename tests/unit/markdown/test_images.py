@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -153,6 +154,24 @@ def test_images_are_embedded_from_the_repository_or_the_folder_holding_the_input
     source = pages if kind == "folder" else pages / "page.md"
     holder = project if git else source.parent.resolve()
     assert preprocess.image_root(source) == holder.resolve()
+
+
+if sys.platform == "darwin":
+    # macOS's file system ignores case, so a path typed in another case names the same folder.
+
+    def test_images_are_embedded_from_a_repository_whose_name_is_typed_in_another_case(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        project = tmp_path / "Project"
+        (project / "docs").mkdir(parents=True)
+        subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+        (project / "docs" / "page.md").write_text("![chart](chart.png)\n", encoding="utf-8")
+        (project / "docs" / "chart.png").write_bytes(b"chart")
+
+        prepared = preprocess.prepare_markdown(tmp_path / "project" / "docs" / "page.md")
+
+        assert capsys.readouterr().err == ""
+        assert list(prepared.images.values()) == ["Y2hhcnQ="]
 
 
 def test_images_shown_by_url_are_downloaded_once_each(

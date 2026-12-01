@@ -919,8 +919,19 @@ def image_root(source: Path) -> Path:
     folder, or a folder's parent, which holds the folder's title page and the images that
     docx-to-md writes beside it.
     """
-    top = _git_toplevel(source if source.is_dir() else source.parent)
-    return top if top is not None else source.parent.resolve()
+    folder = source if source.is_dir() else source.parent
+    top = _git_toplevel(folder)
+    if top is None:
+        return source.parent.resolve()
+    resolved = folder.resolve()
+    if resolved.is_relative_to(top):
+        return top
+    # Git spells the work tree as the disk does, and the images' paths as *source* does: on a
+    # file system that ignores case, such as macOS's, the two may differ in case.
+    identity = _identity(top)
+    return next(
+        (parent for parent in (resolved, *resolved.parents) if _identity(parent) == identity), top
+    )
 
 
 class ImageEmbedder:
