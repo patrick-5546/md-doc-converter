@@ -210,10 +210,8 @@ in the development guide.
   needs on your distribution. On hosts that restrict unprivileged user
   namespaces, such as Ubuntu 23.10 and later, Chrome's sandbox needs that
   restriction lifted (`kernel.apparmor_restrict_unprivileged_userns=0`).
-- On Windows, a link or image target in Markdown names a local file by its
-  path, relative or absolute, with slashes: `../images/chart.png` or
-  `/C:/docs/images/chart.png`, as a `file:///C:/docs/images/chart.png` URL
-  does.
+- On Windows, a link or image target in Markdown names a file by its relative
+  path, with slashes: `../images/chart.png`.
 
 ## Development
 
