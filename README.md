@@ -47,8 +47,7 @@ work too when they run Python 3.15. On a network that allows only a package
 mirror, see [Package mirrors](#package-mirrors).
 
 Install Node.js for rendering, and optionally LibreOffice and Poppler, from your
-distribution's packages; [nvm](https://github.com/nvm-sh/nvm) also installs
-Node.js without root. On macOS, install them with
+distribution's packages. On macOS, install them with
 [Homebrew](https://brew.sh/):
 
 ```sh
