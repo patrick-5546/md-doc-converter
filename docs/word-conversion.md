@@ -245,10 +245,6 @@ converted spec.docx -> spec.md: 25 tables, 16 image references, 40 Word bookmark
 The summary quotes nothing from the document: to report a problem without
 sharing the document, share the summary, not the warnings, which can quote it.
 
-A program that the conversion needs and that is not installed, such as
-LibreOffice for EMF and WMF drawings, gets one warning, which the summary does
-not count: it is no problem in the document.
-
 `--verbose` also shows the details that worked out, such as an image published
 under another name because its own was taken, and the status of each transform,
 such as `fields` or `tables`: `applied`, `partial`, `not applied`, `not needed`
