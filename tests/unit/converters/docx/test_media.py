@@ -1017,7 +1017,7 @@ XHTML_DTD = (
     ],
 )
 def test_svgs_with_script_are_refused(svg: str) -> None:
-    with pytest.raises(_models.ConversionError, match=r"SVG contains script"):
+    with pytest.raises(_media.UnsafeSvgError, match=r"SVG contains script"):
         _media.validate_svg_bytes(svg.encode(), "drawing.svg")
 
 
@@ -1028,7 +1028,53 @@ def test_an_svg_with_a_stylesheet_instruction_is_refused() -> None:
         b'<?xml-stylesheet type="text/xsl" href="drawing.xsl"?>'
         b'<svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>'
     )
-    with pytest.raises(_models.ConversionError, match=r"SVG contains script"):
+    with pytest.raises(_media.UnsafeSvgError, match=r"SVG contains script"):
+        _media.validate_svg_bytes(svg, "drawing.svg")
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        pytest.param(
+            b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect></svg>',
+            id="error-after-a-script",
+        ),
+        pytest.param(
+            '<?xml version="1.0" encoding="Shift_JIS"?>'
+            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'.encode(
+                "shift_jis"
+            ),
+            id="multi-byte-encoding",
+        ),
+        pytest.param(
+            b'<?xml version="1.0" encoding="x-made-up"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+            id="unknown-encoding",
+        ),
+    ],
+)
+def test_an_svg_that_cannot_be_read_could_run_a_script(svg: bytes) -> None:
+    # A browser runs a script that comes before an SVG's first error, and reads encodings that
+    # ElementTree cannot.
+    with pytest.raises(_media.UnsafeSvgError, match=r"Invalid SVG"):
+        _media.validate_svg_bytes(svg, "drawing.svg")
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        pytest.param(
+            b'<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>',
+            id="html-root",
+        ),
+        pytest.param(
+            b'<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><rect id="a"/>'
+            b"<script>alert(1)</script></svg>",
+            id="duplicate-identities",
+        ),
+    ],
+)
+def test_another_fault_does_not_hide_a_script(svg: bytes) -> None:
+    with pytest.raises(_media.UnsafeSvgError, match=r"SVG contains script"):
         _media.validate_svg_bytes(svg, "drawing.svg")
 
 

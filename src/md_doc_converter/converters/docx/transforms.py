@@ -588,8 +588,10 @@ def publish_images(
     report: TransformReport,
 ) -> ImageCounts:
     """Publish each picture once, under its Word name, and show it by its published path,
-    with its alt text and without Word's display size."""
+    with its alt text and without Word's display size; a picture that is not published is
+    left out."""
     counts = ImageCounts()
+    unpublished: set[int] = set()
     for element in _tree.walk(blocks):
         if element["t"] != "Image":
             continue
@@ -604,11 +606,16 @@ def publish_images(
         image = prepared.images.get(source.name)
         if image is None:
             published = stager.publish_data("", data, report, source.suffix)
-            alt_text: str | None = _tree.stringify(content[1]).strip()
         else:
             published = stager.publish(
                 "part:" + image.part, data, _media.media_name(image.part, media_folder), report
             )
+        if published is None:
+            unpublished.add(id(element))
+            continue
+        if image is None:
+            alt_text: str | None = _tree.stringify(content[1]).strip()
+        else:
             alt_text = image.alt_text
             if image.from_caption:
                 report.applied("images", _CAPTIONED)
@@ -624,6 +631,8 @@ def publish_images(
         alt: list[JSONValue] = [_tree.string(alt_text)] if alt_text else []
         target: list[JSONValue] = [_media.image_url(published, paths), ""]
         content[0], content[1], content[2] = _tree.attributes(), alt, target
+    if unpublished:
+        _tree.rewrite(blocks, inline=lambda inline: [] if id(inline) in unpublished else [inline])
     return counts
 
 

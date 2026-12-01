@@ -2772,6 +2772,42 @@ def test_a_word_svg_with_script_takes_its_raster_fallback(convert: Converter) ->
     assert "SVG contains script" not in warnings
 
 
+def test_a_word_svg_that_could_run_a_script_without_a_png_copy_is_left_out(
+    convert: Converter, source: Path
+) -> None:
+    scripted = SVG.replace(b"<path", b"<script>alert(1)</script><path")
+    result, report, warnings = convert.reported(
+        [paragraph("Before"), image("svg"), paragraph("After")],
+        relations=(("svg", "image", "media/vector.svg", "Internal"),),
+        media={"vector.svg": scripted},
+    )
+    assert result == "Before\n\nAfter\n"
+    assert not (source.parent / ".images").exists()
+    assert "warning: images: SVG contains script: vector.svg; image dropped" in warnings
+    reason = "Word SVG could run a script; image dropped"
+    assert dict(report.records["images"].skipped) == {reason: 1}
+    assert report.sections[reason] == "word"
+
+
+def test_a_word_svg_with_unresolved_resources_without_a_png_copy_is_published_as_is(
+    convert: Converter,
+) -> None:
+    linked = SVG.replace(b"<path", b'<image href="https://example.test/logo.png"/><path')
+    result, report, warnings = convert.reported(
+        [image("svg")],
+        relations=(("svg", "image", "media/vector.svg", "Internal"),),
+        media={"vector.svg": linked},
+    )
+    assert result == "![Diagram](.images/Synthetic%20Guide/vector.svg)\n"
+    assert (
+        "warning: checks: Unresolved SVG resource in vector.svg: 'https://example.test/logo.png'"
+        in warnings
+    )
+    reason = "Word SVG has unresolved resources or is malformed; published as-is"
+    assert dict(report.records["checks"].skipped) == {reason: 1}
+    assert report.sections[reason] == "word"
+
+
 @pytest.mark.parametrize("kind", ["pict", "object"])
 def test_legacy_picture_and_object_previews_keep_metadata(
     kind: str, convert: Converter, pandoc: str

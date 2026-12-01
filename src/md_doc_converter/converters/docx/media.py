@@ -210,6 +210,11 @@ def escape_image_alt_text(value: str) -> str:
     return re.sub(r"([\\`*_\[\]|])", r"\\\1", text)
 
 
+class UnsafeSvgError(ConversionError):
+    """An SVG that could run a script where it is opened as a page: one that holds one, or
+    one that cannot be read to tell."""
+
+
 def validate_svg(path: Path) -> ET.Element:
     """Check the SVG at *path*, and return its root."""
     return _checked_svg(path.read_bytes(), path)
@@ -293,12 +298,14 @@ def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
     try:
         parser.feed(data)
         root = parser.close()
-    except ET.ParseError as error:
-        raise ConversionError(f"Invalid SVG {path}: {error}") from error
+    except (ET.ParseError, LookupError, ValueError) as error:
+        # A browser runs a script that comes before an SVG's first error, and reads encodings
+        # that ElementTree cannot, such as Shift_JIS.
+        raise UnsafeSvgError(f"Invalid SVG {path}: {error}") from error
     # A browser applies a stylesheet instruction as it opens the SVG, and an XSLT stylesheet
     # can write a script; and it can read an entity that the parser skipped.
     if "xml-stylesheet" in tree.instructions or (tree.dtd and _skips_entities(data)):
-        raise ConversionError(f"SVG contains script: {path}")
+        raise UnsafeSvgError(f"SVG contains script: {path}")
     _validate_svg_root(root, path)
     return root
 
@@ -311,12 +318,7 @@ _SCRIPT_URL = re.compile(
 
 
 def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
-    if root.tag.rsplit("}", 1)[-1] != "svg":
-        raise ConversionError(f"SVG has no <svg> root: {path}")
-    ids = [node.get("id", "") for node in root.iter() if node.get("id")]
-    if len(ids) != len(set(ids)):
-        raise ConversionError(f"Duplicate SVG fragment identities in {path}")
-    targets: list[str] = []
+    # Script first, since an SVG that fails only the other checks is still published.
     for node in root.iter():
         name = node.tag.rsplit("}", 1)[-1] if isinstance(node.tag, str) else ""
         handlers = [
@@ -335,7 +337,13 @@ def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
                 for value in node.attrib.values()
             )
         ):
-            raise ConversionError(f"SVG contains script: {path}")
+            raise UnsafeSvgError(f"SVG contains script: {path}")
+    if root.tag.rsplit("}", 1)[-1] != "svg":
+        raise ConversionError(f"SVG has no <svg> root: {path}")
+    ids = [node.get("id", "") for node in root.iter() if node.get("id")]
+    if len(ids) != len(set(ids)):
+        raise ConversionError(f"Duplicate SVG fragment identities in {path}")
+    targets: list[str] = []
     css_attributes = {
         "style",
         "clip-path",
@@ -1033,7 +1041,7 @@ def media_name(part: str, folder: str) -> PurePosixPath:
 
 class ImageStager:
     """Publish each distinct image once under a unique name, converting EMF/WMF to SVG, or to
-    PNG where its SVG would be too large.
+    PNG where its SVG would be too large, and leave out an SVG that could run a script.
 
     LibreOffice starts converting the drawings that the document's body shows when the stager
     is created, in the background, while the document is read; `close` waits for it.
@@ -1067,7 +1075,8 @@ class ImageStager:
                     background.setdefault(digest, (data, suffix))
         self._converted: dict[str, bytes | str] = {}
         self._findings: dict[str, list[str]] = {}
-        self._published: dict[str, PurePosixPath] = {}
+        # Each image's published name, or None for one that is not published.
+        self._published: dict[str, PurePosixPath | None] = {}
         self._names: set[str] = set()
         self._data = 0
         self.root.mkdir()
@@ -1089,11 +1098,13 @@ class ImageStager:
 
     @property
     def count(self) -> int:
-        return len(self._published)
+        return sum(name is not None for name in self._published.values())
 
     def publish(
         self, key: str, data: bytes, preferred: PurePosixPath, report: TransformReport
-    ) -> PurePosixPath:
+    ) -> PurePosixPath | None:
+        """Publish the image *data* once for each *key*, under a name like *preferred*, and
+        return its name; or None for an SVG that could run a script, which is not published."""
         if key in self._published:
             return self._published[key]
         suffix = preferred.suffix.casefold()
@@ -1106,6 +1117,14 @@ class ImageStager:
         elif suffix == ".svg":
             try:
                 validate_svg_bytes(data, preferred.as_posix())
+            except UnsafeSvgError as error:
+                report.skipped(
+                    "images",
+                    "Word SVG could run a script; image dropped",
+                    f"{error}; image dropped",
+                )
+                self._published[key] = None
+                return None
             except ConversionError as error:
                 report.skipped(
                     "checks",
@@ -1127,7 +1146,7 @@ class ImageStager:
 
     def publish_data(
         self, mime: str, data: bytes, report: TransformReport, suffix: str = ""
-    ) -> PurePosixPath:
+    ) -> PurePosixPath | None:
         part = self._parts.get(hashlib.sha256(data).hexdigest())
         if part is not None:
             return self.publish("part:" + part, data, media_name(part, self._media), report)
