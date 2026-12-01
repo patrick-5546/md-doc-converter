@@ -5065,8 +5065,13 @@ def test_a_local_hyperlink_to_another_drive_keeps_its_absolute_path(
         relations=(("local", "hyperlink", "Other%20File.txt", "External"),),
     )
     assert result == f"[Local target]({url_path(str(asset.resolve()))})\n"
-    assert report.status("checks") == "applied"
-    assert warnings == ""
+    reason = "a local link works only on this computer"
+    assert dict(report.records["checks"].skipped) == {reason: 1}
+    assert report.sections[reason] == "word"
+    assert warnings == (
+        "docx-to-md: warning: checks: Link to an absolute path in guide.md: "
+        f"{url_path(str(asset.resolve()))}\n"
+    )
 
 
 def test_prepared_markdown_replaces_stale_content_for_fragment_validation(

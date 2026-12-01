@@ -126,7 +126,7 @@ def test_a_file_url_is_checked_as_the_absolute_path_it_names(validate: Validator
     # On Windows, the URL of C:\docs\notes.txt is file:///C:/docs/notes.txt.
     notes = validate.root / "notes.txt"
     notes.write_text("notes", encoding="utf-8")
-    assert validate(f"[Notes]({notes.as_uri()})\n") == []
+    assert validate(f"[Notes]({notes.as_uri()})\n") == ["a local link works only on this computer"]
 
 
 def test_a_file_url_with_a_windows_drive_is_absolute(
