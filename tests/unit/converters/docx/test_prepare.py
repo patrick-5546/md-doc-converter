@@ -62,7 +62,7 @@ def test_rows_without_cells_go_and_so_do_tables_left_without_rows() -> None:
         table(row(cell(table(row(), columns=1)), cell("x"))),
     )
     report = TransformReport()
-    _prepare._prepare_tables(root, report)
+    _prepare._prepare_tables(root, _prepare._paragraph_numbers(root), report)
     shapes = [
         [len(item.findall(W + "tc")) for item in found.findall(W + "tr")]
         for found in root.iter(W + "tbl")

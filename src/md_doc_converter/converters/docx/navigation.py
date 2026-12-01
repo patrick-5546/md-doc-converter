@@ -300,7 +300,8 @@ def rewrite_references(
         )
         result = spaced if spaced_structure == structure_before else result
     result = _normalization.trim_trailing_whitespace(result)[0]
-    result = _normalization.normalize_final_newline(_normalization.compact_markdown_tables(result))
+    result = _normalization.space_note_fences(_normalization.compact_markdown_tables(result))
+    result = _normalization.normalize_final_newline(result)
     return _normalization.simplify_identifier_escapes(result, pandoc)
 
 

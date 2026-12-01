@@ -270,8 +270,12 @@ def merge_code(blocks: list[JSONValue]) -> None:
 
 
 def _shows(value: JSONValue) -> bool:
-    """Whether *value* shows text, an image, or a note's number."""
-    return _tree.shows_something(value) or any(found["t"] == "Note" for found in _tree.walk(value))
+    """Whether *value* shows text, an image, or a note's number, or holds a block of raw GFM,
+    such as fenced code."""
+    return _tree.shows_something(value) or any(
+        found["t"] == "Note" or (found["t"] == "RawBlock" and _tree.items(found["c"])[0] == "gfm")
+        for found in _tree.walk(value)
+    )
 
 
 def tidy_links(blocks: list[JSONValue]) -> None:

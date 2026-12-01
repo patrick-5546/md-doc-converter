@@ -2086,6 +2086,194 @@ def test_an_image_in_a_footnote_is_published(convert: Converter, tmp_path: Path)
     ]
 
 
+def test_footnotes_and_endnotes_are_prepared_as_the_body_is(
+    convert: Converter, tmp_path: Path
+) -> None:
+    # Pandoc reads the notes from parts of their own, with relationships of their own.
+    (tmp_path / "spec.txt").write_text("Spec\n", encoding="utf-8")
+
+    def noted(text: str, kind: str) -> ET.Element:
+        result = paragraph(text)
+        ET.SubElement(ET.SubElement(result, W + "r"), W + f"{kind}Reference", {W + "id": "1"})
+        return result
+
+    footnotes = ET.Element(W + "footnotes")
+    ET.SubElement(footnotes, W + "footnote", {W + "id": "1"}).extend(
+        [
+            paragraph_of(
+                _ooxml.word_run("Shown"),
+                formatted(_ooxml.word_run(" hidden"), "vanish"),
+                _ooxml.word_run(", as Figure "),
+                *field(" SEQ Figure \\* ARABIC ", "2", simple=True),
+                _ooxml.word_run(" shows."),
+            ),
+            hyperlink("The spec", relation="spec"),
+            paragraph_of(_ooxml.word_run("Figure "), *field(" SEQ Figure \\* ARABIC ")),
+        ]
+    )
+    endnotes = ET.Element(W + "endnotes")
+    ET.SubElement(endnotes, W + "endnote", {W + "id": "1"}).append(
+        paragraph_of(
+            _ooxml.word_run("Set "),
+            code_run("ctrl_reg"),
+            formatted(_ooxml.word_run(" hidden"), "vanish"),
+        )
+    )
+    note_relations = ET.Element(_ooxml.PACKAGE_REL + "Relationships")
+    ET.SubElement(
+        note_relations,
+        _ooxml.PACKAGE_REL + "Relationship",
+        {
+            "Id": "spec",
+            "Type": R[1:-1] + "/hyperlink",
+            "Target": "spec.txt",
+            "TargetMode": "External",
+        },
+    )
+    result, _report, warnings = convert.reported(
+        [
+            noted("Text", "footnote"),
+            paragraph_of(
+                _ooxml.word_run("Figure "),
+                *field(" SEQ Figure \\* ARABIC "),
+                _ooxml.word_run(": Clock tree"),
+            ),
+            noted("More", "endnote"),
+        ],
+        output=tmp_path / "wiki" / "Guide.md",
+        relations=(
+            ("notes", "footnotes", "footnotes.xml", "Internal"),
+            ("ends", "endnotes", "endnotes.xml", "Internal"),
+        ),
+        extras={
+            "word/footnotes.xml": _ooxml.word_xml_bytes(footnotes),
+            "word/_rels/footnotes.xml.rels": _ooxml.word_xml_bytes(note_relations),
+            "word/endnotes.xml": _ooxml.word_xml_bytes(endnotes),
+        },
+    )
+    assert result == (
+        "Text[^1]\n\nFigure : Clock tree\n\nMore[^2]\n\n"
+        "[^1]: Shown, as Figure 2 shows.\n\n    [The spec](../spec.txt)\n\n    Figure\n\n"
+        "[^2]: Set `ctrl_reg`\n"
+    )
+    # Word numbers a note's fields where the note's reference is.
+    assert [line for line in warnings.splitlines() if "(SEQ field)" in line] == [
+        f"docx-to-md: warning: fields: paragraph {number}: Word caption number (SEQ field) "
+        "shows nothing until the fields are updated; see Updating the fields in Word, in "
+        "md-doc-converter's Word conversion guide"
+        for number in (1, 2)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "definition"),
+    [
+        pytest.param("footnote", "", ":\n\n    ```text\n    make all\n    ```", id="footnote"),
+        pytest.param("endnote", "", ":\n\n    ```text\n    make all\n    ```", id="endnote"),
+        pytest.param(
+            "footnote", "Run:", ": Run:\n\n    ```text\n    make all\n    ```", id="text-and-code"
+        ),
+    ],
+)
+def test_monospace_text_in_a_note_is_a_code_block_in_it(
+    kind: str, text: str, definition: str, convert: Converter
+) -> None:
+    # Word starts a note with its mark and a space.
+    mark = ET.Element(W + "r")
+    ET.SubElement(ET.SubElement(mark, W + "rPr"), W + "rStyle", {W + "val": "NoteReference"})
+    ET.SubElement(mark, W + f"{kind}Ref")
+    code = code_run("make all")
+    content = (
+        [paragraph_of(mark, _ooxml.word_run(" "), _ooxml.word_run(text)), paragraph_of(code)]
+        if text
+        else [paragraph_of(mark, _ooxml.word_run(" "), code)]
+    )
+    noted = paragraph("Build")
+    ET.SubElement(ET.SubElement(noted, W + "r"), W + f"{kind}Reference", {W + "id": "1"})
+    notes = ET.Element(W + f"{kind}s")
+    ET.SubElement(notes, W + kind, {W + "id": "1"}).extend(content)
+    result, _report, warnings = convert.reported(
+        [paragraph("Text"), noted],
+        relations=(("notes", f"{kind}s", f"{kind}s.xml", "Internal"),),
+        extras={f"word/{kind}s.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == f"Text\n\nBuild[^1]\n\n[^1]{definition}\n"
+    assert "without text" not in warnings
+
+
+def test_a_note_s_picture_takes_its_copy_when_its_svg_version_has_a_script(
+    convert: Converter,
+) -> None:
+    content = image("png")
+    blip = content.find(f".//{_ooxml.DRAWING}blip")
+    assert blip is not None
+    extension = ET.SubElement(
+        ET.SubElement(blip, _ooxml.DRAWING + "extLst"), _ooxml.DRAWING + "ext"
+    )
+    ET.SubElement(extension, _ooxml.SVG_DRAWING + "svgBlip", {R + "embed": "svg"})
+    noted = paragraph("Text")
+    ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
+    notes = ET.Element(W + "footnotes")
+    ET.SubElement(notes, W + "footnote", {W + "id": "1"}).append(content)
+    note_relations = ET.Element(_ooxml.PACKAGE_REL + "Relationships")
+    for identity, target in (("png", "media/fallback.png"), ("svg", "media/vector.svg")):
+        ET.SubElement(
+            note_relations,
+            _ooxml.PACKAGE_REL + "Relationship",
+            {"Id": identity, "Type": R[1:-1] + "/image", "Target": target},
+        )
+    result, report, _warnings = convert.reported(
+        [noted],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        media={
+            "fallback.png": PNG,
+            "vector.svg": SVG.replace(b"<path", b"<script>alert(1)</script><path"),
+        },
+        extras={
+            "word/footnotes.xml": _ooxml.word_xml_bytes(notes),
+            "word/_rels/footnotes.xml.rels": _ooxml.word_xml_bytes(note_relations),
+        },
+    )
+    assert result == "Text[^1]\n\n[^1]: ![Diagram](.images/Synthetic%20Guide/fallback.png)\n"
+    # The copy worked out: a detail, which only --verbose shows.
+    assert any("SVG contains script" in finding for finding in report.findings)
+
+
+@pytest.mark.parametrize(
+    ("depth", "definition"),
+    [
+        pytest.param(_ooxml.MAX_DEPTH, "Shown", id="at-the-limit"),
+        # Pandoc shows hidden text.
+        pytest.param(5_000, "Shown hidden", id="far-over"),
+    ],
+)
+def test_notes_nested_too_deeply_to_prepare_are_left_as_pandoc_reads_them(
+    depth: int, definition: str, convert: Converter
+) -> None:
+    # The steps that walk the notes' elements recursively, as they walk the body's, have room
+    # for as many levels as the body may have, and not for many more.
+    noted = paragraph("Text")
+    ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
+    notes = ET.Element(W + "footnotes")
+    ET.SubElement(notes, W + "footnote", {W + "id": "1"}).append(
+        paragraph_of(_ooxml.word_run("Shown"), formatted(_ooxml.word_run(" hidden"), "vanish"))
+    )
+    # The notes, the note and the paragraph hold the tags; the deepest element is the w:vanish
+    # in the properties of the hidden run.
+    tags = depth - 6
+    deep = (
+        _ooxml.word_xml_bytes(notes)
+        .replace(b"<w:r>", b'<w:smartTag w:element="place">' * tags + b"<w:r>")
+        .replace(b"</w:r>", b"</w:r>" + b"</w:smartTag>" * tags)
+    )
+    result, _stats = convert(
+        [noted],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={"word/footnotes.xml": deep},
+    )
+    assert result == f"Text[^1]\n\n[^1]: {definition}\n"
+
+
 def test_check_box_form_fields_show_their_state(convert: Converter) -> None:
     def check_box(*settings: tuple[str, str | None]) -> list[ET.Element]:
         begin = ET.Element(W + "r")

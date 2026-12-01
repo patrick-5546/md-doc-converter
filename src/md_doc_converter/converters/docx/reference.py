@@ -260,12 +260,27 @@ def fence_code_blocks(value: JSONValue) -> JSONValue:
     languages, so it drops labels such as ``text``
     (https://github.com/jgm/pandoc/issues/11987). An unlabeled block, which the writer
     indents, and a block with an id or attributes, or one in a table, figure or definition
-    list, which the writer may write as HTML, stays as is.
+    list, which the writer may write as HTML, stays as is. The writer writes a note's blocks
+    after the document's, as Markdown, so the code blocks of notes are fenced too.
     """
     if isinstance(value, dict):
         blocks = value.get("blocks")
-        return {**value, "blocks": _fence_blocks(blocks)} if isinstance(blocks, list) else value
-    return _fence_blocks(value) if isinstance(value, list) else value
+        if not isinstance(blocks, list):
+            return value
+        return {**value, "blocks": _fence_notes(_fence_blocks(blocks))}
+    return _fence_notes(_fence_blocks(value)) if isinstance(value, list) else value
+
+
+def _fence_notes(value: JSONValue) -> JSONValue:
+    """*value* with the code blocks of each note in it fenced."""
+    if isinstance(value, dict):
+        content = value.get("c")
+        if value.get("t") == "Note" and isinstance(content, list):
+            return {**value, "c": _fence_blocks(content)}
+        return {key: _fence_notes(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_fence_notes(item) for item in value]
+    return value
 
 
 def _fence_blocks(blocks: list[JSONValue]) -> list[JSONValue]:

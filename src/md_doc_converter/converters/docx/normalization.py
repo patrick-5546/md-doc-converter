@@ -110,6 +110,27 @@ def compact_markdown_tables(markdown: str) -> str:
     return "".join(lines)
 
 
+# A footnote's definition that Pandoc writes alone on its line, and a fence that starts the
+# note on the next line, indented as the note's content.
+_BARE_NOTE = re.compile(r"\[\^[^\]\s]+\]:\n?")
+_NOTE_FENCE = re.compile(r" {4}(?:`{3}|~{3})")
+
+
+def space_note_fences(markdown: str) -> str:
+    """Put a blank line between a footnote's definition and the fenced code that starts the
+    note, which Pandoc writes on the next line: Markdown linters want a blank line before
+    fenced code, and GFM reads the note the same."""
+    lines = markdown.splitlines(keepends=True)
+    for index in sorted(_syntax.markdown_prose_lines(markdown), reverse=True):
+        if (
+            _BARE_NOTE.fullmatch(lines[index])
+            and index + 1 < len(lines)
+            and _NOTE_FENCE.match(lines[index + 1])
+        ):
+            lines.insert(index + 1, "\n")
+    return "".join(lines)
+
+
 def simplify_identifier_escapes(markdown: str, pandoc: str) -> str:
     r"""Unescape the underscore that starts an identifier, as in \_Toc1, unless the page then
     reads differently."""
