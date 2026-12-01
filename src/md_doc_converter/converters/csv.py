@@ -99,21 +99,31 @@ def convert(
         print(f"No CSV files found{hint if left_out else ''}.")
         return
 
+    pages: list[tuple[Path, Path]] = []
     for csv_path in csv_files:
+        out = Path(output_dir) if output_dir else csv_path.parent
+        if output_dir and src.is_dir():
+            out /= csv_path.parent.relative_to(src)
+        md_path = out / f"{csv_path.stem}.md"
+        # Such as a Markdown file given by mistake. Resolved, the paths match through folders
+        # that writing would make; samefile matches another name for the input, such as one in
+        # another case where the file system ignores case.
+        if md_path.resolve() == csv_path.resolve() or (
+            md_path.exists() and md_path.samefile(csv_path)
+        ):
+            raise ValueError(f"{csv_path}: its page would replace it")
+        pages.append((csv_path, md_path))
+
+    for csv_path, md_path in pages:
         md_text = csv_to_md(csv_path, delimiter)
         if not md_text:
             print(f"Skipped (empty): {csv_path}")
             continue
 
-        out = Path(output_dir) if output_dir else csv_path.parent
-        if output_dir and src.is_dir():
-            out /= csv_path.parent.relative_to(src)
-        md_path = out / f"{csv_path.stem}.md"
-
         if dry_run:
             print(f"Would write: {md_path}")
         else:
-            out.mkdir(parents=True, exist_ok=True)
+            md_path.parent.mkdir(parents=True, exist_ok=True)
             md_path.write_text(md_text, encoding="utf-8", newline="\n")
             print(f"Written: {md_path}")
 

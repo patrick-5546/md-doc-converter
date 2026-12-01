@@ -784,6 +784,47 @@ def test_csv_to_md_reports_a_missing_input(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "output"),
+    [
+        pytest.param("notes.md", None, id="markdown"),
+        # notes.MD's page is notes.md, which is notes.MD itself where the file system ignores
+        # case, as macOS's and Windows's do by default.
+        pytest.param("notes.MD", None, id="other-case"),
+        # The folder new/.. is the input's folder once new/ exists, as writing would make it.
+        pytest.param("notes.md", "new/..", id="output-folder"),
+    ],
+)
+def test_csv_to_md_never_writes_a_page_over_its_input(
+    tmp_path: Path, name: str, output: str | None
+) -> None:
+    source = tmp_path / name
+    source.write_text("# Notes\n\nSome text\n", encoding="utf-8")
+    options = ["-o", str(tmp_path / output)] if output else []
+
+    if output or (tmp_path / "notes.md").exists():
+        message = f"^csv-to-md: error: {re.escape(str(source))}: its page would replace it$"
+        with pytest.raises(SystemExit, match=message):
+            main(["csv-to-md", str(source), *options])
+        assert list(tmp_path.iterdir()) == [source]
+    else:
+        assert main(["csv-to-md", str(source), *options]) == 0
+    assert source.read_text(encoding="utf-8") == "# Notes\n\nSome text\n"
+
+
+def test_csv_to_md_checks_every_page_before_writing_any(tmp_path: Path) -> None:
+    for name in ("a.csv", "b.csv"):
+        (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
+    # Where b.csv's page would go, a link to b.csv: a hard link, which every system can make.
+    (tmp_path / "b.md").hardlink_to(tmp_path / "b.csv")
+
+    with pytest.raises(SystemExit, match=r"b\.csv: its page would replace it$"):
+        main(["csv-to-md", str(tmp_path)])
+
+    assert not (tmp_path / "a.md").exists()
+    assert (tmp_path / "b.csv").read_text(encoding="utf-8") == "Name\nvalue\n"
+
+
+@pytest.mark.parametrize(
     ("content", "header"),
     [
         pytest.param(
