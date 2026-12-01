@@ -30,7 +30,6 @@ _STRICT = (
 # other attributes, such as a link's target, can name one too, and stay as written.
 _START_TAG = re.compile(rb"""<[^!?/<>](?:[^<>"']|"[^"]*"|'[^']*')*>""")
 _NAMESPACE_NAME = re.compile(rb"""(\s(?:xmlns(?::[^\s=]+)?|Type|uri)\s*=\s*["'])""" + _STRICT)
-# The type of the package's relationship to its main document part in a Strict package.
 _STRICT_DOCUMENT = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
 
 
@@ -47,9 +46,7 @@ def _strict(parts: dict[str, bytes]) -> bool:
 
 
 def _transitional(parts: dict[str, bytes]) -> dict[str, bytes]:
-    """The parts of a Strict package in the Transitional form, which the conversion reads: the
-    namespaces that its XML parts declare, and its relationship types and DrawingML graphics,
-    named as the Transitional form names them."""
+    """The parts of a Strict package in the Transitional form, which the conversion reads."""
 
     def transitional(tag: re.Match[bytes]) -> bytes:
         return _NAMESPACE_NAME.sub(rb"\1http://schemas.openxmlformats.org/\2/2006/", tag[0])

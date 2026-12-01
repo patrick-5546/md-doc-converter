@@ -83,16 +83,13 @@ def plain_arrows(blocks: list[JSONValue], report: TransformReport) -> None:
     report.applied("symbols", count=changed)
 
 
-# The HTML of a ruby where each of the preparation's ruby markers is: where it starts, where
-# its guide starts, and where it ends. A browser that shows no ruby shows the guide in
-# parentheses.
+# The HTML of each ruby marker. A browser that shows no ruby shows the guide in parentheses.
 _RUBY_HTML = {"B": "<ruby>", "G": "<rp>(</rp><rt>", "E": "</rt><rp>)</rp></ruby>"}
 
 
 def write_ruby(blocks: list[JSONValue], marker: str) -> None:
-    """Write each Word phonetic guide that the preparation marked with *marker* as HTML: its
-    base text, then its guide; in a code block, which holds no HTML, the guide is in
-    parentheses."""
+    """Write each Word phonetic guide marked with *marker* as HTML ruby; in a code block, which
+    holds no HTML, its guide is in parentheses."""
     if not marker:
         return
     pattern = re.compile(re.escape(marker) + "([BGE])")

@@ -3,11 +3,9 @@
 Pandoc reads Word well, but not everything as docx-to-md converts it. The copy shows the
 document with every change accepted, keeps the text that fields and text boxes show, drops
 hidden text, and says in terms Pandoc reads which paragraphs are headings, code and plain
-text, and which image file each picture shows. Besides the document part, it prepares the parts
-of the footnotes and endnotes with the steps for text, such as those for changes, fields,
-hidden text, links, tables and code, and chooses between a note's SVG picture and its copy as
-in the body; the steps for headings, text boxes, the pictures' files, bookmarks and the
-content between list items are the body's. The source document is never changed.
+text, and which image file each picture shows. The footnotes and endnotes get the same steps,
+except those for headings, text boxes, bookmarks, the pictures' files and the content between
+list items. The source document is never changed.
 """
 
 from __future__ import annotations
@@ -75,8 +73,7 @@ _LIST_GAPS = "empty paragraph(s) inside a Word list omitted"
 # The text that starts each paragraph that tells the tree where a table or paragraph between
 # the items of a Word list goes.
 LIST_MARKER = "DOCXTOMDLIST"
-# The text of the runs that tell the tree where a Word phonetic guide, a ruby, starts, where
-# its guide starts, and where it ends, each with its letter: B, G or E.
+# The text of the runs that mark each Word phonetic guide, a ruby, for the tree.
 RUBY_MARKER = "DOCXTOMDRUBY"
 IMPORTED_DOCUMENT = (
     "Word imported document (altChunk): not converted; omitted; save the document in Word"
@@ -99,8 +96,7 @@ _TEXT_TAGS = frozenset(
 )
 # Paragraph styles that Pandoc reads as metadata when they lead the document.
 _METADATA_STYLES = frozenset({"title", "subtitle", "author", "date", "abstract"})
-# The parts that Pandoc reads Word's footnotes and endnotes from, whatever the relationships
-# say, and the element of the text that refers to each kind of note.
+# The parts that Pandoc reads Word's footnotes and endnotes from, whatever the relationships say.
 _NOTES_PARTS = ("word/footnotes.xml", "word/endnotes.xml")
 _NOTE_REFERENCES = {
     WORD + "footnote": WORD + "footnoteReference",
@@ -126,8 +122,7 @@ _NOT_CODE = frozenset(
 _TRANSPARENT = frozenset(
     {WORD + "proofErr", WORD + "bookmarkStart", WORD + "bookmarkEnd", WORD + "permStart"}
 )
-# Range markup, which shows nothing: where a bookmark, comment, editing permission, proofing
-# mark or move starts or ends. Pandoc reads none of it as a block.
+# Range markup, which shows nothing.
 _RANGE_MARKUP = frozenset(
     WORD + name
     for name in (
@@ -184,14 +179,12 @@ class PreparedDocument:
     # The text that starts each paragraph that marks a table or paragraph between the items of
     # a list for the tree, which removes them all.
     list_marker: str = ""
-    # The text of the runs that mark each Word phonetic guide for the tree, with a letter.
     ruby_marker: str = ""
 
 
 @dataclass
 class _Part:
-    """A part of the prepared copy that Pandoc reads text from, the document or its notes, with
-    the relationships that its links and pictures name."""
+    """A part of the prepared copy that Pandoc reads text from: the document or its notes."""
 
     name: str
     root: ET.Element
@@ -199,9 +192,8 @@ class _Part:
 
 
 def _read_notes(package: WordPackage) -> list[_Part]:
-    """The parts of Word's footnotes and endnotes, each with its relationships; one that
-    cannot be read, or that nests its elements too deeply for the steps that walk them,
-    stays as it is, for Pandoc to read if it can."""
+    """The parts of Word's footnotes and endnotes. One that cannot be read, such as one nested
+    too deeply, stays as it is, for Pandoc to read if it can."""
     notes: list[_Part] = []
     for name in _NOTES_PARTS:
         if name not in package.parts:
@@ -1482,9 +1474,7 @@ def _report_drifted_bookmarks(root: ET.Element, report: TransformReport) -> None
 def _retarget_links(
     root: ET.Element, relationships: ET.Element, paths: ConversionPaths, report: TransformReport
 ) -> None:
-    """Give each hyperlink of *root* a target Pandoc reads as Word means it: one to a local
-    file leads to it from the Markdown, and one to a place in another document names the
-    place."""
+    """Give each hyperlink of *root* a target that Pandoc reads as Word means it."""
     relations = {node.get("Id", ""): node for node in relationships}
     for relation in relationships:
         if relation.get("Type", "").endswith("/hyperlink"):
@@ -1603,9 +1593,8 @@ def _paragraph_numbers(
     root: ET.Element, notes: Collection[ET.Element] = ()
 ) -> dict[ET.Element, int]:
     """Each paragraph's index in document order outside text boxes, which warnings name it by;
-    a paragraph in a text box has the index of the paragraph that holds the text box, and one
-    in a footnote or endnote of the parts *notes* that of the paragraph that holds the note's
-    reference, where Word numbers the note's fields."""
+    one in a text box or a note of *notes* has the index of the paragraph that holds the text
+    box or the note's reference, where Word numbers the note's fields."""
     numbers = {
         paragraph: index for index, paragraph in enumerate(_ooxml.scoped_iter(root, WORD + "p"))
     }
@@ -1632,9 +1621,8 @@ def _paragraph_numbers(
 def _report_empty_sequences(
     texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
-    """Report each caption number, or other SEQ field, of the parts *texts* whose cached result
-    shows nothing, which it shows in Word until its author updates the fields, as the Markdown
-    does; in document order, by the paragraph numbers *numbers*."""
+    """Report each caption number, or other SEQ field, in *texts* whose cached result shows
+    nothing, which it shows in Word until its author updates the fields, as the Markdown does."""
     empty = sorted(
         (paragraph for text in texts for paragraph in _ooxml.empty_sequences(text)),
         key=lambda paragraph: numbers.get(paragraph, -1),
@@ -1652,9 +1640,8 @@ def _report_empty_sequences(
 def _report_zero_references(
     texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
-    """Report each cross-reference of the parts *texts* to a paragraph number that shows 0, as
-    Word gives the number of a paragraph that has none, in document order, by the paragraph
-    numbers *numbers*; the Markdown keeps the 0, as Word shows it."""
+    """Report each cross-reference in *texts* to a paragraph number that shows 0, as Word gives
+    the number of a paragraph that has none; the Markdown keeps the 0, as Word shows it."""
     found = sorted(
         (paragraph for text in texts for paragraph in _ooxml.zero_paragraph_references(text)),
         key=lambda paragraph: numbers.get(paragraph, -1),
@@ -1698,10 +1685,8 @@ def _report_unlisted_captions(
 def _report_imported_documents(
     texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
-    """Report each document imported into the parts *texts*, a w:altChunk, such as an HTML or
-    RTF part, which Pandoc drops: Word converts it into the document's own content when it
-    saves the document. Each is named by the paragraph before it, by its number in *numbers*;
-    one in a note, by the paragraph that holds the note's reference."""
+    """Report each document imported into *texts*, a w:altChunk, which Pandoc drops, and name
+    it by the paragraph before it."""
     for text in texts:
         before: ET.Element | None = None
         for node in text.iter():
@@ -1726,8 +1711,7 @@ def _report_imported_documents(
 def _omit_empty_tables(
     root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
-    """Omit the tables that show nothing, and name each by the number, in *numbers*, of the
-    paragraph where it starts."""
+    """Omit the tables that show nothing, and name each by the paragraph where it starts."""
     for table in _tables.omit_empty_tables(root):
         first = next(table.iter(WORD + "p"), None)
         where = f"paragraph {numbers[first] + 1}" if first in numbers else "the document"
@@ -1797,8 +1781,7 @@ def _plain_layout(root: ET.Element, styles: _Styles) -> None:
 
 def _mark_ruby(root: ET.Element, marker: str) -> None:
     """Replace each Word phonetic guide, a w:ruby, which Pandoc drops with its text, with the
-    runs of its base text and of its guide, between runs of *marker* and B, G and E, which the
-    tree writes as an HTML ruby. A guide that shows nothing leaves only the base text."""
+    runs of its base text and its guide, between runs of *marker* for the tree."""
     parents = {child: parent for parent in root.iter() for child in parent}
     for run in [node for node in root.iter(WORD + "r") if node.find(WORD + "ruby") is not None]:
         properties = run.find(WORD + "rPr")
@@ -1848,7 +1831,6 @@ def prepare_document(
     """Write the prepared copy of *package* to *work*; the report says what changed."""
     root = copy.deepcopy(package.root)
     relationships = copy.deepcopy(package.relationships)
-    # The notes get the steps for text, as the body does.
     notes = _read_notes(package)
     parts = [_Part(package.document_part, root, relationships), *notes]
     texts = [part.root for part in parts]
@@ -1856,8 +1838,7 @@ def prepare_document(
     modified: dict[str, bytes] = {}
     for text in texts:
         _ooxml.accept_view(text)
-    # Every warning names paragraphs by these numbers, as the document has them, before the
-    # preparation moves, joins or omits any.
+    # Warnings name paragraphs by these numbers, taken before any are moved, joined or omitted.
     numbers = _paragraph_numbers(root, texts[1:])
     _report_imported_documents(texts, numbers, report)
     with transform(report, "fields"):
@@ -1970,7 +1951,6 @@ def prepare_document(
     with transform(report, "headings"):
         headings, title = _prepare_headings(root, styles, list_item, in_table, numbers, report)
     with transform(report, "code"):
-        # The blocks of the body, and of each note.
         bodies = [*root.findall(WORD + "body"), *(note for text in texts[1:] for note in text)]
         for body in bodies:
             _prepare_code(body, styles, package, set(headings), list_item, numbers, report)

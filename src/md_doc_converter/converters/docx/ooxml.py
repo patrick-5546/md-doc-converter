@@ -208,9 +208,8 @@ def related_parts(relationships: ET.Element, source: str, kind: str) -> list[str
 
 def accept_view(parent: ET.Element) -> None:
     """Accept every tracked change, keep one alternative of each mc:AlternateContent, and
-    unwrap content controls, custom XML, table-of-contents simple fields, and bidirectional
-    embeddings and overrides, w:dir and w:bdo, whose text Pandoc drops: Markdown has no
-    direction markup.
+    unwrap content controls, custom XML, bidirectional embeddings and overrides, and
+    table-of-contents simple fields.
 
     As in Word with every change accepted, a paragraph whose mark was deleted joins the
     paragraph after it, and a table whose rows were all deleted is gone.
@@ -532,8 +531,7 @@ def _right_to_left(*roots: ET.Element) -> bool:
 
 def plain_hyphens_and_marks(root: ET.Element, styles: ET.Element, *notes: ET.Element) -> int:
     """Write Word's no-break hyphens as hyphens and, without right-to-left text, drop
-    left-to-right marks, in text and in image alt text, in *root* and in the parts of its
-    *notes*; return how many changed.
+    left-to-right marks, in the text and alt text of *root* and *notes*; return how many changed.
 
     Few fonts have the no-break hyphen, which text search does not match to a hyphen, and
     Word puts left-to-right marks, which show nothing, in cross-references and caption
@@ -725,8 +723,8 @@ def turn_off_numbering(paragraph: ET.Element) -> None:
     properties.insert(1 if properties.find(WORD + "pStyle") is not None else 0, numbering)
 
 
-# The containers whose content takes their place: accepted insertions and moves, content
-# controls, custom XML, and bidirectional embeddings and overrides.
+# The containers whose content takes their place. Pandoc drops the text in a w:dir or w:bdo,
+# whose direction Markdown cannot show.
 _UNWRAPPED = frozenset(WORD + name for name in ("ins", "moveTo", "sdt", "customXml", "dir", "bdo"))
 
 

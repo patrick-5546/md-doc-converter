@@ -1779,7 +1779,6 @@ def test_bookmarks_in_leading_title_paragraphs_keep_their_position(convert: Conv
 def test_leading_metadata_paragraphs_after_range_markup_are_kept(
     convert: Converter, mark: str, attributes: dict[str, str]
 ) -> None:
-    # Pandoc skips the range markup, and reads the Date paragraph after it as metadata.
     result, _stats = convert(
         [
             ET.Element(W + mark, {W + name: value for name, value in attributes.items()}),
@@ -2115,7 +2114,6 @@ def test_an_image_in_a_footnote_is_published(convert: Converter, tmp_path: Path)
 def test_footnotes_and_endnotes_are_prepared_as_the_body_is(
     convert: Converter, tmp_path: Path
 ) -> None:
-    # Pandoc reads the notes from parts of their own, with relationships of their own.
     (tmp_path / "spec.txt").write_text("Spec\n", encoding="utf-8")
 
     def noted(text: str, kind: str) -> ET.Element:
@@ -2182,7 +2180,6 @@ def test_footnotes_and_endnotes_are_prepared_as_the_body_is(
         "[^1]: Shown, as Figure 2 shows.\n\n    [The spec](../spec.txt)\n\n    Figure\n\n"
         "[^2]: Set `ctrl_reg`\n"
     )
-    # Word numbers a note's fields where the note's reference is.
     assert [line for line in warnings.splitlines() if "(SEQ field)" in line] == [
         f"docx-to-md: warning: fields: paragraph {number}: Word caption number (SEQ field) "
         "shows nothing until the fields are updated; see Updating the fields in Word, in "
@@ -2276,8 +2273,7 @@ def test_a_note_s_picture_takes_its_copy_when_its_svg_version_has_a_script(
 def test_notes_nested_too_deeply_to_prepare_are_left_as_pandoc_reads_them(
     depth: int, definition: str, convert: Converter
 ) -> None:
-    # The steps that walk the notes' elements recursively, as they walk the body's, have room
-    # for as many levels as the body may have, and not for many more.
+    # The recursive steps have room for as many levels as the body may have, and not many more.
     noted = paragraph("Text")
     ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
     notes = ET.Element(W + "footnotes")
@@ -3431,8 +3427,7 @@ def test_text_boxes_are_reported_without_stopping_conversion(convert: Converter)
 
 
 def test_warnings_number_paragraphs_as_the_document_has_them(convert: Converter) -> None:
-    # A text box's paragraphs, which follow the paragraph that holds it, take its number, and
-    # code made of paragraphs takes the number of its first.
+    # The preparation moves the text box's paragraphs and joins the code's.
     boxed = text_box("Label one", legacy=True)
     next(boxed.iter(_ooxml.TEXT_BOX_CONTENT)).append(paragraph("Label two"))
     _result, _report, warnings = convert.reported(
@@ -4653,7 +4648,6 @@ def test_sub_sup_mark_and_u_keep_tables_and_links_markdown(convert: Converter) -
 
 
 def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Converter) -> None:
-    # Pandoc drops the runs in a w:dir or w:bdo, and a w:ruby with its text.
     def ruby(
         base: str, guide: str, text: Callable[[str], ET.Element] = _ooxml.word_run
     ) -> ET.Element:
@@ -4692,7 +4686,6 @@ def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Convert
 
 
 def test_a_document_imported_into_the_document_is_reported(convert: Converter) -> None:
-    # Pandoc drops a w:altChunk, which Word converts into the document's content as it saves.
     result, report, warnings = convert.reported(
         [paragraph("Before"), ET.Element(W + "altChunk", {R + "id": "chunk"}), paragraph("After")],
         relations=(("chunk", "aFChunk", "chunk.htm", "Internal"),),
@@ -4830,7 +4823,6 @@ def test_strict_open_xml_converts_as_the_transitional_form_does(
 def test_a_transitional_document_keeps_the_strict_namespaces_that_it_names(
     convert: Converter,
 ) -> None:
-    # A document about Office formats can name a namespace of the Strict form in its text.
     result, _stats = convert(
         [
             paragraph("Elements are in http://purl.oclc.org/ooxml/wordprocessingml/main."),
