@@ -273,6 +273,25 @@ def test_headings_and_link_text_are_one_line(pandoc: str) -> None:
     }
 
 
+def test_a_line_break_at_either_end_of_a_links_text_goes_outside_it(pandoc: str) -> None:
+    link = '<a href="https://example.test/">'
+    blocks, api = read(
+        f"<h1>See {link}the spec<br></a>now</h1><p>Read {link}the guide<br></a>today, "
+        f"then{link}<br><strong>the start</strong></a> follows.</p>",
+        pandoc,
+    )
+    report = TransformReport()
+    _transforms.single_lines(blocks, report)
+    assert gfm(blocks, api, pandoc) == (
+        "# See [the spec](https://example.test/) now\n\n"
+        "Read [the guide](https://example.test/)\\\ntoday, then\\\n"
+        "[**the start**](https://example.test/) follows.\n"
+    )
+    assert dict(report.records["headings"].skipped) == {
+        "Word line break in a heading; a Markdown heading is one line": 1
+    }
+
+
 def test_adjacent_code_spans_are_one(pandoc: str) -> None:
     blocks, api = read("<p><code>a(</code><code>b)</code> and <code>c</code></p>", pandoc)
     _transforms.merge_code(blocks)

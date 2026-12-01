@@ -177,7 +177,18 @@ def _one_line(inlines: list[JSONValue]) -> None:
 def single_lines(blocks: list[JSONValue], report: TransformReport) -> None:
     """Write each heading and link text on one line, which Markdown needs: a Word line break
     in one becomes a space. The breaks that start or end a heading, which show nothing, as
-    those of a paragraph, go. A note that one refers to keeps its line breaks."""
+    those of a paragraph, go; those that start or end a link's text go before or after the
+    link, where they show. A note that one refers to keeps its line breaks."""
+
+    def outside(element: Element) -> list[Element]:
+        if element["t"] != "Link":
+            return [element]
+        text = _tree.items(_tree.items(element["c"])[1])
+        before = _trim_breaks(text, end=False)
+        after = _trim_breaks(text, end=True)
+        return [*_shown(before), element, *_shown(after)]
+
+    _tree.rewrite(blocks, inline=outside)
     notes = frozenset({"Note"})
     for element in _tree.walk(blocks):
         if element["t"] not in {"Header", "Link"}:
@@ -208,10 +219,19 @@ def _invisible_markup(value: JSONValue) -> bool:
     return bool(identity) and "anchor" in _tree.items(classes) and not _tree.items(content)
 
 
-def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> None:
+def _shown(breaks: list[JSONValue]) -> list[Element]:
+    """What *breaks* show between the words around them: a line break if one is, or else a
+    space; nothing if there are none."""
+    if any(_tree.tag(value) == "LineBreak" for value in breaks):
+        return [_tree.element("LineBreak")]
+    return [_tree.element("Space")] if breaks else []
+
+
+def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> list[JSONValue]:
     """Remove the breaks and spaces at one end of *inlines*, inside formatting there too, and
     the formatting that they leave empty; the breaks beyond a bookmark or a highlight's tag,
-    which show nothing, go too."""
+    which show nothing, go too. Return the breaks and spaces removed."""
+    removed: list[JSONValue] = []
     step = -1 if end else 1
     # The lists that hold the formatting gone into, each with the formatting's position.
     path: list[tuple[list[JSONValue], int]] = []
@@ -221,7 +241,7 @@ def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> None:
         while 0 <= index < len(current):
             value = current[index]
             if _tree.tag(value) in _tree.BREAKS:
-                del current[index]
+                removed.append(current.pop(index))
                 if end:
                     index -= 1
             elif _invisible_markup(value):
@@ -231,9 +251,9 @@ def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> None:
                 current = _tree.items(_tree.node(value)["c"])
                 index = len(current) - 1 if end else 0
             else:
-                return
+                return removed
         if not path:
-            return
+            return removed
         # The formatting shows nothing at this end: it goes if it is empty, and the breaks
         # beyond it go too.
         holder, position = path.pop()
