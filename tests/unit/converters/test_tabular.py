@@ -317,10 +317,10 @@ def test_excel_to_csv_writes_a_csv_file_for_each_table(
         "Pin-Assignments.csv",
     ]
     assert (out / "Pin-Assignments.csv").read_bytes() == (
-        b'Signal,Width,Note\r\nready,1,\r\n<mask> | `x`,2.5,"two\nlines"\r\n'
+        b'"Signal","Width","Note"\r\nready,1,\r\n<mask> | `x`,2.5,"two\nlines"\r\n'
     )
     # openpyxl wrote no cached value for the formula, so its cell is empty.
-    assert (out / "Clocks-&-Resets.csv").read_bytes() == b"Name,,Edge\r\n"
+    assert (out / "Clocks-&-Resets.csv").read_bytes() == b'"Name","","Edge"\r\n'
     assert capsys.readouterr().out == (
         f"Written: {out / 'Pin-Assignments.csv'}\nSkipped (empty): Empty\n"
         f"Written: {out / 'Clocks-&-Resets.csv'}\n"
@@ -368,6 +368,34 @@ def test_excel_to_md_writes_the_pages_csv_to_md_writes_from_excel_to_csv(
         assert direct[0].replace("-", " ") == two_steps[0]
         # Pages have LF line endings on every system.
         assert b"\r" not in (pages / name).read_bytes() + (tmp_path / "csv" / name).read_bytes()
+
+
+def test_a_header_with_semicolons_and_tabs_keeps_its_columns_through_csv(tmp_path: Path) -> None:
+    workbook = openpyxl.Workbook()
+    steps = workbook.active
+    assert steps is not None
+    steps.title = "Steps"
+    steps.append(["Step; owner"])
+    steps.append(["Check it; then close it"])
+    signals = workbook.create_sheet("Signals")
+    signals.append(["Signal; alias; old name", "Width\tin bits"])
+    signals.append(["ready", 1])
+    source = tmp_path / "steps.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-md", str(source), "-o", str(tmp_path / "md")]) == 0
+    assert main(["excel-to-csv", str(source), "-o", str(tmp_path / "csv")]) == 0
+    assert main(["csv-to-md", str(tmp_path / "csv")]) == 0
+
+    for name in ("Steps.md", "Signals.md"):
+        direct = (tmp_path / "md" / name).read_text(encoding="utf-8").splitlines()
+        two_steps = (tmp_path / "csv" / name).read_text(encoding="utf-8").splitlines()
+        assert two_steps[4:] == direct[4:]
+    # csv-to-md detects the delimiter from what the header line holds outside quotes.
+    assert (tmp_path / "csv" / "Signals.csv").read_bytes() == (
+        b'"Signal; alias; old name","Width\tin bits"\r\nready,1\r\n'
+    )
 
 
 def test_cells_are_written_as_excel_shows_them(tmp_path: Path) -> None:
@@ -458,7 +486,7 @@ def test_the_empty_rows_and_columns_around_a_table_are_left_out(tmp_path: Path) 
     assert main(["excel-to-csv", str(source)]) == 0
     assert main(["excel-to-md", str(source)]) == 0
 
-    assert (tmp_path / "Margin.csv").read_bytes() == b"Signal,Width\r\nready,\r\n,1\r\n"
+    assert (tmp_path / "Margin.csv").read_bytes() == b'"Signal","Width"\r\nready,\r\n,1\r\n'
     assert (
         (tmp_path / "Margin.md")
         .read_text(encoding="utf-8")
@@ -564,7 +592,7 @@ def test_a_cell_without_its_reference_keeps_its_column(tmp_path: Path, start: by
 
     assert main(["excel-to-csv", str(source)]) == 0
 
-    assert (tmp_path / "Gaps.csv").read_bytes() == b"a,,b\r\n"
+    assert (tmp_path / "Gaps.csv").read_bytes() == b'"a","","b"\r\n'
 
 
 @pytest.mark.parametrize(
@@ -632,7 +660,7 @@ def test_openpyxl_does_not_warn_of_what_it_would_leave_out_of_a_saved_workbook(
         assert main(["excel-to-csv", str(source)]) == 0
 
     assert [str(warning.message) for warning in caught] == []
-    assert (tmp_path / "Rules.csv").read_bytes() == b"Signal\r\n"
+    assert (tmp_path / "Rules.csv").read_bytes() == b'"Signal"\r\n'
 
 
 def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(

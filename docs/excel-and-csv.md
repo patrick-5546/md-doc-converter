@@ -14,8 +14,9 @@ writing.
 ## Workbooks
 
 `excel-to-md` writes a page for each worksheet, and `excel-to-csv` a CSV file,
-from which `csv-to-md` writes the same table. Empty worksheets and chart sheets
-are skipped.
+from which `csv-to-md` writes the same table: `excel-to-csv` quotes every field
+of the header row, so that `csv-to-md` takes none of its semicolons or tabs for
+the delimiter. Empty worksheets and chart sheets are skipped.
 
 - A page's title is its worksheet's name, and its file's name comes from it: a
   worksheet `Pin Assignments` becomes `Pin-Assignments.md`, titled "Pin

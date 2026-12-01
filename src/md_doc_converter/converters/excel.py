@@ -324,7 +324,11 @@ def excel_to_csv(excel_path: str, output_dir: str | None = None) -> None:
         out.mkdir(parents=True, exist_ok=True)
         csv_path = out / f"{_file_name(title, used)}.csv"
         with csv_path.open("w", newline="", encoding="utf-8") as stream:
-            csv.writer(stream).writerows(rows)
+            # csv-to-md detects the delimiter from the header line, outside quotes: quoted, the
+            # header's semicolons and tabs are not taken for it.
+            header, *body = rows
+            csv.writer(stream, quoting=csv.QUOTE_ALL).writerow(header)
+            csv.writer(stream).writerows(body)
         print(f"Written: {csv_path}")
         if state in _HIDDEN:
             print(f"{_HIDDEN[state]}: {title}")
