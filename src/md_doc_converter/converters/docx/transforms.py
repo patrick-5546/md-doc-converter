@@ -193,24 +193,54 @@ def single_lines(blocks: list[JSONValue], report: TransformReport) -> None:
         _one_line(inlines)
 
 
+def _invisible_markup(value: JSONValue) -> bool:
+    """Whether *value* is the span of a Word bookmark or a tag of a highlight, as
+    unwrap_containers keeps them, which show nothing."""
+    element = _tree.node(value)
+    if element["t"] == "RawInline":
+        return _tree.items(element["c"]) in (["html", "<mark>"], ["html", "</mark>"])
+    if element["t"] != "Span":
+        return False
+    attributes, content = _tree.items(element["c"])
+    identity, classes, _attributes = _tree.items(attributes)
+    return bool(identity) and "anchor" in _tree.items(classes) and not _tree.items(content)
+
+
 def _trim_breaks(inlines: list[JSONValue], *, end: bool) -> None:
     """Remove the breaks and spaces at one end of *inlines*, inside formatting there too, and
-    the formatting that they leave empty."""
-    edge = -1 if end else 0
-    path = [inlines]
-    while path:
-        current = path[-1]
-        while current and _tree.tag(current[edge]) in _tree.BREAKS:
-            del current[edge]
-        if not current:
-            path.pop()
-            if path:
-                del path[-1][edge]
-            continue
-        last = _tree.node(current[edge])
-        if last["t"] not in _tree.WRAPPERS:
+    the formatting that they leave empty; the breaks beyond a bookmark or a highlight's tag,
+    which show nothing, go too."""
+    step = -1 if end else 1
+    # The lists that hold the formatting gone into, each with the formatting's position.
+    path: list[tuple[list[JSONValue], int]] = []
+    current = inlines
+    index = len(current) - 1 if end else 0
+    while True:
+        while 0 <= index < len(current):
+            value = current[index]
+            if _tree.tag(value) in _tree.BREAKS:
+                del current[index]
+                if end:
+                    index -= 1
+            elif _invisible_markup(value):
+                index += step
+            elif _tree.tag(value) in _tree.WRAPPERS:
+                path.append((current, index))
+                current = _tree.items(_tree.node(value)["c"])
+                index = len(current) - 1 if end else 0
+            else:
+                return
+        if not path:
             return
-        path.append(_tree.items(last["c"]))
+        # The formatting shows nothing at this end: it goes if it is empty, and the breaks
+        # beyond it go too.
+        holder, position = path.pop()
+        if current:
+            index = position + step
+        else:
+            del holder[position]
+            index = position - 1 if end else position
+        current = holder
 
 
 def _split_at_blank_lines(inlines: list[JSONValue]) -> list[list[JSONValue]]:

@@ -1920,6 +1920,49 @@ def test_breaks_at_paragraph_edges_go_and_a_blank_line_starts_a_paragraph(
     )
 
 
+def test_breaks_at_paragraph_edges_go_beside_bookmarks_and_highlights(convert: Converter) -> None:
+    def line(*parts: str | ET.Element | None) -> ET.Element:
+        """A paragraph of *parts*: text, None for a line break, or an element as it is."""
+        result = ET.Element(W + "p")
+        for part in parts:
+            if part is None:
+                ET.SubElement(ET.SubElement(result, W + "r"), W + "br")
+            else:
+                result.append(_ooxml.word_run(part) if isinstance(part, str) else part)
+        return result
+
+    def start(name: str) -> ET.Element:
+        return ET.Element(W + "bookmarkStart", {W + "id": name, W + "name": name})
+
+    def highlighted(*parts: str | None) -> ET.Element:
+        """A highlighted run of *parts*: text, or None for a line break."""
+        run = formatted(ET.Element(W + "r"), "highlight", "yellow")
+        for part in parts:
+            if part is None:
+                ET.SubElement(run, W + "br")
+            else:
+                ET.SubElement(run, W + "t", {_ooxml.XML_SPACE: "preserve"}).text = part
+        return run
+
+    result, _stats = convert(
+        [
+            line(start("_Start"), None, "Starts"),
+            line("Ends", None, start("_End")),
+            line(highlighted(None, "Highlight")),
+            line(highlighted("Highlight", None)),
+            table(
+                row(cell("Head"), header=True),
+                row(cell(line(highlighted("Cell", None)))),
+                columns=1,
+            ),
+        ]
+    )
+    assert result == (
+        "Starts\n\nEnds\n\n<mark>Highlight</mark>\n\n<mark>Highlight</mark>\n\n"
+        "| Head |\n| --- |\n| <mark>Cell</mark> |\n"
+    )
+
+
 @pytest.mark.parametrize(
     "simple", [pytest.param(False, id="complex"), pytest.param(True, id="simple")]
 )
