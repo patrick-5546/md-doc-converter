@@ -12,6 +12,8 @@ and PDF.
   diagrams, KaTeX math, GitHub-style tables and code, heading bookmarks, page
   numbers and optional header and footer text. The HTML is self-contained.
 
+Everything runs on your computer, and nothing is uploaded.
+
 ## Requirements
 
 - Linux x86_64, macOS arm64 (Apple silicon) or Windows x86_64.
@@ -145,8 +147,8 @@ Windows `%LOCALAPPDATA%\md-doc-converter`:
   the lockfile bundled with md-doc-converter, installed without their install
   scripts or optional packages, which none needs;
 - `puppeteer/`, for rendering: chrome-headless-shell, the build of headless
-  Chrome that the locked Puppeteer pins, which Mermaid and the PDF printer
-  share.
+  Chrome that the locked Puppeteer pins and downloads from Google's Chrome for
+  Testing, which Mermaid and the PDF printer share.
 
 md-doc-converter looks in the toolchain's `bin/` first, so it uses this Pandoc
 even when another one is installed. Without it, md-doc-converter uses the
@@ -172,16 +174,6 @@ the archive's checksum:
 ```sh
 md-doc-converter setup --downloads ~/downloads
 ```
-
-## Network access
-
-Only `setup` downloads software: Pandoc from GitHub, npm packages from your npm
-registry, and chrome-headless-shell through Puppeteer from Google's Chrome for
-Testing downloads. Conversion and rendering run locally and upload nothing.
-Rendering downloads only the files that your `--extra-css` stylesheet names by
-URL and, with `--download-images`, the images that a document shows by URL. It
-is safe for documents from elsewhere; see
-[Images and documents from elsewhere](https://github.com/patrick-5546/md-doc-converter/blob/main/docs/rendering.md#images-and-documents-from-elsewhere).
 
 ## Package mirrors
 
