@@ -837,7 +837,7 @@ def test_image_names_that_differ_only_in_unicode_normalization_do_not_collide(
         second = stager.publish("part:b", b"second", decomposed, report)
     finally:
         stager.close()
-    expected = PurePosixPath(unicodedata.normalize("NFD", published))
+    expected = PurePosixPath(unicodedata.normalize("NFC", published))
     assert (first, second) == (composed, expected)
     assert (stager.root / composed).read_bytes() == b"first"
     assert (stager.root / expected).read_bytes() == b"second"

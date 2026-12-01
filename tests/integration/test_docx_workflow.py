@@ -13,6 +13,7 @@ import sysconfig
 import tempfile
 import threading
 import time
+import unicodedata
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -3444,6 +3445,19 @@ def test_media_with_same_basename_in_distinct_package_paths_are_not_flattened(
     )
     assert "/one/image.png" in result
     assert "/two/image.png" in result
+
+
+def test_an_image_name_is_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
+    # é as an e and a combining accent, which Git on macOS commits as one character.
+    decomposed = unicodedata.normalize("NFD", "café.png")
+    result, _stats = convert(
+        [image()],
+        relations=(("image", "image", f"media/{decomposed}", "Internal"),),
+        media={decomposed: PNG},
+    )
+    assert "](.images/Synthetic%20Guide/caf%C3%A9.png)" in result
+    published = tmp_path / ".images" / "Synthetic Guide"
+    assert [path.name for path in published.iterdir()] == [unicodedata.normalize("NFC", "café.png")]
 
 
 def test_missing_media_is_dropped_and_reported(convert: Converter) -> None:
