@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 
 from md_doc_converter.console import Console, activated
 from md_doc_converter.converters.docx import models as _models
+from md_doc_converter.converters.docx import navigation as _navigation
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import timings as _timings
@@ -86,6 +87,27 @@ def test_pipes_in_table_code_spans_stay_escaped_through_the_gfm_writer(pandoc: s
     assert "``x`\\|`y``" in written
     assert "Outside `c|d`." in written
     assert _reference.markdown_ast(written, pandoc, "Table code test").ast == tree
+
+
+@pytest.mark.parametrize(
+    "reader",
+    [_reference.DOCX_READER, "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers"],
+    ids=["docx-to-md", "md-to-html"],
+)
+def test_an_address_with_a_pipe_in_a_table_cell_is_one_link_for_each_reader(
+    reader: str, pandoc: str, tmp_path: Path
+) -> None:
+    address = "https://example.test/q?fields=a|b"
+    cell = address.replace("|", "\\|")
+    markdown = _navigation.rewrite_references(
+        f"| A |\n| --- |\n| {cell} |\n", tmp_path / "page.md", {}, pandoc
+    )
+    html = _reference.run_command(
+        [pandoc, f"--from={reader}", "--to=html5"], "Address test", input_text=markdown
+    )
+    link = _reference.parse_html(html).find(".//td/a")
+    assert link is not None
+    assert (link.get("href"), link.text) == ("https://example.test/q?fields=a%7Cb", address)
 
 
 def test_run_command_reports_warnings_on_the_console_after_success_unless_quiet() -> None:

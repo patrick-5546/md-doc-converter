@@ -369,9 +369,11 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
     A backslash before ASCII punctuation, or at the end of a text, becomes "&#92;", which
     reads back as a backslash both in Markdown and in the HTML that the writer uses for
     complex tables. In a pipe table, GFM ends a cell at any pipe without a backslash before
-    it, even in a code span or an equation, but the writer leaves those pipes unescaped. So
-    in a cell, a code span with a pipe is written as raw Markdown, with the pipe escaped,
-    and an equation's pipes are escaped in its TeX, which the writer writes as it is.
+    it, even in a code span, an equation or a link, but the writer leaves such pipes
+    unescaped. So in a cell, a code span with a pipe is written as raw Markdown, with the
+    pipe escaped, and an autolink with one as a link, with the pipe escaped in its text and
+    percent-encoded in its target; the pipes of an equation's TeX and of a link's title,
+    which the writer writes as they are, are escaped.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")
@@ -386,6 +388,24 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
             if kind == "Code":
                 return {"t": "RawInline", "c": ["gfm", code_span(text, table_cell=True)]}
             return {**value, "c": [content[0], text.replace("|", r"\|")]}
+        if (
+            table_cell
+            and kind == "Link"
+            and isinstance(content, list)
+            and len(content) == 3
+            and isinstance(target := content[2], list)
+            and len(target) == 2
+            and isinstance(address := target[0], str)
+            and isinstance(title := target[1], str)
+        ):
+            if "|" in address and content[1] == [{"t": "Str", "c": address}]:
+                # An autolink, as navigation makes of a bare address, which the writer would
+                # write as raw HTML; md-to-html's reader takes no escape in an autolink.
+                text = re.sub(r"([\\`*_\[\]|<>&!~$])", r"\\\1", address)
+                target = html.escape(encoded_uri(address), quote=False)
+                return {"t": "RawInline", "c": ["gfm", f"[{text}]({target})"]}
+            if "|" in title:
+                value = {**value, "c": [*content[:2], [address, title.replace("|", r"\|")]]}
         if kind == "Table" and isinstance(content, list) and _pipe_table(content):
             # The caption, second, is written as a paragraph; the head, bodies, and foot follow.
             parts = [

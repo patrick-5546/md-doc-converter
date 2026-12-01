@@ -2222,6 +2222,33 @@ def test_screen_tips_become_link_titles_and_double_strikethrough_is_struck(
     )
 
 
+def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
+    convert: Converter,
+) -> None:
+    # A pipe-table cell ends at any pipe without a backslash before it, even in a link.
+    tipped = hyperlink("Spec", relation="site")
+    link = tipped.find(W + "hyperlink")
+    assert link is not None
+    link.set(W + "tooltip", "Read | write")
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Name"), cell("Link"), cell("Note")),
+                row(cell("a"), cell(tipped), cell("x")),
+                row(cell("b"), cell("See https://example.test/q?fields=a|b now"), cell("y")),
+                columns=3,
+            )
+        ],
+        relations=(("site", "hyperlink", "https://example.test/spec", "External"),),
+    )
+    assert result == (
+        "| Name | Link | Note |\n| --- | --- | --- |\n"
+        '| a | [Spec](https://example.test/spec "Read \\| write") | x |\n'
+        "| b | See [https://example.test/q?fields=a\\|b](https://example.test/q?fields=a%7Cb) "
+        "now | y |\n"
+    )
+
+
 def test_hyperlink_with_a_missing_relationship_still_converts(convert: Converter) -> None:
     result, report, warnings = convert.reported(
         [paragraph("Before"), hyperlink("Dangling", relation="gone")]

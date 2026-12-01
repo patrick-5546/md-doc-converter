@@ -359,8 +359,8 @@ def table_inline(
     if node.tag == "br":
         if header:
             return " "
-        # A pipe-table cell needs HTML for a line break; elsewhere, such as in link text
-        # or a caption, a space keeps the text on one line.
+        # A pipe-table cell needs HTML for a line break; in a caption, a space keeps the text
+        # on one line.
         return "<br>" if table_cell else " "
     if node.tag == "img":
         if set(node.attrib) - {"src", "alt"}:
@@ -424,8 +424,11 @@ def table_inline(
         return f"{marker}{content}{marker}"
     if node.tag == "a":
         target = html.escape(_reference.encoded_uri(node.get("href", "")), quote=False)
-        title = node.get("title")
-        suffix = f' "{html.escape(title, quote=True)}"' if title else ""
+        title = html.escape(node.get("title") or "", quote=True)
+        if table_cell:
+            # A pipe-table cell ends at any pipe without a backslash before it, even in a title.
+            title = title.replace("|", r"\|")
+        suffix = f' "{title}"' if title else ""
         return f"[{content}]({target}{suffix})"
     if node.tag in _HTML_ONLY:
         # Markdown has no syntax for these, so they stay HTML tags around Markdown text, as
