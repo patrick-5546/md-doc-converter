@@ -7,6 +7,7 @@ Most tests render the preprocessed Markdown with the pinned Pandoc and check its
 from __future__ import annotations
 
 import io
+import ntpath
 import re
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 from typing import override
 from unittest import mock
 from urllib.parse import quote, urlsplit
@@ -22,7 +24,7 @@ from urllib.parse import quote, urlsplit
 import pytest
 
 from md_doc_converter.console import Console, activated
-from md_doc_converter.markdown import preprocess
+from md_doc_converter.markdown import file_paths, preprocess
 from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.file_paths import file_path, url_path
 from tests.support import documents
@@ -298,6 +300,24 @@ def test_missing_reference_targets_warn_without_guessing_or_losing_titles(
     ]
     assert "heading or anchor not found in target file" in stderr
     assert "query parameters" in stderr
+
+
+def test_on_windows_a_link_to_a_page_on_a_share_leads_to_its_heading(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(file_paths, "WINDOWS", True)
+    monkeypatch.setattr(preprocess, "os", SimpleNamespace(path=ntpath))
+    # A folder render's page \\fs\team\docs\other.md, whose heading #x is #x-1 in the document.
+    page = ntpath.normcase(r"\\fs\team\docs\other.md")
+    resolve = preprocess._file_link_resolver({page: "other"}, {page: {"x": "x-1"}})
+
+    links = ["//fs/team/docs/other.md", "//FS/Team/docs/Other.md#x", "//host/share/other.md"]
+
+    assert [resolve(link) for link in links] == ["#other", "#x-1", links[2]]
+    assert capsys.readouterr().err == (
+        "md-doc-converter: warning: unresolved cross-file link to '//host/share/other.md' "
+        "(target not found among collected files)\n"
+    )
 
 
 def test_single_file_warnings_cover_reference_links_and_images(

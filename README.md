@@ -213,7 +213,7 @@ in the development guide.
 - On Windows, a link or image target in Markdown names a local file by its
   path, relative or absolute, with slashes: `../images/chart.png` or
   `/C:/docs/images/chart.png`, as a `file:///C:/docs/images/chart.png` URL
-  does.
+  does, and a file on a network share as `//server/share/images/chart.png`.
 
 ## Development
 

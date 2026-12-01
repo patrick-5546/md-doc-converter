@@ -305,10 +305,11 @@ def warn_broken_images(
         if source_path is None:
             return
         url = urlsplit(raw)
-        if url.scheme or url.netloc or not url.path:
+        located = file_paths.target_path(url)
+        if url.scheme or not located:
             return
-        path = unquote(url.path)
-        resolved = os.path.normpath(source_dir / file_paths.file_path(url.path))
+        path = unquote(located)
+        resolved = os.path.normpath(source_dir / file_paths.file_path(located))
         # The embedder reports an image on another share, which is not looked at.
         if file_paths.elsewhere(resolved, source_path):
             return
@@ -446,9 +447,10 @@ def warn_crossfile_md_links(
 
     def _check(target: str, image: bool) -> str:
         url = urlsplit(target)
-        if image or url.scheme or url.netloc or not url.path.lower().endswith(".md"):
+        located = file_paths.target_path(url)
+        if image or url.scheme or not located or not located.lower().endswith(".md"):
             return target
-        linked = source_dir / file_paths.file_path(url.path)
+        linked = source_dir / file_paths.file_path(located)
         # A link to a file on another share is not looked at, as one to a URL is not.
         if file_paths.elsewhere(str(linked), source_path):
             return target
@@ -793,36 +795,26 @@ def _file_link_resolver(
     file_slug_map: dict[str, str],
     file_anchor_map: dict[str, dict[str, str]],
 ) -> Callable[[str], str]:
-    """Build a target mapper from collected ``.md`` paths to internal heading links.
+    """A target mapper that turns a link to a collected .md file into a link to its first
+    heading, or, with a #fragment, to the identifier that the combined document gives the
+    heading or other anchor that the fragment names in that file.
 
-    When multiple files are combined into a single document, cross-file
-    links (e.g. ``[text](./Other-File.md)`` or ``[text](./Other.md#section)``)
-    should point to the corresponding heading anchor inside the combined
-    document instead of an external file.
-
-    *file_slug_map* maps normalised file paths to the slug of each file's first
-    heading (for bare links).  *file_anchor_map* maps each normalised file path
-    to ``{file-local slug: combined-document slug}`` for every heading, so a
-    ``#fragment`` link is remapped to the anchor the target heading actually
-    receives once duplicate slugs across the merged document are suffixed
-    (``-1``, ``-2``, ...); and each other element's id, such as an HTML
-    anchor's, to itself.
-
-    A ``.md`` link whose target file is not among the collected files, whose
-    target has no headings, or whose ``#fragment`` does not match any heading or
-    other anchor in the collected target file is left unchanged and reported
-    once on stderr, so broken cross-file links surface without silently guessing
-    a destination.
-
+    *file_slug_map* maps each collected file's normalized path to its first heading's
+    identifier, and *file_anchor_map* to a map from the identifiers that its headings and other
+    elements, such as HTML anchors, have in the file to those they have in the combined
+    document. A link with a scheme or a host, such as an http(s) URL, is left as it is; on
+    Windows, though, //server/share/... names a file on a share. A .md link that it cannot map,
+    with a query, to a file not collected or without headings, or to a fragment that the file
+    does not have, is left as it is and reported once.
     """
     warned: set[str] = set()
 
     def _replace(path: str) -> str:
         url = urlsplit(path)
-        file_path, fragment = url.path, url.fragment
+        file_path, fragment = file_paths.target_path(url), url.fragment
 
-        # Only handle local .md files (skip external URLs such as https://.../x.md)
-        if url.scheme or url.netloc or not file_path.lower().endswith(".md"):
+        # Only .md files, not URLs such as https://.../x.md
+        if url.scheme or not file_path or not file_path.lower().endswith(".md"):
             return path
         if url.query:
             if path not in warned:
@@ -994,13 +986,14 @@ class ImageEmbedder:
         scheme = url.scheme.casefold()
         if not image or scheme == "data" or not (url.path or url.netloc):
             return target
-        if url.netloc or scheme not in {"", "file"}:
+        located = file_paths.target_path(url) if scheme in {"", "file"} else None
+        if located is None:
             if scheme not in {"http", "https"}:
                 return self._left(target, "it is neither a local file nor an http(s) URL")
             if not self.download:
                 return self._left(target, "rendering downloads images only with --download-images")
             return self._download(target)
-        local = file_paths.file_path(url.path)
+        local = file_paths.file_path(located)
         # Windows would connect to the computer of another share just to look at a path on it.
         if file_paths.elsewhere(local, str(self.root)):
             return self._left(target, f"it is outside {self.root}")

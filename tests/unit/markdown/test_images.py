@@ -232,7 +232,7 @@ def test_an_image_whose_server_sends_no_valid_media_type_stays_a_reference(
 
 # A network share of a simulated Windows computer, which holds the document and its images.
 SHARE = r"\\fs\team"
-SHARED = {rf"{SHARE}\docs\images\chart.png": b"chart"}
+SHARED = {rf"{SHARE}\docs\images\chart.png": b"chart", rf"{SHARE}\docs\other.md": b"# Other\n"}
 
 
 class OnWindows(PureWindowsPath):
@@ -302,4 +302,41 @@ def test_on_windows_a_document_cannot_make_rendering_look_at_another_computers_s
             rf"md-doc-converter: warning: image {image} is not embedded: it is outside {SHARE}\docs"
             for image in refused
         ),
+    ]
+
+
+@pytest.mark.usefixtures("on_windows")
+def test_on_windows_a_document_names_a_file_on_its_share_as_a_file_url_does(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    markdown = (
+        "![a](//fs/team/docs/images/chart.png) ![b](file://fs/team/docs/images/chart.png) "
+        "![c](//fs/team/docs/missing.png) ![d](//host/share/d.png) ![e](file://host/share/e.png) "
+        "![h](//./UNC/fs/team/../../host/share/h.png)\n\n"
+        "[f](//fs/team/docs/other.md) [g](//host/share/g.md) "
+        "[notes](//./C:/../UNC/host/share/notes.md)\n"
+    )
+    # The fixture makes preprocess's Path OnWindows.
+    embed = preprocess.ImageEmbedder(preprocess.Path(SHARE, "docs"))
+
+    preprocess.preprocess(markdown, rf"{SHARE}\docs\spec.md", single_file=True, embed=embed)
+
+    assert list(embed.images.values()) == ["Y2hhcnQ="]
+    assert embed.unembedded == {
+        "//fs/team/docs/missing.png",
+        "//host/share/d.png",
+        "file://host/share/e.png",
+        "//./UNC/fs/team/../../host/share/h.png",
+    }
+    warning = rf"md-doc-converter: warning: {SHARE}\docs\spec.md:"
+    outside = rf"is not embedded: it is outside {SHARE}\docs"
+    assert capsys.readouterr().err.splitlines() == [
+        (
+            f"{warning} cross-file link to '//fs/team/docs/other.md' will not resolve in "
+            "single-file output; render the containing folder instead"
+        ),
+        f"{warning} missing image '//fs/team/docs/missing.png'",
+        f"md-doc-converter: warning: image //host/share/d.png {outside}",
+        f"md-doc-converter: warning: image file://host/share/e.png {outside}",
+        f"md-doc-converter: warning: image //./UNC/fs/team/../../host/share/h.png {outside}",
     ]
