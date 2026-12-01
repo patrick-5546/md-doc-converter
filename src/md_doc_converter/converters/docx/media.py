@@ -37,10 +37,9 @@ WEB_IMAGE_SUFFIXES = frozenset({".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"
 VECTOR_SUFFIXES = frozenset({".emf", ".wmf"})
 
 
-# Every kind of image that Word keeps a picture in, as Office's own list of image parts and
-# Apache POI name them: those that browsers show; EMF and WMF; TIFF, PICT and HD Photo; the
-# compressed metafiles; and others, none of which holds a script. A file of another kind, such
-# as a web page, could run a script where it is opened.
+# The kinds of image that Word keeps pictures in, as Office's list of image parts and Apache
+# POI name them. None of them holds a script. A file of another kind, such as a web page, could
+# run one where it is opened.
 IMAGE_SUFFIXES = (
     WEB_IMAGE_SUFFIXES
     | VECTOR_SUFFIXES
@@ -51,7 +50,7 @@ IMAGE_SUFFIXES = (
 
 # How the files of those kinds that browsers do not show start, where they all start alike. A
 # server that knows no type for such a name, as Apache knows none for .pcz, sends the file
-# without one, and a browser then reads it by its first bytes.
+# without one. A browser then reads it by its first bytes.
 _TIFF = re.compile(rb"II[*+]\x00|MM\x00[*+]")
 _JPEG_XR = re.compile(rb"II\xbc")
 _GZIP = re.compile(rb"\x1f\x8b")
@@ -68,15 +67,12 @@ _SIGNATURES = {
     ".pcx": re.compile(rb"\x0a[\x00\x02-\x05][\x00\x01]"),
     ".wpg": re.compile(rb"\xffWPC"),
 }
-# What a browser reads as a page or a document there: markup, after a byte order mark and
-# white space, or a PDF.
+# What a browser reads as a page or a document there.
 _SCRIPTABLE = re.compile(rb"(?:\xef\xbb\xbf|\xfe\xff|\xff\xfe)?[\t\n\x0c\r ]*<|%PDF-")
 
 
 def _is_image(suffix: str, data: bytes) -> bool:
-    """Whether *data*, a picture's file named with *suffix*, is an image of a kind that Word
-    keeps pictures in: one of those that browsers do not show must start as its kind does,
-    or else, for a kind without a signature, as no page or document does."""
+    """Whether *data*, named with *suffix*, is an image of a kind that Word keeps pictures in."""
     if suffix in WEB_IMAGE_SUFFIXES or suffix in VECTOR_SUFFIXES:
         return True
     if suffix not in IMAGE_SUFFIXES:
@@ -287,8 +283,6 @@ class _SvgTree(ET.TreeBuilder):
         self.dtd = True
 
 
-# References to entities by name, rather than to characters by number, and to parameter
-# entities.
 _ENTITY_REFERENCE = re.compile(r"&([^#;&\s][^;&\s]*);")
 _PARAMETER_REFERENCE = re.compile(r"%[^%;\s]+;")
 
@@ -296,12 +290,10 @@ _PARAMETER_REFERENCE = re.compile(r"%[^%;\s]+;")
 def _skips_entities(data: bytes) -> bool:
     """Whether the parser skips an entity that the SVG *data*, which has a DTD, refers to.
 
-    The parser reads neither an external DTD nor an external parameter entity, and stops
-    reading the DTD's declarations at a reference to a parameter entity. It then leaves an
-    entity that it does not know out of an attribute's value, without a word. A browser can
-    know more: Chrome reads the declarations after such a reference, and knows XHTML's
-    entities, such as &colon;, in an SVG that names XHTML's DTD, so that it can read a
-    script's URL or the XHTML namespace where the check reads neither.
+    The parser reads no external DTD, nor the declarations after a reference to a parameter
+    entity. It leaves an entity that it does not know out of an attribute's value, without a
+    word. Chrome reads those declarations. It also knows XHTML's entities, such as &colon;,
+    where the SVG names XHTML's DTD. It can then read a script that the check misses.
     """
     declared = {"amp", "apos", "gt", "lt", "quot"}
     declarations: list[str] = []
@@ -344,11 +336,10 @@ def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
         parser.feed(data)
         root = parser.close()
     except (ET.ParseError, LookupError, ValueError) as error:
-        # A browser runs a script that comes before an SVG's first error, and reads encodings
-        # that ElementTree cannot, such as Shift_JIS.
+        # A browser runs a script that comes before an SVG's first error. It also reads
+        # encodings that ElementTree cannot, such as Shift_JIS.
         raise UnsafeSvgError(f"Invalid SVG {path}: {error}") from error
-    # A browser applies a stylesheet instruction as it opens the SVG, and an XSLT stylesheet
-    # can write a script; and it can read an entity that the parser skipped.
+    # A browser applies a stylesheet instruction. An XSLT stylesheet can write a script.
     if "xml-stylesheet" in tree.instructions or (tree.dtd and _skips_entities(data)):
         raise UnsafeSvgError(f"SVG contains script: {path}")
     _validate_svg_root(root, path)
@@ -369,10 +360,9 @@ def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
         handlers = [
             key for key in node.attrib if key.rsplit("}", 1)[-1].casefold().startswith("on")
         ]
-        # A script would run where the SVG is opened as a page rather than shown as an image:
-        # a script element, an event handler or a script's URL, which a browser reads without
-        # its tabs and line breaks; or HTML, which a browser shows only in a foreignObject, but
-        # whose frames it loads anywhere.
+        # A script would run where the SVG is opened as a page rather than shown as an image.
+        # A browser reads a URL without its tabs and line breaks. It shows HTML only in a
+        # foreignObject, but loads an HTML frame anywhere.
         if (
             name in {"script", "foreignObject"}
             or node.tag.startswith(_XHTML)
@@ -1086,8 +1076,7 @@ def media_name(part: str, folder: str) -> PurePosixPath:
 
 class ImageStager:
     """Publish each distinct image once under a unique name, converting EMF/WMF to SVG, or to
-    PNG where its SVG would be too large, and leave out a file that is not an image or an SVG
-    that could run a script.
+    PNG where its SVG would be too large.
 
     LibreOffice starts converting the drawings that the document's body shows when the stager
     is created, in the background, while the document is read; `close` waits for it.
@@ -1149,9 +1138,8 @@ class ImageStager:
     def publish(
         self, key: str, data: bytes, preferred: PurePosixPath, report: TransformReport
     ) -> PurePosixPath | None:
-        """Publish the image *data* once for each *key*, under a name like *preferred*, and
-        return its name; or None for a file that is not an image, or an SVG that could run a
-        script, which is not published."""
+        """Publish *data* once per *key*, under a name like *preferred*, and return its name, or
+        None for a file that is not an image, or an SVG that could run a script."""
         if key in self._published:
             return self._published[key]
         suffix = preferred.suffix.casefold()

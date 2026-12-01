@@ -2773,8 +2773,7 @@ def test_a_word_svg_with_script_takes_its_raster_fallback(convert: Converter) ->
 
 
 def svg_version_without_a_png_copy() -> ET.Element:
-    """A picture with an SVG version and no PNG copy, as Pandoc writes one when it cannot draw
-    the copy."""
+    """A picture as Pandoc writes one when it cannot draw its SVG's PNG copy."""
     content = image("svg")
     blip = content.find(f".//{_ooxml.DRAWING}blip")
     assert blip is not None
@@ -2786,7 +2785,6 @@ def svg_version_without_a_png_copy() -> ET.Element:
     return content
 
 
-# An SVG with no PNG copy, as the picture itself or as its SVG version.
 svg_without_a_png_copy = pytest.mark.parametrize(
     "picture",
     [
@@ -2843,8 +2841,6 @@ def test_a_word_svg_with_unresolved_resources_without_a_png_copy_is_published_as
             "drawing.xml", SVG.replace(b"<path", b"<script>alert(1)</script><path"), id="xml"
         ),
         pytest.param("picture", b"<html><script>alert(1)</script></html>", id="no-suffix"),
-        # A server that knows no type for a name, such as Apache for .pcz or .dib, sends the
-        # file without one, and Chrome reads a web page in it as a page.
         pytest.param(
             "drawing.pcz", b"<html><script>alert(1)</script></html>", id="web-page-as-an-image"
         ),

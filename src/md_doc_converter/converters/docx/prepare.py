@@ -975,9 +975,8 @@ def _select_image(
     report: TransformReport,
     where: str,
 ) -> str:
-    """The part an image node shows: Word's SVG version if it has a usable one, or if it has no
-    other embedded picture, as when Pandoc could not draw a PNG copy. Publication then checks
-    that SVG as it checks any other."""
+    """The part an image node shows: Word's SVG version if it has a usable one, or no other
+    embedded picture, as when Pandoc could not draw a PNG copy. Publication checks that SVG."""
     svg = next(node.iter(SVG_DRAWING + "svgBlip"), None) if node.tag == DRAWING + "blip" else None
     if svg is not None:
         owner = parents.get(svg)

@@ -588,8 +588,7 @@ def publish_images(
     report: TransformReport,
 ) -> ImageCounts:
     """Publish each picture once, under its Word name, and show it by its published path,
-    with its alt text and without Word's display size; a picture that is not published is
-    left out."""
+    with its alt text and without Word's display size. Leave out one that is not published."""
     counts = ImageCounts()
     unpublished: set[int] = set()
     for element in _tree.walk(blocks):

@@ -906,7 +906,6 @@ def _svg(content: str, dtd: str = "") -> str:
     return f'{dtd}<svg xmlns="http://www.w3.org/2000/svg">{content}</svg>'
 
 
-# XHTML's document type, in which Chrome knows XHTML's entities, such as &colon;.
 XHTML_DTD = (
     '<!DOCTYPE svg PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
     '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">'
@@ -939,7 +938,6 @@ XHTML_DTD = (
             ),
             id="html-frame-javascript",
         ),
-        # A browser shows HTML only in a foreignObject, but loads a frame anywhere.
         pytest.param(
             _svg(
                 '<iframe xmlns="http://www.w3.org/1999/xhtml" '
@@ -972,7 +970,6 @@ XHTML_DTD = (
             ),
             id="animated-link-from",
         ),
-        # A browser reads a URL without its tabs and line breaks.
         pytest.param(
             _svg('<a><set attributeName="href" to="java&#9;script:alert(1)"/><text>x</text></a>'),
             id="tab-in-the-scheme",
@@ -987,7 +984,6 @@ XHTML_DTD = (
             ),
             id="html-page-link",
         ),
-        # The parser, which does not read XHTML's DTD, leaves the entity out of the value.
         pytest.param(
             _svg(
                 '<iframe xmlns="http&colon;//www.w3.org/1999/xhtml" '
@@ -1004,8 +1000,6 @@ XHTML_DTD = (
             ),
             id="entity-in-a-script-url",
         ),
-        # The parser stops reading declarations at a parameter entity that it does not read;
-        # Chrome reads the declarations after it.
         pytest.param(
             _svg(
                 "<text>x</text>",
@@ -1022,8 +1016,6 @@ def test_svgs_with_script_are_refused(svg: str) -> None:
 
 
 def test_an_svg_with_a_stylesheet_instruction_is_refused() -> None:
-    # A browser applies the stylesheet as it opens the SVG, and an XSLT stylesheet can write a
-    # script.
     svg = (
         b'<?xml-stylesheet type="text/xsl" href="drawing.xsl"?>'
         b'<svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>'
@@ -1053,8 +1045,6 @@ def test_an_svg_with_a_stylesheet_instruction_is_refused() -> None:
     ],
 )
 def test_an_svg_that_cannot_be_read_could_run_a_script(svg: bytes) -> None:
-    # A browser runs a script that comes before an SVG's first error, and reads encodings that
-    # ElementTree cannot.
     with pytest.raises(_media.UnsafeSvgError, match=r"Invalid SVG"):
         _media.validate_svg_bytes(svg, "drawing.svg")
 
