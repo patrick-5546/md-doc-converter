@@ -75,6 +75,12 @@ _LIST_GAPS = "empty paragraph(s) inside a Word list omitted"
 # The text that starts each paragraph that tells the tree where a table or paragraph between
 # the items of a Word list goes.
 LIST_MARKER = "DOCXTOMDLIST"
+# The text of the runs that tell the tree where a Word phonetic guide, a ruby, starts, where
+# its guide starts, and where it ends, each with its letter: B, G or E.
+RUBY_MARKER = "DOCXTOMDRUBY"
+IMPORTED_DOCUMENT = (
+    "Word imported document (altChunk): not converted; omitted; save the document in Word"
+)
 UNINDENTED_IN_LIST = (
     "Word table or paragraph between items of a list is not indented into the list; "
     "the items after it start a new list"
@@ -160,6 +166,8 @@ class PreparedDocument:
     # The text that starts each paragraph that marks a table or paragraph between the items of
     # a list for the tree, which removes them all.
     list_marker: str = ""
+    # The text of the runs that mark each Word phonetic guide for the tree, with a letter.
+    ruby_marker: str = ""
 
 
 @dataclass
@@ -1666,6 +1674,34 @@ def _report_unlisted_captions(
             )
 
 
+def _report_imported_documents(
+    texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
+) -> None:
+    """Report each document imported into the parts *texts*, a w:altChunk, such as an HTML or
+    RTF part, which Pandoc drops: Word converts it into the document's own content when it
+    saves the document. Each is named by the paragraph before it, by its number in *numbers*;
+    one in a note, by the paragraph that holds the note's reference."""
+    for text in texts:
+        before: ET.Element | None = None
+        for node in text.iter():
+            if node.tag in _NOTE_REFERENCES:
+                # A note is where its reference is.
+                before = next(node.iter(WORD + "p"), None)
+            elif node.tag == WORD + "p":
+                before = node
+            elif node.tag == WORD + "altChunk":
+                where = (
+                    f"after paragraph {numbers[before] + 1}"
+                    if before in numbers
+                    else "at the start of the document"
+                )
+                report.warn(
+                    f"Word imported document (altChunk) {where}: not converted; omitted; save "
+                    "the document in Word",
+                    kind=IMPORTED_DOCUMENT,
+                )
+
+
 def _omit_empty_tables(
     root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
@@ -1738,6 +1774,44 @@ def _plain_layout(root: ET.Element, styles: _Styles) -> None:
                 properties.remove(indent)
 
 
+def _mark_ruby(root: ET.Element, marker: str) -> None:
+    """Replace each Word phonetic guide, a w:ruby, which Pandoc drops with its text, with the
+    runs of its base text and of its guide, between runs of *marker* and B, G and E, which the
+    tree writes as an HTML ruby. A guide that shows nothing leaves only the base text."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    for run in [node for node in root.iter(WORD + "r") if node.find(WORD + "ruby") is not None]:
+        properties = run.find(WORD + "rPr")
+        pieces: list[ET.Element] = []
+        rest: ET.Element | None = None
+        for child in list(run):
+            if child.tag == WORD + "rPr":
+                continue
+            if child.tag == WORD + "ruby":
+                rest = None
+                base, guide = child.find(WORD + "rubyBase"), child.find(WORD + "rt")
+                shown = [] if base is None else list(base)
+                if guide is not None and _ooxml.word_text(guide).strip():
+                    shown = [
+                        _ooxml.word_run(marker + "B"),
+                        *shown,
+                        _ooxml.word_run(marker + "G"),
+                        *guide,
+                        _ooxml.word_run(marker + "E"),
+                    ]
+                pieces.extend(shown)
+                continue
+            # The run's other content keeps its place and its properties.
+            if rest is None:
+                rest = ET.Element(WORD + "r", run.attrib)
+                if properties is not None:
+                    rest.append(copy.deepcopy(properties))
+                pieces.append(rest)
+            rest.append(child)
+        holder = parents[run]
+        position = list(holder).index(run)
+        holder[position : position + 1] = pieces
+
+
 def _write_package(package: WordPackage, destination: Path, modified: dict[str, bytes]) -> None:
     pending = dict(modified)
     with zipfile.ZipFile(destination, "w") as archive:
@@ -1762,6 +1836,7 @@ def prepare_document(
     for text in texts:
         _ooxml.accept_view(text)
     numbers = _paragraph_numbers(root, texts[1:])
+    _report_imported_documents(texts, numbers, report)
     with transform(report, "fields"):
         for part in parts:
             problems, pages = _ooxml.normalize_hyperlink_fields(part.root, part.relationships)
@@ -1894,6 +1969,10 @@ def prepare_document(
     _keep_metadata_in_body(root, styles, numbered, title)
     for text in texts:
         _plain_layout(text, styles)
+    # Last, so that no step reads the markers as the document's text.
+    ruby_marker = RUBY_MARKER + uuid.uuid4().hex.upper()
+    for text in texts:
+        _mark_ruby(text, ruby_marker)
     probe = "DOCXTOMDBOOKMARKS" + uuid.uuid4().hex.upper()
     _probe_bookmarks(root, bookmarks, probe)
     modified[package.document_part] = _ooxml.word_xml_bytes(
@@ -1917,4 +1996,4 @@ def prepare_document(
         )
     prepared = work / "prepared.docx"
     _write_package(package, prepared, modified)
-    return PreparedDocument(prepared, images, probe, bookmarks, list_marker)
+    return PreparedDocument(prepared, images, probe, bookmarks, list_marker, ruby_marker)

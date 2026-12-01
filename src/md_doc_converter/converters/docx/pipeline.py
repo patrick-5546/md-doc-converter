@@ -54,6 +54,7 @@ def _tree_markdown(
     prepared = _prepare.prepare_document(package, paths, work, report)
     tree = _tree.read_docx(prepared.path, work / "pandoc-media", pandoc)
     blocks, api = _tree.items(tree["blocks"]), tree["pandoc-api-version"]
+    _transforms.write_ruby(blocks, prepared.ruby_marker)
     with _diagnostics.transform(report, "lists"):
         _transforms.place_list_content(blocks, prepared.list_marker, report)
     with _diagnostics.transform(report, "symbols"):

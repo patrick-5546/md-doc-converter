@@ -83,6 +83,38 @@ def plain_arrows(blocks: list[JSONValue], report: TransformReport) -> None:
     report.applied("symbols", count=changed)
 
 
+# The HTML of a ruby where each of the preparation's ruby markers is: where it starts, where
+# its guide starts, and where it ends. A browser that shows no ruby shows the guide in
+# parentheses.
+_RUBY_HTML = {"B": "<ruby>", "G": "<rp>(</rp><rt>", "E": "</rt><rp>)</rp></ruby>"}
+
+
+def write_ruby(blocks: list[JSONValue], marker: str) -> None:
+    """Write each Word phonetic guide that the preparation marked with *marker* as HTML: its
+    base text, then its guide; in a code block, which holds no HTML, the guide is in
+    parentheses."""
+    if not marker:
+        return
+    pattern = re.compile(re.escape(marker) + "([BGE])")
+    plain = {"B": "", "G": "(", "E": ")"}
+
+    def inline(element: Element) -> list[Element]:
+        if element["t"] != "Str" or marker not in _tree.text(element["c"]):
+            return [element]
+        pieces = pattern.split(_tree.text(element["c"]))
+        return [
+            _tree.raw_inline("html", _RUBY_HTML[piece]) if index % 2 else _tree.string(piece)
+            for index, piece in enumerate(pieces)
+            if index % 2 or piece
+        ]
+
+    _tree.rewrite(blocks, inline=inline)
+    for element in _tree.walk(blocks):
+        if element["t"] == "CodeBlock":
+            content = _tree.items(element["c"])
+            content[1] = pattern.sub(lambda match: plain[match.group(1)], _tree.text(content[1]))
+
+
 def unwrap_containers(blocks: list[JSONValue]) -> None:
     """Keep the content of the figures, divs, spans and small caps that Markdown cannot hold.
 

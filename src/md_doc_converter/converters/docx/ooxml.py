@@ -207,7 +207,10 @@ def related_parts(relationships: ET.Element, source: str, kind: str) -> list[str
 
 
 def accept_view(parent: ET.Element) -> None:
-    """Expose accepted content and cached index results to both converters.
+    """Accept every tracked change, keep one alternative of each mc:AlternateContent, and
+    unwrap content controls, custom XML, table-of-contents simple fields, and bidirectional
+    embeddings and overrides, w:dir and w:bdo, whose text Pandoc drops: Markdown has no
+    direction markup.
 
     As in Word with every change accepted, a paragraph whose mark was deleted joins the
     paragraph after it, and a table whose rows were all deleted is gone.
@@ -638,10 +641,20 @@ def straighten_code(text: str) -> tuple[str, int]:
 
 
 def code_text(paragraph: ET.Element) -> str:
-    """The text of a code paragraph: tabs as four spaces, line breaks as new lines, and the
-    no-break spaces that indent it as spaces."""
+    """The text of a code paragraph: tabs as four spaces, line breaks as new lines, the
+    no-break spaces that indent it as spaces, and a phonetic guide in parentheses after its
+    base text."""
+    return "".join(" " if piece in UNICODE_SPACES else piece for piece in _code_text(paragraph))
+
+
+def _code_text(element: ET.Element) -> str:
+    # A phonetic guide's runs are written with its w:ruby: its base text, then the guide, which
+    # Word stores first.
+    in_ruby = {run for ruby in element.iter(WORD + "ruby") for run in ruby.iter(WORD + "r")}
     pieces: list[str] = []
-    for run in scoped_iter(paragraph, WORD + "r"):
+    for run in scoped_iter(element, WORD + "r"):
+        if run in in_ruby:
+            continue
         for child in run:
             if child.tag == WORD + "t":
                 pieces.append(child.text or "")
@@ -651,7 +664,12 @@ def code_text(paragraph: ET.Element) -> str:
                 pieces.append("\n")
             elif child.tag == WORD + "noBreakHyphen":
                 pieces.append("-")
-    return "".join(" " if piece in UNICODE_SPACES else piece for piece in "".join(pieces))
+            elif child.tag == WORD + "ruby":
+                base, guide = child.find(WORD + "rubyBase"), child.find(WORD + "rt")
+                pieces.append("" if base is None else _code_text(base))
+                if guide is not None and word_text(guide).strip():
+                    pieces.append(f"({_code_text(guide)})")
+    return "".join(pieces)
 
 
 def _shows(node: ET.Element) -> bool:
@@ -707,6 +725,11 @@ def turn_off_numbering(paragraph: ET.Element) -> None:
     properties.insert(1 if properties.find(WORD + "pStyle") is not None else 0, numbering)
 
 
+# The containers whose content takes their place: accepted insertions and moves, content
+# controls, custom XML, and bidirectional embeddings and overrides.
+_UNWRAPPED = frozenset(WORD + name for name in ("ins", "moveTo", "sdt", "customXml", "dir", "bdo"))
+
+
 def _accept_changes(parent: ET.Element) -> None:
     for child in list(parent):
         if child.tag == WORD + "tr" and child.find(f"./{WORD}trPr/{WORD}del") is not None:
@@ -743,7 +766,7 @@ def _accept_changes(parent: ET.Element) -> None:
                 parent.insert(position + offset, item)
             continue
         _accept_changes(child)
-        if child.tag in {WORD + "ins", WORD + "moveTo", WORD + "sdt", WORD + "customXml"}:
+        if child.tag in _UNWRAPPED:
             container = child.find(WORD + "sdtContent") if child.tag == WORD + "sdt" else child
             position = list(parent).index(child)
             parent.remove(child)

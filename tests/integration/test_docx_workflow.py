@@ -4571,6 +4571,61 @@ def test_sub_sup_mark_and_u_keep_tables_and_links_markdown(convert: Converter) -
     assert report.status("checks") == "applied"
 
 
+def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Converter) -> None:
+    # Pandoc drops the runs in a w:dir or w:bdo, and a w:ruby with its text.
+    def ruby(
+        base: str, guide: str, text: Callable[[str], ET.Element] = _ooxml.word_run
+    ) -> ET.Element:
+        result = ET.Element(W + "r")
+        container = ET.SubElement(result, W + "ruby")
+        ET.SubElement(container, W + "rubyPr")
+        ET.SubElement(container, W + "rt").append(text(guide))
+        ET.SubElement(container, W + "rubyBase").append(text(base))
+        return result
+
+    directions = paragraph("Start ")
+    for tag in ("dir", "bdo"):
+        ET.SubElement(directions, W + tag, {W + "val": "ltr"}).append(_ooxml.word_run(f"in {tag} "))
+    directions.append(_ooxml.word_run("end."))
+    result, _report, warnings = convert.reported(
+        [
+            directions,
+            paragraph_of(
+                _ooxml.word_run("Read "), ruby("漢字", "かんじ"), _ooxml.word_run(" aloud.")
+            ),
+            paragraph_of(code_run("x = "), ruby("字", "じ", code_run), code_run(";")),
+            table(
+                row(cell("Term"), cell("Reading"), header=True),
+                row(cell(paragraph_of(ruby("字", "じ"))), cell("ji")),
+            ),
+        ]
+    )
+    assert result == (
+        "Start in dir in bdo end.\n\n"
+        "Read <ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby> aloud.\n\n"
+        "```text\nx = 字(じ);\n```\n\n"
+        "| Term | Reading |\n| --- | --- |\n"
+        "| <ruby>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby> | ji |\n"
+    )
+    assert warnings == ""
+
+
+def test_a_document_imported_into_the_document_is_reported(convert: Converter) -> None:
+    # Pandoc drops a w:altChunk, which Word converts into the document's content as it saves.
+    result, report, warnings = convert.reported(
+        [paragraph("Before"), ET.Element(W + "altChunk", {R + "id": "chunk"}), paragraph("After")],
+        relations=(("chunk", "aFChunk", "chunk.htm", "Internal"),),
+        extras={"word/chunk.htm": b"<html><body><p>Imported</p></body></html>"},
+    )
+    assert result == "Before\n\nAfter\n"
+    assert (
+        "docx-to-md: warning: Word imported document (altChunk) after paragraph 1: not "
+        "converted; omitted; save the document in Word"
+    ) in warnings
+    assert report.kinds[_prepare.IMPORTED_DOCUMENT] == 1
+    assert report.sections[_prepare.IMPORTED_DOCUMENT] == "word"
+
+
 def test_brackets_stay_escaped_only_where_they_could_be_read_differently(
     convert: Converter,
 ) -> None:

@@ -343,7 +343,7 @@ _EMPHASIS = {
     "i": ("*", "em"),
     "del": ("~~", "del"),
 }
-_HTML_ONLY = frozenset({"sub", "sup", "mark", "u"})
+_HTML_ONLY = frozenset({"sub", "sup", "mark", "u", "ruby", "rp", "rt"})
 
 
 def table_inline(

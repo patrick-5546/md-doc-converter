@@ -109,6 +109,10 @@ bookmark, and the figure's alt text is its caption's title.
   and `<del>` where Markdown would not read them, as in `**Note:**next`.
 - Underline, subscript, superscript and highlight become `<u>`, `<sub>`,
   `<sup>` and `<mark>`; underline in links, headings and code is not kept.
+- A phonetic guide, such as furigana, becomes HTML ruby, which shows the guide
+  above its text, or after it in parentheses where ruby is not shown:
+  `<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>`. In a code block, the
+  guide follows its text in parentheses: `漢字(かんじ)`.
 - Paragraphs in Word's quote styles become block quotes.
 - A line break becomes a Markdown hard line break, a backslash at the end of
   the line; two in a row start a new paragraph.
@@ -209,6 +213,9 @@ bookmark, and the figure's alt text is its caption's title.
   that the field can be deleted in Word.
 - Images linked from outside the document, and drawings without a picture, such
   as charts, SmartArt and shapes; the report names each.
+- A document imported into the document, such as an HTML or RTF file, which
+  Word makes part of the document only when it saves it; the report names
+  each, so that the document can be saved in Word before converting.
 
 ## The report
 
