@@ -956,6 +956,27 @@ def test_csv_to_md_names_the_row_wider_than_the_header(tmp_path: Path) -> None:
         csv_to_md.csv_to_md(source)
 
 
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        # As Excel's "CSV (Comma delimited)" saves it in Western Europe, in Windows-1252.
+        pytest.param(
+            "Name,Reading\nprobe,25°C\n".encode("cp1252"),
+            r"not UTF-8 \(.* byte 0xb0 in position 21: .*\); save it as CSV UTF-8",
+            id="not-utf-8",
+        ),
+        pytest.param(b"Name\n" + b"x" * 200_000 + b"\n", "field larger than field limit", id="csv"),
+    ],
+)
+def test_csv_to_md_names_a_file_that_it_cannot_read(
+    tmp_path: Path, content: bytes, message: str
+) -> None:
+    source = tmp_path / "probes.csv"
+    source.write_bytes(content)
+    with pytest.raises(SystemExit, match=f"^csv-to-md: error: {re.escape(str(source))}: {message}"):
+        main(["csv-to-md", str(source)])
+
+
 def test_csv_to_md_converts_every_csv_file_of_a_folder_outside_git(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

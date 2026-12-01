@@ -35,26 +35,31 @@ def detect_delimiter(text: str) -> str:
 
 
 def csv_to_md(csv_path: Path, delimiter: str | None = None) -> str:
-    """Return the Markdown string for a single CSV file.
+    """The page for the CSV file *csv_path*, or "" when it holds no text; *delimiter* is
+    detected from its header line unless given.
 
-    *delimiter* is detected from the header line unless given.
+    A file that is not UTF-8, that the csv module cannot read or that has a row wider than its
+    header raises ValueError, which names the file.
     """
-    # Excel's "CSV UTF-8" starts the file with a byte-order mark, which is not data.
-    text = csv_path.read_text(encoding="utf-8-sig")
+    try:
+        # Excel's "CSV UTF-8" starts the file with a byte-order mark, which is not data.
+        text = csv_path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{csv_path}: not UTF-8 ({error}); save it as CSV UTF-8") from error
     reader = csv.reader(
         io.StringIO(text, newline=""), delimiter=delimiter or detect_delimiter(text)
     )
-    rows = trim_empty_edges(list(reader))
-    if not rows:
-        return ""
     try:
+        rows = trim_empty_edges(list(reader))
+        if not rows:
+            return ""
         return table_page(
             rows,
             title=csv_path.stem.replace("-", " "),
             source=csv_path.name,
             command="csv-to-md",
         )
-    except ValueError as error:
+    except (csv.Error, ValueError) as error:
         raise ValueError(f"{csv_path}: {error}") from error
 
 
