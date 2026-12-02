@@ -37,8 +37,8 @@ class ConversionPaths:
 
     def elsewhere(self, path: Path) -> bool:
         """Whether, on Windows, *path* is on a share other than the input's and the output's."""
-        # Windows would connect to that share's computer, which may be sent the user's
-        # credentials, just to look at the path; the conversion reaches these two anyway.
+        # That share's computer may be sent the user's credentials. The conversion reaches the
+        # input's and the output's shares anyway.
         return all(
             file_paths.elsewhere(str(path), str(here)) for here in (self.source, self.output)
         )

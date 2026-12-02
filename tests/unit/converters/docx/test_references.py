@@ -267,8 +267,8 @@ SHARE = r"\\fs\team"
 WIKI = r"\\nas\wiki"
 SHARED = {rf"{SHARE}\docs\spec.docx": "", rf"{SHARE}\docs\notes.md": "# Part\n"}
 # The document's links to files on another computer's share, \\host\share. A device path's ..
-# goes up over the share in it; the last link's .. would go up out of the share it is read
-# from, but Windows stops at that share, which has no such file.
+# goes up over the share in it. The last link's .. stops at the share it is read from, which has
+# no such file.
 ELSEWHERE = [
     "\\\\host\\share\\x.docx",
     "/\\host\\share\\x.docx",
@@ -343,7 +343,6 @@ def test_on_windows_preparation_keeps_a_link_to_another_computers_share_without_
 ) -> None:
     paths = conversion(folder)
     assert [_prepare.rebase_link(target, paths) for target in ELSEWHERE] == ELSEWHERE
-    # A link to a file on the document's share still leads to it from the Markdown's folder.
     assert _prepare.rebase_link("notes.md#part", paths) == f"{notes}#part"
 
 
@@ -360,7 +359,6 @@ def test_on_windows_leading_links_keeps_a_link_to_another_computers_share_withou
         pandoc,
         source=source,
     )
-    # A link to the Markdown itself still leads to its heading.
     assert result == f"# Part\n\n{links} [Notes]({notes}) [Top](#part)\n"
 
 
@@ -381,8 +379,7 @@ def test_on_windows_the_check_reports_a_link_to_another_computers_share_without_
             for target in IN_MARKDOWN[:-1]
         ),
     ]
-    # Windows stops the last at the Markdown's share, and the notes are on the document's, so
-    # both are still checked.
+    # The last link and the notes lead to shares that the conversion reaches.
     assert (
         "a local link target does not exist",
         f"Broken retained local link in spec.md: {IN_MARKDOWN[-1]}",

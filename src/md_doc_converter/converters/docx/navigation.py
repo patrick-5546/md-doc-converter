@@ -202,8 +202,7 @@ def _local_file(path: str, output: Path) -> Path | None:
     """The file that the URL path *path* names from the folder of *output*, resolved; None for
     one on a share other than *output*'s, which is not looked at."""
     file = output.parent / urllib.parse.unquote(path)
-    # Windows would connect to the share's computer just to look at the file, and no relative
-    # path leads there from *output*'s folder anyway.
+    # No relative path leads to another share from *output*'s folder anyway.
     return None if file_paths.elsewhere(str(file), str(output)) else file.resolve()
 
 
