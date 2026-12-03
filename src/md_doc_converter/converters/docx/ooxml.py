@@ -1753,8 +1753,9 @@ def heading_level(paragraph: ET.Element, styles: dict[str, ET.Element]) -> int |
 def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) -> bool:
     """Point each list at the definition its Word list style links to; True if any changed.
 
-    Pandoc ignores w:numStyleLink (https://github.com/jgm/pandoc/issues/9222), so lists
-    defined through a list style lose their levels.
+    A list style can take its definition from another list style. Pandoc follows such a
+    w:numStyleLink, but not one that leads to another, so a list defined through a chain of
+    list styles would lose its levels.
     """
     abstracts = {
         node.get(WORD + "abstractNumId", ""): node

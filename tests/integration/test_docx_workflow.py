@@ -295,18 +295,37 @@ def test_nondecimal_ordered_list_becomes_a_numbered_markdown_list(
     assert list_shape(_reference.pandoc_html(content, pandoc)) == [("ol", "1", 3, 2)]
 
 
-def test_list_defined_by_a_word_list_style_is_a_list(convert: Converter, pandoc: str) -> None:
-    # Pandoc ignores w:numStyleLink, so the converter points each list at the definition its
-    # list style links to.
+@pytest.mark.parametrize(
+    "number", [pytest.param("2", id="linked"), pytest.param("3", id="chained")]
+)
+def test_list_defined_by_a_word_list_style_is_a_list(
+    number: str, convert: Converter, pandoc: str
+) -> None:
+    # List 3's style takes its definition from list 2's style, which takes it from list 1's:
+    # Pandoc follows one such link, and the converter follows the chain.
+    chained = (
+        b'<w:abstractNum w:abstractNumId="3"><w:numStyleLink w:val="Nested" /></w:abstractNum>'
+    )
+    numbering = (
+        numbering_xml("bullet", 1, style_link="Bullets")
+        .replace(b'<w:num w:numId="1">', chained + b'<w:num w:numId="1">', 1)
+        .replace(
+            b"</w:numbering>",
+            b'<w:num w:numId="3"><w:abstractNumId w:val="3" /></w:num></w:numbering>',
+        )
+    )
     result, report, warnings = convert.reported(
         [
             paragraph("Intro"),
-            numbered("Alpha", number="2"),
-            numbered("Beta", number="2"),
+            numbered("Alpha", number=number),
+            numbered("Beta", number=number),
             paragraph("Outro"),
         ],
-        styles=(word_style("Bullets", "numbering", number="1"),),
-        extras={"word/numbering.xml": numbering_xml("bullet", 1, style_link="Bullets")},
+        styles=(
+            word_style("Bullets", "numbering", number="1"),
+            word_style("Nested", "numbering", number="2"),
+        ),
+        extras={"word/numbering.xml": numbering},
     )
     assert report.status("lists") == "applied"
     assert re.search(r"Intro\n\n- Alpha\n+- Beta\n\nOutro", result)

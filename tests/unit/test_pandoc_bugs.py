@@ -309,44 +309,6 @@ def test_gfm_writer_escapes_every_tilde_of_a_run(pandoc: str) -> None:
     assert re.findall(r"\\?~", written) == ["\\~"] * 4
 
 
-@bug(9222, fixed=True)
-def test_docx_reader_follows_a_list_styles_link(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.link_numbering_styles works around this."""
-
-    def level(index: int, kind: str) -> str:
-        settings = (("start", "1"), ("numFmt", kind), ("lvlText", f"%{index + 1}."))
-        values = "".join(f'<w:{name} w:val="{value}"/>' for name, value in settings)
-        return f'<w:lvl w:ilvl="{index}">{values}</w:lvl>'
-
-    def item(value: str, index: int) -> str:
-        numbering = f'<w:numPr><w:ilvl w:val="{index}"/><w:numId w:val="2"/></w:numPr>'
-        return f"<w:p><w:pPr>{numbering}</w:pPr>{run_of(value)}</w:p>"
-
-    numbering = (
-        f'<w:numbering xmlns:w="{WORD}">'
-        f'<w:abstractNum w:abstractNumId="1"><w:styleLink w:val="Steps"/>'
-        f"{level(0, 'decimal')}{level(1, 'lowerLetter')}</w:abstractNum>"
-        '<w:abstractNum w:abstractNumId="2"><w:numStyleLink w:val="Steps"/></w:abstractNum>'
-        '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>'
-        '<w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num></w:numbering>'
-    )
-    styles = (
-        f'<w:styles xmlns:w="{WORD}"><w:style w:type="numbering" w:styleId="Steps">'
-        '<w:name w:val="Steps"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>'
-        "</w:style></w:styles>"
-    )
-    document = word(
-        tmp_path / "steps.docx",
-        item("First", 0) + item("Inner", 1) + item("Second", 0),
-        parts={"word/numbering.xml": numbering, "word/styles.xml": styles},
-    )
-    blocks = read_docx(pandoc, document)
-    lists = found(blocks, "OrderedList")
-    assert len(lists) == 2
-    assert blocks == [lists[0]]
-    assert text(blocks) == "FirstInnerSecond"
-
-
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:
     tracked = subprocess.run(
         ["git", "ls-files", "src"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
