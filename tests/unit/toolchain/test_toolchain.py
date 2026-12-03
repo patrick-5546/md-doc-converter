@@ -407,6 +407,15 @@ def test_versions_are_checked(fakes: FakeTools) -> None:
     assert "setup --no-render" in pandoc.fix
 
 
+@pytest.mark.parametrize("version", ["3.14", "3.12.1", "3.9.0.2"])
+def test_the_installed_version_is_as_the_executable_reports_it(
+    fakes: FakeTools, version: str
+) -> None:
+    # Setup compares it with the pinned version, which has as many parts as Pandoc's release.
+    fakes.write("pandoc", versions={"pandoc": f"pandoc {version}"})
+    assert checks.installed_version(fakes.path("pandoc")) == version
+
+
 def test_the_pinned_pandoc_comes_before_any_other(
     fakes: FakeTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
