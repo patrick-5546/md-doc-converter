@@ -199,10 +199,10 @@ is set, with its `bin/` first on `PATH`, as the command does. They leave out the
 other [settings](../README.md#settings), such as `MD_DOC_CONVERTER_LANG`, so
 that yours cannot change their results. A run stops before collecting when the
 selected suites miss a prerequisite, and a skipped test fails, so a missing tool
-never quietly reduces coverage. Where the systems differ, a test expects what
-each does; a test of what only one has, such as Linux's `/dev/shm`, is defined
-there alone. pytest runs in strict mode, and a warning fails the test that
-raises it.
+never quietly reduces coverage. Only the tests of [Pandoc's bugs](#pandocs-bugs)
+are expected to fail. Where the systems differ, a test expects what each does; a
+test of what only one has, such as Linux's `/dev/shm`, is defined there alone.
+pytest runs in strict mode, and a warning fails the test that raises it.
 
 The core suite needs Git and the pinned Pandoc, which `make test` installs
 first, because some converter tests compare exact Pandoc output. On Windows, it
@@ -266,7 +266,8 @@ update by hand:
   checksums in `PANDOC_ARCHIVES` in `toolchain/install.py`, one for each
   platform's release archive, which
   `gh api repos/jgm/pandoc/releases/tags/VERSION --jq '.assets[] | [.name, .digest] | @tsv'`
-  lists; then update tests that compare exact Pandoc output.
+  lists; then update tests that compare exact Pandoc output, and remove the
+  workarounds for the [bugs](#pandocs-bugs) that the update fixes.
 
 Dependabot proposes a security fix without waiting, but the lockfiles' limits
 still apply. To take a release less than a week old, lift the limit for that
@@ -276,6 +277,30 @@ package alone:
   table with the value `false` and run `uv lock`; once the release is a week
   old, remove the entry and run `uv lock` again.
 - **npm packages:** run `npm_config_min_release_age=0 make lock-npm`.
+
+## Pandoc's bugs
+
+Where Pandoc reads a Word document or writes Markdown wrongly, the code works
+around the bug until a Pandoc release fixes it, and a test follows the bug:
+
+1. Report the bug to [Pandoc](https://github.com/jgm/pandoc/issues), unless it
+   is reported already, with a made-up example that shows it.
+2. Work around it in the step that reads or writes what it affects. The
+   workaround's docstring says what Pandoc does wrong and links to the report,
+   without naming Pandoc's version.
+3. Add a test to `tests/unit/test_pandoc_bugs.py` that runs Pandoc on the
+   example and checks what Pandoc should do, such as that the Markdown reads
+   back unchanged. Mark it with the module's `bug` and the report's number, and
+   name the workaround in its docstring.
+
+`bug` marks the test as an expected failure, so the core suite lists each bug
+that Pandoc has not fixed, and the module is the list of them; no issue tracks
+them. A test in the module checks that the bugs that the code links to are
+those that it tests. Once a Pandoc update fixes a bug, its test passes, which
+fails the suite: mark it `bug(N, fixed=True)` in the update's commit, which runs
+it as an ordinary test. Then remove the test, and the workaround or the part of
+it that only the bug needed, in a commit of its own, with a conversion test that
+shows Pandoc handling the case.
 
 ## Continuous integration
 

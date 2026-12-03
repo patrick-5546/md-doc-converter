@@ -355,11 +355,12 @@ def _pipe_table(content: list[JSONValue]) -> bool:
 def escape_link_titles(value: JSONValue) -> JSONValue:
     r"""Escape the characters a Markdown link title reads specially: \, " and &.
 
-    Pandoc's GFM writer (3.12.1) writes a title between double quotes as it is, so a double
-    quote, or a final backslash, breaks the link, and a character reference such as &amp;
-    reads back as its character. GitHub and Pandoc's GFM reader do so even after a
-    backslash. Since 3.12, Pandoc reads Word ScreenTips as link titles. Spaces around a
-    title are dropped: Pandoc's Markdown reader reads no link whose title starts with one.
+    Pandoc's GFM writer writes a title between double quotes as it is
+    (https://github.com/jgm/pandoc/issues/11994), so a double quote, or a final backslash,
+    breaks the link, and a character reference such as &amp; reads back as its character.
+    GitHub and Pandoc's GFM reader do so even after a backslash. Since 3.12, Pandoc reads
+    Word ScreenTips as link titles. Spaces around a title are dropped: Pandoc's Markdown
+    reader reads no link whose title starts with one.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")
@@ -389,8 +390,8 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
     A backslash before ASCII punctuation, or at the end of a text, becomes "&#92;", which
     reads back as a backslash both in Markdown and in the HTML that the writer uses for
     complex tables. In a pipe table, GFM ends a cell at any pipe without a backslash before
-    it, even in a code span, an equation or a link. The writer leaves such pipes unescaped,
-    so in a cell they are escaped here.
+    it, even in a code span, an equation or a link. The writer leaves such pipes unescaped
+    (https://github.com/jgm/pandoc/issues/12156), so in a cell they are escaped here.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")

@@ -461,7 +461,7 @@ def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:
     """Keep as text a paragraph's last line that Markdown would read as a horizontal rule, or,
     after a line break, as the underline of a heading.
 
-    Pandoc's GFM writer (3.12.1) writes dashes and equals signs as they are
+    Pandoc's GFM writer writes dashes and equals signs as they are
     (https://github.com/jgm/pandoc/issues/11992), so "---" alone would be a horizontal rule,
     and after a Word line break it, or "===", would make the paragraph a heading. Tables
     write their own lines, but not those of the notes that they refer to.
@@ -492,9 +492,10 @@ def keep_heading_note_breaks(blocks: list[JSONValue]) -> None:
     r"""Write each line break of a note that a heading refers to as GFM's backslash at the end
     of a line, and escape a list item's marker that starts the next line, as Pandoc does.
 
-    Pandoc's GFM writer (3.12.1) writes a heading on one line, with every line break in it as
-    a space, even those of the notes that it refers to, which it defines apart. Tables are
-    left as they are: a line break written so would end a row.
+    Pandoc's GFM writer writes a heading on one line, with every line break in it as a space,
+    even those of the notes that it refers to, which it defines apart
+    (https://github.com/jgm/pandoc/issues/12158). Tables are left as they are: a line break
+    written so would end a row.
     """
     notes = [
         note

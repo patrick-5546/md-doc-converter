@@ -723,8 +723,8 @@ def turn_off_numbering(paragraph: ET.Element) -> None:
     properties.insert(1 if properties.find(WORD + "pStyle") is not None else 0, numbering)
 
 
-# The containers whose content takes their place. Pandoc drops the text in a w:dir or w:bdo,
-# whose direction Markdown cannot show.
+# The containers whose content takes their place. Pandoc drops the text in a w:dir or w:bdo
+# (https://github.com/jgm/pandoc/issues/12157), whose direction Markdown cannot show.
 _UNWRAPPED = frozenset(WORD + name for name in ("ins", "moveTo", "sdt", "customXml", "dir", "bdo"))
 
 
@@ -1784,7 +1784,8 @@ def heading_level(paragraph: ET.Element, styles: dict[str, ET.Element]) -> int |
 def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) -> bool:
     """Point each list at the definition its Word list style links to; True if any changed.
 
-    Pandoc ignores w:numStyleLink, so lists defined through a list style lose their levels.
+    Pandoc ignores w:numStyleLink (https://github.com/jgm/pandoc/issues/9222), so lists
+    defined through a list style lose their levels.
     """
     abstracts = {
         node.get(WORD + "abstractNumId", ""): node

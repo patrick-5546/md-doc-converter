@@ -488,8 +488,9 @@ _TILDE_RUN = re.compile(r"\\~(~+)")
 
 def escape_tilde_runs(markdown: str) -> tuple[str, int]:
     r"""Escape every tilde of each run that starts with an escaped one, such as \~~, outside
-    code, and count the runs. GitHub strikes through text between single tildes too, so it
-    would strike the rest of such a run."""
+    code, and count the runs. Pandoc's GFM writer escapes only the first tilde of a pair
+    (https://github.com/jgm/pandoc/issues/12159), but GitHub strikes through text between
+    single tildes too, so it would strike the rest of such a run."""
     count = 0
 
     def escape(text: str) -> str:
