@@ -1,7 +1,6 @@
 name: Links
 
-# Checks the README's and the guides' links to other sites, which can move or break without any
-# change here. It is not a required check; see "Continuous integration" in docs/development.md.
+# Not a required check; "Continuous integration" in docs/development.md says why.
 on:
   schedule:
     # Every Saturday at 11:00 UTC
@@ -10,7 +9,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/links.yml
-      - .github/lychee.toml
+      - lychee.toml
 
 permissions:
   contents: read

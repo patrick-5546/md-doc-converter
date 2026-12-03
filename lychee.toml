@@ -1,6 +1,3 @@
-# Settings for `make links`. They live here, not in a lychee.toml at the root, which holds only the
-# project's manifests, README and license (tests/unit/test_package.py).
-
 # Only dead links fail: some sites refuse GitHub's runners with 403, and github.com rate-limits them
 # with 429 or 503.
 accept = ["200..=299", "403", "429", "503"]

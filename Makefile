@@ -61,8 +61,8 @@ lint: ## Python (Ruff, ty, Pyrefly), Markdown, spelling and the GitHub workflow
 
 # lychee is large, so it has its own dependency group. This task installs that group alone, so a
 # download that only the other tools need can't fail it.
-links: ## The README's and the guides' links to other sites, with lychee
-	$(UV_RUN) --only-group links lychee --config .github/lychee.toml README.md docs
+links: ## Links to other sites, with lychee
+	$(UV_RUN) --only-group links lychee .
 
 test: setup-pandoc ## Core suite: unit and integration tests, in parallel
 	$(UV_RUN) pytest -n auto

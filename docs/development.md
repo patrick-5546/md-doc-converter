@@ -135,7 +135,7 @@ make format       # format Python, and fix what rumdl can in Markdown
 make lint         # Ruff, ty, Pyrefly, rumdl, typos, actionlint and zizmor
 make test         # core suite; installs the pinned Pandoc first
 make test-render  # render suite; installs the toolchain first
-make links        # the docs' links to other sites, with lychee
+make links        # links to other sites, with lychee
 ```
 
 `uv run`, which each task uses, creates or updates `.venv` from `uv.lock` first,
@@ -310,13 +310,11 @@ also changes the ruleset's required checks, in the repository's settings. The
 macOS jobs are not required, since one can wait a long time for a runner, or
 be cancelled without one.
 
-`.github/workflows/links.yml` runs `make links`, which checks the README's and
-the guides' links to other sites, since those can move or break without any
-change here. It runs weekly, on demand, and on pull requests that change it or
-`.github/lychee.toml`. It is not a required check, so a site's outage cannot
-block a merge or a release. A failed run's log lists each broken link. GitHub
-turns the schedule off after 60 days without activity in the repository; turn
-it back on from the Actions tab.
+`.github/workflows/links.yml` runs `make links` weekly, on demand, and on pull
+requests that change it or `lychee.toml`, since links to other sites can break
+without any change here. It is not a required check, so a site's outage cannot
+block a merge or a release. GitHub turns the schedule off after 60 days without
+activity in the repository; turn it back on from the Actions tab.
 
 ## Releasing
 
