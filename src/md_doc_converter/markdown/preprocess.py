@@ -701,8 +701,9 @@ def collect_directory(
         document = _prepare_document(
             content, source_path=str(file_path), stats=stats, embed=embed, repository=repository
         )
-        # Windows names a file in any case, so links find it whatever case they spell.
-        return _CollectedMarkdown(os.path.normcase(os.path.normpath(file_path)), document)
+        # A page is named as its folder lists it, as GitHub names it; _file_link_resolver also
+        # finds one that a link spells in another case.
+        return _CollectedMarkdown(os.path.normpath(file_path), document)
 
     def _collect(
         directory: Path, title_content: _CollectedMarkdown | None = None
@@ -843,10 +844,34 @@ def _file_link_resolver(
     target has no headings, or whose ``#fragment`` does not match any heading or
     other anchor in the collected target file is left unchanged and reported
     once on stderr, so broken cross-file links surface without silently guessing
-    a destination.
+    a destination. A link that spells the path of exactly one collected file in
+    another case leads to that file, as Azure DevOps finds it, and is reported,
+    since GitHub does not.
 
     """
     warned: set[str] = set()
+    warned_case: set[str] = set()
+    pages_without_case: dict[str, list[str]] = defaultdict(list)
+    for page in file_anchor_map:
+        pages_without_case[page.casefold()].append(page)
+
+    def _page(normalized: str, file_path: str) -> str:
+        """The collected page that *normalized*, a link's path, names, if it names one only in
+        another case; else *normalized*."""
+        if normalized in file_anchor_map:
+            return normalized
+        match pages_without_case.get(normalized.casefold()):
+            case [page]:
+                if normalized not in warned_case:
+                    warned_case.add(normalized)
+                    active().warning(
+                        f"cross-file link to '{file_path}' leads to '{file_paths.url_path(page)}',"
+                        " which it spells in another case; GitHub does not find it",
+                        kind="cross-file link in another case",
+                    )
+                return page
+            case _:
+                return normalized
 
     def _replace(path: str) -> str:
         url = urlsplit(path)
@@ -865,7 +890,7 @@ def _file_link_resolver(
                 )
             return path
 
-        normalized = os.path.normcase(os.path.normpath(file_paths.file_path(file_path)))
+        normalized = _page(os.path.normpath(file_paths.file_path(file_path)), file_path)
         if normalized not in file_anchor_map:
             if normalized not in warned:
                 warned.add(normalized)
@@ -1080,6 +1105,22 @@ class ImageEmbedder:
         return f"{uri}#{fragment}" if fragment else uri
 
 
+def _as_listed(path: Path) -> Path:
+    """*path*, with each name in it spelled as the folder that holds it lists it, where that is
+    in another case, which a file system that ignores case, such as macOS's, finds too."""
+    spelled = Path(path.anchor)
+    for name in path.relative_to(path.anchor).parts:
+        try:
+            listed = {entry.name for entry in spelled.iterdir()}
+        except OSError:
+            listed = set()
+        if name not in listed:
+            folded = name.casefold()
+            name = next((entry for entry in listed if entry.casefold() == folded), name)
+        spelled /= name
+    return spelled
+
+
 def prepare_markdown(
     source: Path, *, respect_gitignore: bool = False, download_images: bool = False
 ) -> PreparedDocument:
@@ -1090,6 +1131,9 @@ def prepare_markdown(
     images in image_root are embedded, and with *download_images*, those shown by http(s) URL;
     see ImageEmbedder.
     """
+    # Links name pages as their folders list them, as GitHub reads them, whatever case the input
+    # was typed in.
+    source = _as_listed(source)
     # Per-transform change counts, shared across every file processed.
     stats: dict[str, Counter[str]] = defaultdict(Counter)
     repository = repository_root(source)
