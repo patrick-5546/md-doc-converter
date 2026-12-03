@@ -461,10 +461,9 @@ def render_markdown(
                 # Read no file and fetch no URL that the document names; the images that it
                 # may show are embedded during preparation.
                 "--sandbox",
-                # Pandoc's own template and data files, which the sandbox doesn't cover: this data
-                # folder is empty, and render_environment leaves out PANDOC_DATA_DIRS. A template
-                # in the user's Pandoc data folder would replace Pandoc's, and might leave out the
-                # styles and Content-Security-Policy put in the HTML's head.
+                # Pandoc's own template and data files: the sandbox does not stop Pandoc from
+                # using a template in the user's data folder. Such a template could leave out
+                # the styles and the Content-Security-Policy in the HTML's head.
                 f"--data-dir={pandoc_data}",
                 "--defaults",
                 str(asset_path("pandoc-defaults.yaml")),
