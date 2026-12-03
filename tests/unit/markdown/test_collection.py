@@ -270,21 +270,6 @@ def test_a_folder_that_links_lead_to_is_read_once(
     ]
 
 
-@pytest.mark.parametrize("target", ["B.MD", "../DOCS/b.md"], ids=["page", "folder"])
-def test_a_link_in_another_case_leads_to_its_page_where_the_file_system_ignores_case(
-    tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str], target: str
-) -> None:
-    docs = tmp_path / "docs"
-    write_tree(docs, {"a.md": f"# A\n\n[B]({target})\n", "b.md": "# B\n"})
-    # As macOS's and Windows' do; Linux's tell B.MD from b.md.
-    ignores_case = (docs / "B.MD").exists()
-
-    result = preprocess.collect_directory(docs, defaultdict(Counter))
-
-    assert ("[B](#b)" in documents.markdown(pandoc, result)) is ignores_case
-    assert ("unresolved cross-file link" in capsys.readouterr().err) is not ignores_case
-
-
 if sys.platform == "darwin":
     # macOS finds a folder whatever the case of the path typed.
 
@@ -295,6 +280,24 @@ if sys.platform == "darwin":
         subprocess.run(["git", "init", "--quiet", str(tmp_path / "Project")], check=True)
 
         assert collected_titles(tmp_path / "project" / "docs") == ["Title", "Page"]
+
+    def test_links_lead_to_the_pages_of_a_folder_typed_in_another_case(
+        tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tmp_path / "docs", {"a.md": "# A\n\n[B](../docs/b.md) [C](B.MD)\n", "b.md": "# B\n"}
+        )
+
+        prepared = preprocess.prepare_markdown(tmp_path / "DOCS")
+
+        assert "[B](#b)" in documents.markdown(pandoc, prepared.document)
+        # GitHub tells B.MD from b.md.
+        assert capsys.readouterr().err.splitlines() == [
+            (
+                "md-doc-converter: warning: unresolved cross-file link to "
+                f"'{tmp_path / 'docs' / 'B.MD'}' (target not found among collected files)"
+            )
+        ]
 
 
 def test_a_list_that_ends_a_page_does_not_run_on_into_the_next(tmp_path: Path) -> None:

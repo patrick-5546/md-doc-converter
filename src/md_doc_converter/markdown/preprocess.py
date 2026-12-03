@@ -843,24 +843,10 @@ def _file_link_resolver(
     target has no headings, or whose ``#fragment`` does not match any heading or
     other anchor in the collected target file is left unchanged and reported
     once on stderr, so broken cross-file links surface without silently guessing
-    a destination. A link that spells a file's path in another case leads to it
-    where the file system names a file in any case, as macOS's and Windows' do.
+    a destination.
 
     """
     warned: set[str] = set()
-    # os.path.normcase ignores case only on Windows.
-    pages = {page.casefold(): page for page in file_anchor_map}
-
-    def _page(path: str) -> str:
-        """*path*, or the collected page that it spells in another case, if it is the same
-        file."""
-        page = pages.get(path.casefold())
-        if page is None or page == path:
-            return path
-        try:
-            return page if Path(path).samefile(page) else path
-        except OSError:
-            return path
 
     def _replace(path: str) -> str:
         url = urlsplit(path)
@@ -879,7 +865,7 @@ def _file_link_resolver(
                 )
             return path
 
-        normalized = _page(os.path.normcase(os.path.normpath(file_paths.file_path(file_path))))
+        normalized = os.path.normcase(os.path.normpath(file_paths.file_path(file_path)))
         if normalized not in file_anchor_map:
             if normalized not in warned:
                 warned.add(normalized)
@@ -1094,6 +1080,22 @@ class ImageEmbedder:
         return f"{uri}#{fragment}" if fragment else uri
 
 
+def _as_listed(path: Path) -> Path:
+    """*path*, with each name in it spelled as the folder that holds it lists it, where that is
+    in another case, which a file system that ignores case, such as macOS's, finds too."""
+    spelled = Path(path.anchor)
+    for name in path.relative_to(path.anchor).parts:
+        try:
+            listed = {entry.name for entry in spelled.iterdir()}
+        except OSError:
+            listed = set()
+        if name not in listed:
+            folded = name.casefold()
+            name = next((entry for entry in listed if entry.casefold() == folded), name)
+        spelled /= name
+    return spelled
+
+
 def prepare_markdown(
     source: Path, *, respect_gitignore: bool = False, download_images: bool = False
 ) -> PreparedDocument:
@@ -1104,6 +1106,9 @@ def prepare_markdown(
     images in image_root are embedded, and with *download_images*, those shown by http(s) URL;
     see ImageEmbedder.
     """
+    # Links name pages as their folders list them, as GitHub reads them, whatever case the input
+    # was typed in.
+    source = _as_listed(source)
     # Per-transform change counts, shared across every file processed.
     stats: dict[str, Counter[str]] = defaultdict(Counter)
     repository = repository_root(source)
