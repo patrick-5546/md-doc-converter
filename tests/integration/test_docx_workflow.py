@@ -295,18 +295,37 @@ def test_nondecimal_ordered_list_becomes_a_numbered_markdown_list(
     assert list_shape(_reference.pandoc_html(content, pandoc)) == [("ol", "1", 3, 2)]
 
 
-def test_list_defined_by_a_word_list_style_is_a_list(convert: Converter, pandoc: str) -> None:
-    # Pandoc ignores w:numStyleLink, so the converter points each list at the definition its
-    # list style links to.
+@pytest.mark.parametrize(
+    "number", [pytest.param("2", id="linked"), pytest.param("3", id="chained")]
+)
+def test_list_defined_by_a_word_list_style_is_a_list(
+    number: str, convert: Converter, pandoc: str
+) -> None:
+    # List 3's style takes its definition from list 2's style, which takes it from list 1's:
+    # Pandoc follows one such link, and the converter follows the chain.
+    chained = (
+        b'<w:abstractNum w:abstractNumId="3"><w:numStyleLink w:val="Nested" /></w:abstractNum>'
+    )
+    numbering = (
+        numbering_xml("bullet", 1, style_link="Bullets")
+        .replace(b'<w:num w:numId="1">', chained + b'<w:num w:numId="1">', 1)
+        .replace(
+            b"</w:numbering>",
+            b'<w:num w:numId="3"><w:abstractNumId w:val="3" /></w:num></w:numbering>',
+        )
+    )
     result, report, warnings = convert.reported(
         [
             paragraph("Intro"),
-            numbered("Alpha", number="2"),
-            numbered("Beta", number="2"),
+            numbered("Alpha", number=number),
+            numbered("Beta", number=number),
             paragraph("Outro"),
         ],
-        styles=(word_style("Bullets", "numbering", number="1"),),
-        extras={"word/numbering.xml": numbering_xml("bullet", 1, style_link="Bullets")},
+        styles=(
+            word_style("Bullets", "numbering", number="1"),
+            word_style("Nested", "numbering", number="2"),
+        ),
+        extras={"word/numbering.xml": numbering},
     )
     assert report.status("lists") == "applied"
     assert re.search(r"Intro\n\n- Alpha\n+- Beta\n\nOutro", result)
@@ -1063,7 +1082,7 @@ def test_rows_with_grid_gaps_keep_their_word_cells(convert: Converter) -> None:
 
 
 def test_grid_columns_without_a_width_keep_their_cells(convert: Converter) -> None:
-    # Pandoc leaves out such a column, and with it the cells of each row beyond the rest.
+    # Pandoc gives such a column the default width.
     word = table(row(cell("a"), cell("b")), row(cell("1"), cell("2")))
     grid = word.find(W + "tblGrid")
     assert grid is not None
@@ -1093,8 +1112,8 @@ def test_rows_wider_than_the_table_grid_keep_every_cell(convert: Converter, pand
 
 
 def test_a_narrow_first_body_row_keeps_every_table_cell(convert: Converter, pandoc: str) -> None:
-    # Pandoc takes a table's columns from its first body row and drops the rest, and pads
-    # short rows.
+    # Pandoc takes a table's columns from its first body row, or from its first row when every
+    # row is a header row, and drops the rest, and pads short rows.
     title = row(cell("Title", colspan=2))
     result, report, warnings = convert.reported(
         [
@@ -1105,6 +1124,11 @@ def test_a_narrow_first_body_row_keeps_every_table_cell(convert: Converter, pand
                 columns=3,
             ),
             table(title, row(cell("p"), cell("q"), cell("r")), columns=3),
+            table(
+                row(cell("H"), header=True),
+                row(cell("u"), cell("v"), cell("w"), header=True),
+                columns=3,
+            ),
         ]
     )
     assert report.status("tables") == "applied"
@@ -1123,6 +1147,7 @@ def test_a_narrow_first_body_row_keeps_every_table_cell(convert: Converter, pand
             [("1", "x"), ("1", "y"), ("1", "z")],
         ],
         [[("2", "Title"), ("1", "")], [("1", "p"), ("1", "q"), ("1", "r")]],
+        [[("1", "H"), ("1", ""), ("1", "")], [("1", "u"), ("1", "v"), ("1", "w")]],
     ]
 
 
@@ -1999,13 +2024,17 @@ def test_horizontal_lines_are_rules(convert: Converter) -> None:
     assert "horizontal line at paragraph 4: no embedded image; omitted" in warnings
 
 
-def test_a_footnote_keeps_its_link(convert: Converter) -> None:
-    # Pandoc reads a note's r:id with the prefixes that the document part declares.
+def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
+    # Only the note part declares the prefixes of the link's r:id and of the equation.
     noted = paragraph("Text")
     ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
     notes = ET.Element(W + "footnotes")
     note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
-    note.append(hyperlink("Spec", relation="spec"))
+    content = hyperlink("Spec", relation="spec")
+    content.append(_ooxml.word_run(" and "))
+    formula = ET.SubElement(content, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x+1"
+    note.append(content)
     note_relations = (
         f'<Relationships xmlns="{_ooxml.PACKAGE_REL[1:-1]}"><Relationship Id="spec" '
         f'Type="{R[1:-1]}/hyperlink" Target="https://example.test/spec" '
@@ -2019,7 +2048,7 @@ def test_a_footnote_keeps_its_link(convert: Converter) -> None:
             "word/_rels/footnotes.xml.rels": note_relations.encode(),
         },
     )
-    assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec)\n"
+    assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec) and $`x + 1`$\n"
 
 
 @pytest.mark.parametrize(
@@ -2370,6 +2399,9 @@ def test_every_kind_of_underline_is_underline(convert: Converter) -> None:
     def underlined(text: str, kind: str) -> ET.Element:
         return formatted(_ooxml.word_run(text), "u", kind)
 
+    # A character style's underline is read as a run's own is.
+    twice = word_style("Twice", "character")
+    ET.SubElement(ET.SubElement(twice, W + "rPr"), W + "u", {W + "val": "double"})
     result, _stats = convert(
         [
             paragraph_of(
@@ -2380,10 +2412,13 @@ def test_every_kind_of_underline_is_underline(convert: Converter) -> None:
                 underlined("wavy", "wave"),
                 _ooxml.word_run(" "),
                 underlined("none", "none"),
+                _ooxml.word_run(" "),
+                formatted(_ooxml.word_run("styled"), "rStyle", "Twice"),
             )
-        ]
+        ],
+        styles=(twice,),
     )
-    assert result == "<u>single</u> <u>double</u> <u>wavy</u> none\n"
+    assert result == "<u>single</u> <u>double</u> <u>wavy</u> none <u>styled</u>\n"
 
 
 def test_stray_field_marks_are_removed(convert: Converter) -> None:

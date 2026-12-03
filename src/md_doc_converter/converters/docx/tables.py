@@ -45,33 +45,27 @@ def canonicalize_horizontal_merges(root: ET.Element, *, strict: bool = True) -> 
 
 
 def complete_table_grids(root: ET.Element) -> int:
-    """Give each table a grid that Pandoc reads whole; return how many grids changed.
+    """Give each table a grid column for each column of its widest row; return how many grids
+    changed.
 
-    Pandoc leaves out a grid column without a width in whole twips, and drops the cells of a
-    row beyond the table's grid (https://github.com/jgm/pandoc/issues/11989); Word tolerates
-    both. Widths only size the columns, which the Markdown does not keep.
+    Pandoc drops the cells of a row beyond the table's grid, which Word tolerates. A grid
+    column added has no width, so Pandoc gives every column the default width; the Markdown
+    does not keep widths.
     """
     changed = 0
     for table in root.iter(WORD + "tbl"):
         grid = table.find(WORD + "tblGrid")
-        columns: list[ET.Element] = [] if grid is None else grid.findall(WORD + "gridCol")
+        columns = 0 if grid is None else len(grid.findall(WORD + "gridCol"))
         rows = table.findall(WORD + "tr")
         width = max((_row_columns(row, after=True) for row in rows), default=0)
-        widths = [
-            int(value) for column in columns if (value := column.get(WORD + "w", "")).isdigit()
-        ]
-        unsized = [column for column in columns if not column.get(WORD + "w", "").isdigit()]
-        if width <= len(columns) and not unsized:
+        if width <= columns:
             continue
-        default = str(sum(widths) // len(widths) if widths else 1440)
-        for column in unsized:
-            column.set(WORD + "w", default)
         if grid is None:
             grid = ET.Element(WORD + "tblGrid")
             properties = table.find(WORD + "tblPr")
             table.insert(0 if properties is None else list(table).index(properties) + 1, grid)
-        for _extra in range(width - len(columns)):
-            ET.SubElement(grid, WORD + "gridCol", {WORD + "w": default})
+        for _extra in range(width - columns):
+            ET.SubElement(grid, WORD + "gridCol")
         changed += 1
     return changed
 
@@ -207,13 +201,16 @@ def _first_body_row(table: ET.Element) -> ET.Element | None:
 def pad_first_body_rows(root: ET.Element) -> int:
     """Pad each table's first body row with empty cells to the table width; return how many.
 
-    Pandoc takes a table's columns from its first body row and drops the cells beyond them
-    in every row, header rows included.
+    Pandoc takes a table's columns from its first body row, or from its first row when every
+    row is a header row, and drops the cells beyond them in every row, header rows included
+    (https://github.com/jgm/pandoc/issues/12166).
     """
     padded = 0
     for table in root.iter(WORD + "tbl"):
         rows = table.findall(WORD + "tr")
         body = _first_body_row(table)
+        if body is None and rows:
+            body = rows[0]
         if body is None:
             continue
         width = max(_row_columns(row, after=True) for row in rows)

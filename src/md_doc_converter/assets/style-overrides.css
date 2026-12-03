@@ -74,6 +74,26 @@ html,
   font-family: "Liberation Mono", "DejaVu Sans Mono", Consolas, Menlo, monospace;
 }
 
+/* Pandoc's own styles, which document-css: false in pandoc-defaults.yaml does not turn off,
+   show emphasis within emphasis upright; GitHub shows it in italic. These selectors are
+   Pandoc's, so these rules win by coming later, and an extra stylesheet still can. */
+em em,
+em em em em {
+  font-style: italic;
+}
+
+/* Pandoc's own print styles, which document-css: false does not turn off either
+   (https://github.com/jgm/pandoc/issues/12167), keep 3 lines of a paragraph or of a level 2 or
+   3 heading together at a page break; Chrome keeps 2. */
+@media print {
+  p,
+  h2,
+  h3 {
+    orphans: 2;
+    widows: 2;
+  }
+}
+
 /* --- Overflow protection --- */
 
 /* Images: scale down to fit page width, never exceed content area */

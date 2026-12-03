@@ -87,8 +87,8 @@ class Check:
     fix: str = ""
 
 
-def _version(command: list[str]) -> tuple[int, ...] | None:
-    """Return the first dotted version a command reports, padded to three parts."""
+def _reported_version(command: list[str]) -> str | None:
+    """The first dotted version that a command reports, as it writes it."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
     except OSError, subprocess.SubprocessError:
@@ -96,7 +96,15 @@ def _version(command: list[str]) -> tuple[int, ...] | None:
     match = re.search(r"(\d+(?:\.\d+)+)", result.stdout or result.stderr or "")
     if result.returncode or match is None:
         return None
-    version = tuple(int(part) for part in match.group(1).split("."))
+    return match.group(1)
+
+
+def _version(command: list[str]) -> tuple[int, ...] | None:
+    """Return the first dotted version a command reports, padded to three parts."""
+    reported = _reported_version(command)
+    if reported is None:
+        return None
+    version = tuple(int(part) for part in reported.split("."))
     return version + (0,) * (3 - len(version))
 
 
@@ -105,11 +113,14 @@ def _text(version: tuple[int, ...]) -> str:
 
 
 def installed_version(executable: Path) -> str | None:
-    """The version an installed executable reports, or None when it is missing or silent."""
+    """The version an installed executable reports, or None when it is missing or silent.
+
+    It is as the executable writes it, since Pandoc's versions, such as 3.14, have two parts
+    or more, and are compared as setup's pinned version is written.
+    """
     if not _executable(executable):
         return None
-    version = _version([str(executable), "--version"])
-    return None if version is None else _text(version)
+    return _reported_version([str(executable), "--version"])
 
 
 def _executable(path: Path) -> bool:

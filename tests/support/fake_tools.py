@@ -16,6 +16,7 @@ from pathlib import Path
 from md_doc_converter.toolchain.environment import (
     BROWSER,
     MERMAID_CLI,
+    PANDOC_VERSION,
     Platform,
     Toolchain,
     host_platform,
@@ -25,7 +26,7 @@ from tests.support.fake_tool import Config
 from tests.support.project import PROJECT_ROOT
 
 VERSIONS = {
-    "pandoc": "pandoc 3.12.1",
+    "pandoc": f"pandoc {PANDOC_VERSION}",
     "node": "v24.0.0",
     "npm": "11.0.0",
 }

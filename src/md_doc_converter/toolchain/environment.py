@@ -27,7 +27,7 @@ STAMP_NAME = ".md-doc-converter-stamp"
 # mermaid-cli 12 needs Node.js 22.13.
 NODE_MINIMUM = (22, 13, 0)
 # Converted Markdown depends on the Pandoc version; the tests expect this one.
-PANDOC_VERSION = "3.12.1"
+PANDOC_VERSION = "3.14"
 # The one browser that setup installs, shared by Mermaid and the PDF printer.
 BROWSER = "chrome-headless-shell"
 # The npm package of Mermaid's command line, mmdc.

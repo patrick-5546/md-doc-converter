@@ -1,4 +1,4 @@
-"""The Pandoc bugs that conversion works around, each shown on a made-up case.
+"""The Pandoc bugs that conversion and rendering work around, each shown on a made-up case.
 
 Each test checks what Pandoc should do, and fails as expected while the pinned Pandoc has the bug
 that its reason links to. Once a Pandoc update fixes the bug, the test passes, which fails the
@@ -136,15 +136,13 @@ def table(*cells: JSONValue) -> JSONValue:
 
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 PACKAGE = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
 def relationships(*relations: tuple[str, str, str]) -> str:
     """A relationships part, of (identifier, type, target) for each relationship."""
     listed = "".join(
-        f'<Relationship Id="{identity}" Type="{RELATIONSHIPS}/{kind}" Target="{target}"'
-        + (' TargetMode="External"/>' if "://" in target else "/>")
+        f'<Relationship Id="{identity}" Type="{RELATIONSHIPS}/{kind}" Target="{target}"/>'
         for identity, kind, target in relations
     )
     return f'<Relationships xmlns="{PACKAGE}">{listed}</Relationships>'
@@ -180,49 +178,6 @@ def run_of(value: str) -> str:
     return f'<w:r><w:t xml:space="preserve">{value}</w:t></w:r>'
 
 
-@bug(11944)
-def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.expand_simple_fields works around this."""
-    field = '<w:fldSimple w:instr=" SEQ Step \\* ARABIC "><w:r><w:t>4</w:t></w:r></w:fldSimple>'
-    document = word(tmp_path / "field.docx", f"<w:p>{run_of('Step ')}{field}{run_of('.')}</w:p>")
-    assert text(read_docx(pandoc, document)) == "Step 4."
-
-
-@bug(11987)
-def test_gfm_writer_keeps_the_label_of_a_code_block(pandoc: str) -> None:
-    """reference.fence_code_blocks works around this."""
-    block: JSONValue = {"t": "CodeBlock", "c": [["", ["text"], []], "x = 1"]}
-    assert read(pandoc, gfm(pandoc, block)) == [block]
-
-
-UNDERLINES = ("double", "thick", "dotted", "dash", "wave", "words")
-
-
-@bug(11988)
-def test_docx_reader_reads_every_kind_of_underline(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.single_underlines works around this."""
-    runs = run_of(" ").join(
-        f'<w:r><w:rPr><w:u w:val="{kind}"/></w:rPr><w:t>{kind}</w:t></w:r>' for kind in UNDERLINES
-    )
-    document = word(tmp_path / "underline.docx", f"<w:p>{runs}</w:p>")
-    underlined = [text(element) for element in found(read_docx(pandoc, document), "Underline")]
-    assert underlined == list(UNDERLINES)
-
-
-@bug(11989)
-def test_docx_reader_keeps_a_grid_column_without_a_width(pandoc: str, tmp_path: Path) -> None:
-    """tables.complete_table_grids works around this, giving each grid column a width."""
-
-    def row(*values: str) -> str:
-        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
-        return f"<w:tr>{cells}</w:tr>"
-
-    grid = '<w:tblGrid><w:gridCol/><w:gridCol w:w="4000"/></w:tblGrid>'
-    body = f"<w:tbl>{grid}{row('a', 'b')}{row('c', 'd')}</w:tbl><w:p/>"
-    document = word(tmp_path / "grid.docx", body)
-    assert text(read_docx(pandoc, document)) == "abcd"
-
-
 @bug(11990)
 def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -> None:
     """ooxml.form_check_boxes works around this."""
@@ -240,40 +195,6 @@ def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -
     body = box('<w:default w:val="0"/>', "Open") + box("<w:checked/>", "Done")
     blocks = read_docx(pandoc, word(tmp_path / "boxes.docx", body))
     assert [text(block) for block in blocks] == ["\u2610 Open", "\u2612 Done"]
-
-
-@bug(11991)
-@pytest.mark.parametrize(
-    ("content", "kind"),
-    [
-        pytest.param(
-            '<w:hyperlink r:id="rId1">' + run_of("site") + "</w:hyperlink>", "Link", id="link"
-        ),
-        pytest.param("<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>", "Math", id="math"),
-    ],
-)
-def test_docx_reader_reads_a_note_with_its_own_namespaces(
-    pandoc: str, tmp_path: Path, content: str, kind: str
-) -> None:
-    """ooxml.word_xml_bytes works around this, declaring Word's prefixes on the document too."""
-    notes = (
-        f'<w:footnotes xmlns:w="{WORD}" xmlns:r="{RELATIONSHIPS}" xmlns:m="{MATH}">'
-        f'<w:footnote w:id="1"><w:p>{run_of("See ")}{content}</w:p></w:footnote></w:footnotes>'
-    )
-    reference = '<w:r><w:footnoteReference w:id="1"/></w:r>'
-    document = word(
-        tmp_path / "note.docx",
-        f"<w:p>{run_of('Text')}{reference}</w:p>",
-        parts={
-            "word/_rels/document.xml.rels": relationships(("rId1", "footnotes", "footnotes.xml")),
-            "word/footnotes.xml": notes,
-            "word/_rels/footnotes.xml.rels": relationships(
-                ("rId1", "hyperlink", "https://example.test/")
-            ),
-        },
-    )
-    notes = found(read_docx(pandoc, document), "Note")
-    assert [kind for note in notes if found(note, kind)] == [kind]
 
 
 @bug(11992)
@@ -388,42 +309,39 @@ def test_gfm_writer_escapes_every_tilde_of_a_run(pandoc: str) -> None:
     assert re.findall(r"\\?~", written) == ["\\~"] * 4
 
 
-@bug(9222)
-def test_docx_reader_follows_a_list_styles_link(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.link_numbering_styles works around this."""
+@bug(12166)
+@pytest.mark.parametrize(
+    "header", [pytest.param(False, id="body"), pytest.param(True, id="header")]
+)
+def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
+    pandoc: str, tmp_path: Path, header: bool
+) -> None:
+    """tables.pad_first_body_rows works around this. The first row is the table's first body
+    row, or, when every row is a header row, its first row."""
 
-    def level(index: int, kind: str) -> str:
-        settings = (("start", "1"), ("numFmt", kind), ("lvlText", f"%{index + 1}."))
-        values = "".join(f'<w:{name} w:val="{value}"/>' for name, value in settings)
-        return f'<w:lvl w:ilvl="{index}">{values}</w:lvl>'
+    def row(*values: str) -> str:
+        properties = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
+        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
+        return f"<w:tr>{properties}{cells}</w:tr>"
 
-    def item(value: str, index: int) -> str:
-        numbering = f'<w:numPr><w:ilvl w:val="{index}"/><w:numId w:val="2"/></w:numPr>'
-        return f"<w:p><w:pPr>{numbering}</w:pPr>{run_of(value)}</w:p>"
+    grid = "<w:tblGrid>" + '<w:gridCol w:w="2000"/>' * 3 + "</w:tblGrid>"
+    body = f"<w:tbl>{grid}{row('a')}{row('b1', 'b2', 'b3')}</w:tbl><w:p/>"
+    assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
 
-    numbering = (
-        f'<w:numbering xmlns:w="{WORD}">'
-        f'<w:abstractNum w:abstractNumId="1"><w:styleLink w:val="Steps"/>'
-        f"{level(0, 'decimal')}{level(1, 'lowerLetter')}</w:abstractNum>"
-        '<w:abstractNum w:abstractNumId="2"><w:numStyleLink w:val="Steps"/></w:abstractNum>'
-        '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>'
-        '<w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num></w:numbering>'
+
+@bug(12167)
+def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
+    """assets/style-overrides.css works around this, setting back the orphans and widows that
+    these styles set; md-to-html's other styles outweigh the rest of them."""
+    page = run(
+        pandoc,
+        "--standalone",
+        "--metadata=title=Notes",
+        "--metadata=document-css=false",
+        "--to=html",
+        text="Text.\n",
     )
-    styles = (
-        f'<w:styles xmlns:w="{WORD}"><w:style w:type="numbering" w:styleId="Steps">'
-        '<w:name w:val="Steps"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>'
-        "</w:style></w:styles>"
-    )
-    document = word(
-        tmp_path / "steps.docx",
-        item("First", 0) + item("Inner", 1) + item("Second", 0),
-        parts={"word/numbering.xml": numbering, "word/styles.xml": styles},
-    )
-    blocks = read_docx(pandoc, document)
-    lists = found(blocks, "OrderedList")
-    assert len(lists) == 2
-    assert blocks == [lists[0]]
-    assert text(blocks) == "FirstInnerSecond"
+    assert "orphans" not in page
 
 
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:

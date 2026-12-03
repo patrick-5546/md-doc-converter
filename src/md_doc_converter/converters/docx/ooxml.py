@@ -135,32 +135,18 @@ _CONVENTIONAL_PREFIXES = {
 
 
 def word_xml_bytes(root: ET.Element, original: bytes | None = None) -> bytes:
-    """*root* as XML, declaring Word's conventional prefixes and those of *original*.
+    """*root* as XML, with Word's conventional prefixes and those that *original* declares.
 
-    Pandoc's DOCX reader requires conventional prefixes, and reads the notes, such as a
-    hyperlink's r:id in a footnote, with the prefixes that the document part declares,
-    whether the part uses them or not (https://github.com/jgm/pandoc/issues/11991).
+    Pandoc's DOCX reader finds Word's elements and attributes by their conventional prefixes.
     """
     # Registering a prefix replaces any namespace that had it, so the document's own come last.
-    namespaces = dict(_CONVENTIONAL_PREFIXES)
-    for prefix, namespace in namespaces.items():
+    for prefix, namespace in _CONVENTIONAL_PREFIXES.items():
         ET.register_namespace(prefix, namespace)
     if original is not None:
         for _event, declaration in ET.iterparse(io.BytesIO(original), events=("start-ns",)):
             prefix, namespace = declaration
             if prefix and not re.fullmatch(r"ns\d+", prefix):
-                namespaces[prefix] = namespace
                 ET.register_namespace(prefix, namespace)
-    used = {
-        name[1:].split("}", 1)[0]
-        for node in root.iter()
-        for name in (node.tag, *node.attrib)
-        if isinstance(name, str) and name.startswith("{")
-    }
-    root = copy.copy(root)
-    for prefix, namespace in namespaces.items():
-        if namespace not in used:
-            root.set("xmlns:" + prefix, namespace)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -329,23 +315,6 @@ class RunProperties:
             if underline is not None:
                 return underline.get(WORD + "val", "none") not in {"none", "false", "0"}
         return False
-
-
-def single_underlines(*roots: ET.Element) -> int:
-    """Write every underline as a single underline; return how many were another kind.
-
-    Pandoc (3.12.1) reads only a single underline as underline
-    (https://github.com/jgm/pandoc/issues/11988); a double, thick, dotted or wavy one shows
-    the same in Markdown, which has one kind.
-    """
-    changed = 0
-    for root in roots:
-        for underline in root.iter(WORD + "u"):
-            value = underline.get(WORD + "val")
-            if value is not None and value.casefold() not in {"none", "single", "0", "false"}:
-                underline.set(WORD + "val", "single")
-                changed += 1
-    return changed
 
 
 def drop_redundant_underline(root: ET.Element, styles: ET.Element) -> int:
@@ -1118,9 +1087,9 @@ def _field_character(kind: str) -> ET.Element:
 def expand_simple_fields(root: ET.Element) -> int:
     """Rewrite each simple field as the equivalent complex field; return how many.
 
-    Pandoc 3.12.1 drops a w:fldSimple together with its cached result, such as a caption
-    number, but keeps the cached result of a complex field
-    (https://github.com/jgm/pandoc/issues/11944, fixed after 3.12.1).
+    The steps after it read only complex fields: they keep a page reference's number as text,
+    repair the fields that Pandoc cannot close, and report the SEQ and REF fields whose results
+    show nothing or 0.
     """
     simple = [
         (parent, field) for parent in root.iter() for field in parent.findall(WORD + "fldSimple")
@@ -1784,8 +1753,9 @@ def heading_level(paragraph: ET.Element, styles: dict[str, ET.Element]) -> int |
 def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) -> bool:
     """Point each list at the definition its Word list style links to; True if any changed.
 
-    Pandoc ignores w:numStyleLink (https://github.com/jgm/pandoc/issues/9222), so lists
-    defined through a list style lose their levels.
+    A list style can take its definition from another list style. Pandoc follows such a
+    w:numStyleLink, but not one that leads to another, so a list defined through a chain of
+    list styles would lose its levels.
     """
     abstracts = {
         node.get(WORD + "abstractNumId", ""): node

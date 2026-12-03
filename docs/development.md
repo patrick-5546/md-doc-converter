@@ -280,14 +280,14 @@ package alone:
 
 ## Pandoc's bugs
 
-Where Pandoc reads a Word document or writes Markdown wrongly, the code works
-around the bug until a Pandoc release fixes it, and a test follows the bug:
+Where Pandoc reads or writes a document wrongly, the code works around the bug
+until a Pandoc release fixes it, and a test follows the bug:
 
 1. Report the bug to [Pandoc](https://github.com/jgm/pandoc/issues), unless it
    is reported already, with a made-up example that shows it.
 2. Work around it in the step that reads or writes what it affects. The
-   workaround's docstring says what Pandoc does wrong and links to the report,
-   without naming Pandoc's version.
+   workaround's docstring, or its comment in a stylesheet or filter, says what
+   Pandoc does wrong and links to the report, without naming Pandoc's version.
 3. Add a test to `tests/unit/test_pandoc_bugs.py` that runs Pandoc on the
    example and checks what Pandoc should do, such as that the Markdown reads
    back unchanged. Mark it with the module's `bug` and the report's number, and
@@ -299,8 +299,8 @@ them. A test in the module checks that the bugs that the code links to are
 those that it tests. Once a Pandoc update fixes a bug, its test passes, which
 fails the suite: mark it `bug(N, fixed=True)` in the update's commit, which runs
 it as an ordinary test. Then remove the test, and the workaround or the part of
-it that only the bug needed, in a commit of its own, with a conversion test that
-shows Pandoc handling the case.
+it that only the bug needed, in a commit of its own, with a conversion or
+rendering test that shows Pandoc handling the case.
 
 ## Continuous integration
 
