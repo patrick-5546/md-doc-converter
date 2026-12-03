@@ -139,12 +139,17 @@ def check_platform() -> Check:
     )
 
 
+def _pandoc() -> tuple[str | None, str | None]:
+    """The Pandoc that conversion and rendering use, first on PATH, and the version it reports."""
+    pandoc = executables.which("pandoc")
+    return pandoc, None if pandoc is None else installed_version(Path(pandoc))
+
+
 def check_pandoc() -> Check:
     """The Pandoc that conversion and rendering use: setup's pinned copy, first on PATH."""
-    pandoc = executables.which("pandoc")
+    pandoc, version = _pandoc()
     if pandoc is None:
         return Check("pandoc", "error", "not installed", PANDOC_FIX)
-    version = installed_version(Path(pandoc))
     if version is None:
         return Check("pandoc", "error", f"{pandoc} did not report a version", PANDOC_FIX)
     if version != PANDOC_VERSION:
@@ -156,6 +161,20 @@ def check_pandoc() -> Check:
             PANDOC_FIX,
         )
     return Check("pandoc", "ok", f"{version} ({pandoc})")
+
+
+def pandoc_version_warning(output: str) -> str | None:
+    """Why the *output*, such as "Markdown", of a command that runs Pandoc may differ: the Pandoc
+    is not the version that md-doc-converter is tested with. None when it is, or when Pandoc
+    does not run, which the command reports itself."""
+    pandoc, version = _pandoc()
+    if version is None or version == PANDOC_VERSION:
+        return None
+    return (
+        f"Pandoc {version} ({pandoc}) is not {PANDOC_VERSION}, the version that "
+        f"md-doc-converter is tested with, so the {output} may differ; "
+        "md-doc-converter setup installs it"
+    )
 
 
 def check_node() -> Check:

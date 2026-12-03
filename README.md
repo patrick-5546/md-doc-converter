@@ -152,8 +152,9 @@ Windows `%LOCALAPPDATA%\md-doc-converter`:
 
 md-doc-converter looks in the toolchain's `bin/` first, so it uses this Pandoc
 even when another one is installed. Without it, md-doc-converter uses the
-Pandoc on `PATH`, and `doctor` warns when that is another version, which may
-format some converted Markdown slightly differently.
+Pandoc on `PATH`. When the Pandoc it uses is another version, as after an
+upgrade until `setup` runs again, `docx-to-md`, `md-to-html`, `md-to-pdf` and
+`doctor` warn: it may convert or render some documents differently.
 
 `setup` skips what is already current. It reinstalls the npm packages and the
 browser when a new md-doc-converter version changes them or a package is

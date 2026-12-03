@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from md_doc_converter.converters.docx import cli as _cli
+from md_doc_converter.toolchain import checks
 from tests.support.docx import (
     PNG,
     hyperlink,
@@ -107,6 +108,22 @@ def test_cli_converts_and_summarizes_what_was_not_applied(tmp_path: Path) -> Non
     )
     quiet = docx_to_md("in.docx", "--replace-generated", "--quiet", cwd=tmp_path)
     assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")
+
+
+def test_a_pandoc_that_is_not_the_pinned_version_is_warned_about_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As after an upgrade, until setup installs the new version: the conversion still runs.
+    monkeypatch.setattr(checks, "PANDOC_VERSION", "1.0")
+    write_docx(tmp_path / "in.docx", [paragraph("Text")])
+    assert _cli.main([str(tmp_path / "in.docx")]) == 0
+    warnings = re.findall(r"^docx-to-md: warning: (.*)$", capsys.readouterr().err, re.MULTILINE)
+    assert len(warnings) == 1
+    assert re.fullmatch(
+        r"Pandoc \S+ \(.+\) is not 1\.0, the version that md-doc-converter is tested with, so "
+        r"the Markdown may differ; md-doc-converter setup installs it",
+        warnings[0],
+    )
 
 
 def test_with_verbose_the_report_ends_with_the_time_of_each_phase_and_program(

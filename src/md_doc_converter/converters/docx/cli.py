@@ -79,11 +79,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     from md_doc_converter.converters.docx import pipeline as _pipeline
     from md_doc_converter.converters.docx.diagnostics import TransformReport
+    from md_doc_converter.toolchain.checks import pandoc_version_warning
 
     console = Console("docx-to-md", args.verbosity)
     report = TransformReport(console=console)
     console.note(f"converting {shown(args.input)}")
     with activated(console):
+        mismatch = pandoc_version_warning("Markdown")
+        if mismatch is not None:
+            # Without a kind, as for a missing program: the document is not at fault.
+            report.warn(mismatch)
         try:
             stats = _pipeline.convert_docx(
                 args.input,

@@ -26,7 +26,7 @@ from md_doc_converter.markdown import file_paths
 from md_doc_converter.media_types import FONT_TYPES, IMAGE_TYPES, MEDIA_TYPE
 from md_doc_converter.rendering.header import page_css
 from md_doc_converter.resources import asset_path
-from md_doc_converter.toolchain.checks import render_problems
+from md_doc_converter.toolchain.checks import pandoc_version_warning, render_problems
 from md_doc_converter.toolchain.environment import Toolchain, render_environment, toolchain
 
 if TYPE_CHECKING:
@@ -412,6 +412,9 @@ def render_markdown(
             + "\n".join(f"  - {problem}" for problem in problems)
             + "\nRun `md-doc-converter doctor` for details."
         )
+    mismatch = pandoc_version_warning("PDF" if pdf else "HTML")
+    if mismatch is not None:
+        active().warning(mismatch)
     base_css = github_stylesheet(tools)
     math_css = katex_stylesheet(tools)
     environment = render_environment(tools)
