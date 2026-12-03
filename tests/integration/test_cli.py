@@ -14,7 +14,7 @@ import pytest
 
 from md_doc_converter.toolchain.environment import PANDOC_VERSION, Toolchain
 from md_doc_converter.toolchain.install import PANDOC
-from tests.support.fake_tools import FakeTools
+from tests.support.fake_tools import FakeTools, write_fake_tools
 
 # A quote for file names: Windows allows single quotes in them, but not double ones.
 QUOTE = "'" if sys.platform == "win32" else '"'
@@ -154,6 +154,22 @@ def test_render_defaults_next_to_files_and_inside_folders(
     assert environment["MD_DOC_CONVERTER_NODE_MODULES"] == str(tools.node_modules)
     # The fake PATH also has a pandoc; the toolchain's pinned one comes first.
     assert {call["path"] for call in pandoc} == {str(tools.pandoc)}
+
+
+@pytest.mark.parametrize(("command", "output"), [("md-to-html", "HTML"), ("md-to-pdf", "PDF")])
+def test_a_pandoc_that_is_not_the_pinned_version_is_warned_about(
+    command: str, output: str, run_cli: CommandLine, fake_tools: FakeTools, tools: Toolchain
+) -> None:
+    # As after an upgrade, until setup installs the new version: the render still runs.
+    write_fake_tools(tools.bin_dir, fake_tools.log, ("pandoc",), {"pandoc": "pandoc 3.1.9"})
+    result = run_cli(command, "docs/input.md")
+    assert re.findall(rf"^{command}: warning: (.*)$", result.stderr, re.MULTILINE) == [
+        (
+            f"Pandoc 3.1.9 ({tools.pandoc}) is not {PANDOC_VERSION}, the version that "
+            f"md-doc-converter is tested with, so the {output} may differ; "
+            "md-doc-converter setup installs it"
+        )
+    ]
 
 
 @pytest.mark.parametrize(

@@ -164,14 +164,18 @@ def tools(tmp_path_factory: pytest.TempPathFactory) -> Toolchain:
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeRenderer:
-    """No missing prerequisites, and a FakeRenderer for preparation, for finding the programs
-    that rendering runs, and for subprocess.run."""
+    """No missing prerequisites, the pinned Pandoc, and a FakeRenderer for preparation, for
+    finding the programs that rendering runs, and for subprocess.run."""
     renderer = FakeRenderer()
 
     def no_problems(tools: Toolchain, *, pdf: bool) -> list[str]:
         return []
 
+    def pinned(output: str) -> None:
+        return None
+
     monkeypatch.setattr(render, "render_problems", no_problems)
+    monkeypatch.setattr(render, "pandoc_version_warning", pinned)
     monkeypatch.setattr(render, "_prepare_markdown", renderer.prepare)
     monkeypatch.setattr(render.executables, "resolve", renderer.resolve)
     monkeypatch.setattr(subprocess, "run", renderer.run)
