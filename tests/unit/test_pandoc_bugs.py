@@ -309,6 +309,26 @@ def test_gfm_writer_escapes_every_tilde_of_a_run(pandoc: str) -> None:
     assert re.findall(r"\\?~", written) == ["\\~"] * 4
 
 
+@bug(12166)
+@pytest.mark.parametrize(
+    "header", [pytest.param(False, id="body"), pytest.param(True, id="header")]
+)
+def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
+    pandoc: str, tmp_path: Path, header: bool
+) -> None:
+    """tables.pad_first_body_rows works around this. The first row is the table's first body
+    row, or, when every row is a header row, its first row."""
+
+    def row(*values: str) -> str:
+        properties = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
+        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
+        return f"<w:tr>{properties}{cells}</w:tr>"
+
+    grid = "<w:tblGrid>" + '<w:gridCol w:w="2000"/>' * 3 + "</w:tblGrid>"
+    body = f"<w:tbl>{grid}{row('a')}{row('b1', 'b2', 'b3')}</w:tbl><w:p/>"
+    assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
+
+
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:
     tracked = subprocess.run(
         ["git", "ls-files", "src"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
