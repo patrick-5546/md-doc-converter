@@ -72,17 +72,17 @@ def _pandoc(file: str, sha256: str, member: str) -> Archive:
 PANDOC_ARCHIVES: dict[Platform, Archive] = {
     LINUX: _pandoc(
         f"pandoc-{PANDOC_VERSION}-linux-amd64.tar.gz",
-        "d0c90410e90204c9ca83b8539fac5c7aed01fd537207e4585849f8abc5df20b8",
+        "c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8",
         f"pandoc-{PANDOC_VERSION}/bin/pandoc",
     ),
     MACOS: _pandoc(
         f"pandoc-{PANDOC_VERSION}-arm64-macOS.zip",
-        "c2146cf33a583f3ac93eccddf1bb662371d5cfcce1aad1c87ad860cca1435d46",
+        "58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304",
         f"pandoc-{PANDOC_VERSION}-arm64/bin/pandoc",
     ),
     WINDOWS: _pandoc(
         f"pandoc-{PANDOC_VERSION}-windows-x86_64.zip",
-        "6ef431cb20b2c24a0371fc19200dc49d452be54b1b5c9239f3462841ef53e587",
+        "0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b",
         f"pandoc-{PANDOC_VERSION}/pandoc.exe",
     ),
 }

@@ -180,7 +180,7 @@ def run_of(value: str) -> str:
     return f'<w:r><w:t xml:space="preserve">{value}</w:t></w:r>'
 
 
-@bug(11944)
+@bug(11944, fixed=True)
 def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: Path) -> None:
     """ooxml.expand_simple_fields works around this."""
     field = '<w:fldSimple w:instr=" SEQ Step \\* ARABIC "><w:r><w:t>4</w:t></w:r></w:fldSimple>'
@@ -188,7 +188,7 @@ def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: P
     assert text(read_docx(pandoc, document)) == "Step 4."
 
 
-@bug(11987)
+@bug(11987, fixed=True)
 def test_gfm_writer_keeps_the_label_of_a_code_block(pandoc: str) -> None:
     """reference.fence_code_blocks works around this."""
     block: JSONValue = {"t": "CodeBlock", "c": [["", ["text"], []], "x = 1"]}
@@ -198,7 +198,7 @@ def test_gfm_writer_keeps_the_label_of_a_code_block(pandoc: str) -> None:
 UNDERLINES = ("double", "thick", "dotted", "dash", "wave", "words")
 
 
-@bug(11988)
+@bug(11988, fixed=True)
 def test_docx_reader_reads_every_kind_of_underline(pandoc: str, tmp_path: Path) -> None:
     """ooxml.single_underlines works around this."""
     runs = run_of(" ").join(
@@ -209,7 +209,7 @@ def test_docx_reader_reads_every_kind_of_underline(pandoc: str, tmp_path: Path) 
     assert underlined == list(UNDERLINES)
 
 
-@bug(11989)
+@bug(11989, fixed=True)
 def test_docx_reader_keeps_a_grid_column_without_a_width(pandoc: str, tmp_path: Path) -> None:
     """tables.complete_table_grids works around this, giving each grid column a width."""
 
@@ -242,7 +242,7 @@ def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -
     assert [text(block) for block in blocks] == ["\u2610 Open", "\u2612 Done"]
 
 
-@bug(11991)
+@bug(11991, fixed=True)
 @pytest.mark.parametrize(
     ("content", "kind"),
     [
@@ -388,7 +388,7 @@ def test_gfm_writer_escapes_every_tilde_of_a_run(pandoc: str) -> None:
     assert re.findall(r"\\?~", written) == ["\\~"] * 4
 
 
-@bug(9222)
+@bug(9222, fixed=True)
 def test_docx_reader_follows_a_list_styles_link(pandoc: str, tmp_path: Path) -> None:
     """ooxml.link_numbering_styles works around this."""
 
