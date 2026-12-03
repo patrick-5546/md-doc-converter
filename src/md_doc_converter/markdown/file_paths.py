@@ -41,6 +41,17 @@ def file_path(path: str, *, windows: bool | None = None) -> str:
     return decoded.replace("/", "\\")
 
 
+def root_relative(path: str, *, windows: bool | None = None) -> bool:
+    r"""Whether the URL path *path* starts at a root that it does not name, as /docs/chart.png
+    does: two slashes start a host, and on Windows, /C:/docs names a drive and /\server\share a
+    share."""
+    if not path.startswith("/") or path.startswith("//"):
+        return False
+    if not (WINDOWS if windows is None else windows):
+        return True
+    return not ntpath.splitroot(file_path(path, windows=True))[0]
+
+
 def elsewhere(path: str, here: str, *, windows: bool | None = None) -> bool:
     r"""Whether, on Windows, the file system *path* is on a share other than the one that holds
     *here*, such as \\server\share\chart.png, which Windows would connect to the share's computer
