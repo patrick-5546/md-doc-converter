@@ -56,3 +56,19 @@ def test_on_windows_a_path_on_another_share_is_elsewhere(
 ) -> None:
     assert file_paths.elsewhere(path, here, windows=True) is elsewhere
     assert not file_paths.elsewhere(path, here, windows=False)
+
+
+@pytest.mark.parametrize(
+    ("path", "windows", "root_relative"),
+    [
+        pytest.param("/docs/chart.png", False, True, id="linux"),
+        pytest.param("/docs/chart.png", True, True, id="windows"),
+        pytest.param("//host/chart.png", False, False, id="host"),
+        pytest.param("/C:/docs/chart.png", True, False, id="windows-drive"),
+        pytest.param(r"/\server\share\chart.png", True, False, id="windows-share"),
+    ],
+)
+def test_a_path_from_a_root_that_it_does_not_name_is_root_relative(
+    path: str, windows: bool, root_relative: bool
+) -> None:
+    assert file_paths.root_relative(path, windows=windows) is root_relative

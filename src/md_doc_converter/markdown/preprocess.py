@@ -37,10 +37,16 @@ from md_doc_converter.media_types import IMAGE_TYPES, MEDIA_TYPE
 
 # Text transforms return the text; target transforms edit a parsed MarkdownDocument. Each takes
 # the file's *source_path*, None when unknown, and a Counter of its own, *stats*, of its changes.
+# A target transform also takes the *repository* that holds the file, the root of its Git work
+# tree, or None outside Git.
 
 
 def remove_html_comments(
-    document: MarkdownDocument, source_path: str | None, stats: Counter[str]
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
 ) -> None:
     """Remove HTML comments, which GitHub and Azure DevOps leave out of their pages too.
 
@@ -51,28 +57,52 @@ def remove_html_comments(
         stats["comments removed"] += removed
 
 
+def _from_repository(path: str, repository: Path | None) -> str | None:
+    """The URL path in *repository* of a target whose URL path, *path*, starts with one slash, as
+    GitHub reads it; None for any other path, or outside Git."""
+    if repository is None or not file_paths.root_relative(path):
+        return None
+    return posixpath.normpath(posixpath.join(file_paths.url_path(str(repository)), path[1:]))
+
+
+def _local_file(path: str, source_dir: Path, repository: Path | None) -> Path:
+    """The file that a local target's URL path, *path*, names: in *repository*, as
+    _from_repository reads it, or else from *source_dir*, the folder of the file it is in."""
+    rooted = _from_repository(path, repository)
+    if rooted is None:
+        return source_dir / file_paths.file_path(path)
+    return Path(file_paths.file_path(rooted))
+
+
 def resolve_relative_paths(
-    document: MarkdownDocument, source_path: str | None, stats: Counter[str]
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
 ) -> None:
-    """Resolve local link/image URL paths without changing titles, queries or fragments."""
+    """Resolve local link/image URL paths without changing titles, queries or fragments: a
+    relative path from *source_path*'s folder, and one that starts with / from *repository*."""
     if source_path is None:
         return
 
     source_dir = os.path.dirname(source_path)  # noqa: PTH120
-    if not source_dir:
-        return
     # Link targets are URL paths. Encode filesystem characters without decoding
     # reserved URL delimiters.
     directory = file_paths.url_path(source_dir)
 
     def _resolve(target: str, _image: bool) -> str:
         url = urlsplit(target)
-        if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
+        if url.scheme or url.netloc or not url.path:
             return target
-        # A path on another share, such as \\server\share\chart.png on Windows, is not relative.
-        if file_paths.elsewhere(file_paths.file_path(url.path), source_path):
-            return target
-        resolved = posixpath.normpath(posixpath.join(directory, url.path))
+        resolved = _from_repository(url.path, repository)
+        if resolved is None:
+            if not source_dir or url.path.startswith("/"):
+                return target
+            # A path on another share, such as \\server\share\chart.png on Windows, is not relative.
+            if file_paths.elsewhere(file_paths.file_path(url.path), source_path):
+                return target
+            resolved = posixpath.normpath(posixpath.join(directory, url.path))
         result = urlunsplit(("", "", resolved, url.query, url.fragment))
         if result != target:
             stats["paths resolved"] += 1
@@ -271,15 +301,18 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
 
 
 def warn_broken_images(
-    document: MarkdownDocument, source_path: str | None, stats: Counter[str]
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
 ) -> None:
     """Warn, once each, about the images whose local file is missing, and those whose data URI
     holds no data, which render blank, such as the data:image/x-emf;base64... that MarkItDown
     writes for an image. Data that is not base64, such as an SVG image's URL-encoded text, is
     reported only when it is empty.
 
-    It runs before resolve_relative_paths, so local paths are still relative to *source_path*'s
-    folder.
+    It runs before resolve_relative_paths, so local paths are still as the file writes them.
     """
     source_dir = Path(source_path).parent if source_path else Path()
     warned_files: set[str] = set()
@@ -292,7 +325,7 @@ def warn_broken_images(
         if url.scheme or url.netloc or not url.path:
             return
         path = unquote(url.path)
-        resolved = os.path.normpath(source_dir / file_paths.file_path(url.path))
+        resolved = os.path.normpath(_local_file(url.path, source_dir, repository))
         # The embedder reports an image on another share, which is not looked at.
         if file_paths.elsewhere(resolved, source_path):
             return
@@ -333,7 +366,11 @@ def warn_broken_images(
 
 
 def warn_missing_anchors(
-    document: MarkdownDocument, source_path: str | None, stats: Counter[str]
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
 ) -> None:
     """Warn about same-file ``[text](#anchor)`` links that match no heading or other anchor."""
     anchors = document.anchors
@@ -412,7 +449,11 @@ def warn_undefined_references(text: str, source_path: str | None, stats: Counter
 
 
 def warn_crossfile_md_links(
-    document: MarkdownDocument, source_path: str | None, stats: Counter[str]
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
 ) -> None:
     """Warn, once for each target, about the links to .md files, which only rendering a folder
     turns into heading links: a link to a missing file is broken, and one to an existing file
@@ -428,7 +469,7 @@ def warn_crossfile_md_links(
         url = urlsplit(target)
         if image or url.scheme or url.netloc or not url.path.lower().endswith(".md"):
             return target
-        linked = source_dir / file_paths.file_path(url.path)
+        linked = _local_file(url.path, source_dir, repository)
         if file_paths.elsewhere(str(linked), source_path):
             return target
         if target in warned:
@@ -491,6 +532,7 @@ def _prepare_document(
     *,
     single_file: bool = False,
     embed: Callable[[MarkdownDocument], None] | None = None,
+    repository: Path | None = None,
 ) -> MarkdownDocument:
     """Run text cleanup and target transforms with one parse per source file.
 
@@ -504,9 +546,13 @@ def _prepare_document(
         text = transform(text, source_path, stats[transform.__name__])
     document = MarkdownDocument(text, source=source_path)
     if single_file:
-        warn_crossfile_md_links(document, source_path, stats["warn_crossfile_md_links"])
+        warn_crossfile_md_links(
+            document, source_path, stats["warn_crossfile_md_links"], repository=repository
+        )
     for target_transform in TARGET_TRANSFORMS:
-        target_transform(document, source_path, stats[target_transform.__name__])
+        target_transform(
+            document, source_path, stats[target_transform.__name__], repository=repository
+        )
     if embed is not None:
         embed(document)
     return document
@@ -519,9 +565,12 @@ def preprocess(
     *,
     single_file: bool = False,
     embed: Callable[[MarkdownDocument], None] | None = None,
+    repository: Path | None = None,
 ) -> dict[str, _pandoc.JSONValue]:
     """The prepared document, as Pandoc JSON; its source is not changed."""
-    return _prepare_document(text, source_path, stats, single_file=single_file, embed=embed).ast
+    return _prepare_document(
+        text, source_path, stats, single_file=single_file, embed=embed, repository=repository
+    ).ast
 
 
 def print_stats(stats: dict[str, Counter[str]]) -> None:
@@ -550,10 +599,12 @@ def collect_directory(
     respect_gitignore: bool = False,
     *,
     embed: Callable[[MarkdownDocument], None] | None = None,
+    repository: Path | None = None,
 ) -> dict[str, _pandoc.JSONValue]:
     """Collect the Markdown files of the folder *root*, as docs/rendering.md's "Folder input"
     chooses and orders them, into one Pandoc JSON document, with the combined document's heading
-    identifiers and cross-file links to them.
+    identifiers and cross-file links to them. *repository* is the root of the Git work tree that
+    holds *root*, if any.
 
     Raises MarkdownError when no file has any content, naming
     --no-respect-gitignore if Git-ignore filtering left out Markdown files or
@@ -647,7 +698,9 @@ def collect_directory(
         active().status(f"preparing {shown(file_path)}")
         active().detail(f"reading {shown(file_path)}")
         content = file_path.read_text(encoding="utf-8-sig")
-        document = _prepare_document(content, source_path=str(file_path), stats=stats, embed=embed)
+        document = _prepare_document(
+            content, source_path=str(file_path), stats=stats, embed=embed, repository=repository
+        )
         # Windows names a file in any case, so links find it whatever case they spell.
         return _CollectedMarkdown(os.path.normcase(os.path.normpath(file_path)), document)
 
@@ -901,26 +954,38 @@ def _git_toplevel(directory: Path) -> Path | None:
     return Path(top).resolve() if proc.returncode == 0 and top else None
 
 
-def image_root(source: Path) -> Path:
-    """The folder whose image files rendering *source* may embed.
+def repository_root(source: Path) -> Path | None:
+    """The root of the Git work tree that holds *source*, a file or folder; None outside Git.
 
-    That is the Git work tree that holds *source*, or else the folder that holds it: a file's
-    folder, or a folder's parent, which holds the folder's title page and the images that
-    docx-to-md writes beside it.
+    It is spelled as *source* is, where *source* leads through it, so that a path read from it
+    names a page as a folder render does, or else as *source* resolves.
     """
     folder = source if source.is_dir() else source.parent
     top = _git_toplevel(folder)
     if top is None:
-        return source.parent.resolve()
-    resolved = folder.resolve()
-    if resolved.is_relative_to(top):
-        return top
-    # Git spells the work tree as the disk does, and the images' paths as *source* does: on a
-    # file system that ignores case, such as macOS's, the two may differ in case.
+        return None
+    # Git spells the work tree with its symbolic links resolved, and in the disk's case, which on a
+    # file system that ignores case, such as macOS's, may not be *source*'s.
     identity = _identity(top)
+    resolved = folder.resolve()
     return next(
-        (parent for parent in (resolved, *resolved.parents) if _identity(parent) == identity), top
+        (
+            parent
+            for parent in (folder, *folder.parents, resolved, *resolved.parents)
+            if _identity(parent) == identity
+        ),
+        top,
     )
+
+
+def image_root(source: Path, repository: Path | None) -> Path:
+    """The folder whose image files rendering *source* may embed.
+
+    That is *repository*, the Git work tree that holds *source*, or else the folder that holds
+    it: a file's folder, or a folder's parent, which holds the folder's title page and the images
+    that docx-to-md writes beside it.
+    """
+    return (source.parent if repository is None else repository).resolve()
 
 
 class ImageEmbedder:
@@ -1021,22 +1086,29 @@ def prepare_markdown(
     """Prepare a Markdown file, or every Markdown file in a folder, for Pandoc.
 
     Report, with --verbose, what changed. *respect_gitignore* skips what Git ignores in a folder.
-    The images in image_root(source) are embedded, and with *download_images*, those shown by
-    http(s) URL; see ImageEmbedder.
+    A path that starts with / is read from repository_root(source), in a Git repository. The
+    images in image_root are embedded, and with *download_images*, those shown by http(s) URL;
+    see ImageEmbedder.
     """
     # Per-transform change counts, shared across every file processed.
     stats: dict[str, Counter[str]] = defaultdict(Counter)
-    embed = ImageEmbedder(image_root(source), download=download_images)
+    repository = repository_root(source)
+    embed = ImageEmbedder(image_root(source, repository), download=download_images)
     if source.is_dir():
         # Each file is preprocessed during collection.
         document = collect_directory(
-            source, stats, respect_gitignore=respect_gitignore, embed=embed
+            source, stats, respect_gitignore=respect_gitignore, embed=embed, repository=repository
         )
         print_stats(stats)
     else:
         text = source.read_text(encoding="utf-8-sig")
         document = preprocess(
-            text, source_path=str(source), stats=stats, single_file=True, embed=embed
+            text,
+            source_path=str(source),
+            stats=stats,
+            single_file=True,
+            embed=embed,
+            repository=repository,
         )
         print_stats(stats)
     return PreparedDocument(document, frozenset(embed.unembedded), dict(embed.images))

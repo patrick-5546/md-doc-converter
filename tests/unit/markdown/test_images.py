@@ -156,7 +156,33 @@ def test_images_are_embedded_from_the_repository_or_the_folder_holding_the_input
         subprocess.run(["git", "init", "--quiet", str(project)], check=True)
     source = pages if kind == "folder" else pages / "page.md"
     holder = project if git else source.parent.resolve()
-    assert preprocess.image_root(source) == holder.resolve()
+    assert preprocess.image_root(source, preprocess.repository_root(source)) == holder.resolve()
+
+
+def test_a_page_in_a_repository_reads_paths_that_start_with_a_slash_from_its_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tmp_path / "project"
+    (project / ".attachments").mkdir(parents=True)
+    (project / ".attachments" / "chart.png").write_bytes(b"chart")
+    (project / "docs").mkdir()
+    (project / "docs" / "design.md").write_text("# Design\n", encoding="utf-8")
+    page = project / "docs" / "page.md"
+    page.write_text(
+        "![chart](/.attachments/chart.png) [design](/docs/design.md)\n", encoding="utf-8"
+    )
+    subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+
+    prepared = preprocess.prepare_markdown(page)
+
+    assert list(prepared.images.values()) == ["Y2hhcnQ="]
+    # The linked page is found, though only a folder's render leads the link to its heading.
+    assert capsys.readouterr().err.splitlines() == [
+        (
+            f"md-doc-converter: warning: {page}: cross-file link to '/docs/design.md' will not "
+            "resolve in single-file output; render the containing folder instead"
+        )
+    ]
 
 
 if sys.platform == "darwin":

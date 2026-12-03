@@ -14,6 +14,7 @@ import pytest
 from md_doc_converter.markdown import preprocess
 from md_doc_converter.markdown.document import MarkdownError
 from md_doc_converter.markdown.headings import collect_headings
+from tests.support import documents
 
 
 def write_tree(root: Path, files: dict[str, str]) -> None:
@@ -212,6 +213,44 @@ def test_links_lead_only_into_the_input_folder_in_a_repository_or_not(
         f"md-doc-converter: warning: skipping {docs / name}, which is outside {docs}"
         for name in ("more", "shared.md")
     ]
+
+
+@pytest.mark.parametrize(
+    ("git", "images", "link"),
+    [
+        pytest.param(True, ["Y2hhcnQ="], "#design", id="in-a-repository"),
+        pytest.param(False, [], "/docs/Team/Design.md", id="outside-git"),
+    ],
+)
+def test_paths_that_start_with_a_slash_are_read_from_the_repository_root(
+    tmp_path: Path,
+    pandoc: str,
+    capsys: pytest.CaptureFixture[str],
+    git: bool,
+    images: list[str],
+    link: str,
+) -> None:
+    project = tmp_path / "project"
+    write_tree(
+        project,
+        {
+            "docs/Team/Design.md": "# Design\n",
+            "docs/Team/nested/page.md": (
+                "# Page\n\n![Chart](/.attachments/chart.png)\n\n[Design](/docs/Team/Design.md)\n"
+            ),
+        },
+    )
+    (project / ".attachments").mkdir()
+    (project / ".attachments" / "chart.png").write_bytes(b"chart")
+    if git:
+        subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+
+    prepared = preprocess.prepare_markdown(project / "docs")
+
+    assert list(prepared.images.values()) == images
+    assert f"[Design]({link})" in documents.markdown(pandoc, prepared.document)
+    # Outside Git, the path is read from the computer's root, which has no such image.
+    assert ("missing image '/.attachments/chart.png'" in capsys.readouterr().err) is not git
 
 
 def test_a_folder_that_links_lead_to_is_read_once(
