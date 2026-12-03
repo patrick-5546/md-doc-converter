@@ -271,6 +271,46 @@ def test_a_folder_that_links_lead_to_is_read_once(
     ]
 
 
+def test_a_link_in_another_case_leads_to_its_page_with_a_warning(
+    tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    docs = tmp_path / "docs"
+    write_tree(docs, {"a.md": "# A\n\n[B](B.MD) [Top](b.MD#b)\n", "b.md": "# B\n"})
+
+    result = preprocess.collect_directory(docs, defaultdict(Counter))
+
+    assert "[B](#b) [Top](#b)" in documents.markdown(pandoc, result)
+    # Azure DevOps finds such a page; GitHub tells B.MD from b.md.
+    assert capsys.readouterr().err.splitlines() == [
+        (
+            f"md-doc-converter: warning: cross-file link to '{url_path(str(docs / name))}' leads "
+            f"to '{url_path(str(docs / 'b.md'))}', which it spells in another case; GitHub "
+            "does not find it"
+        )
+        for name in ("B.MD", "b.MD")
+    ]
+
+
+if sys.platform == "linux":
+    # Linux tells B.md from b.md.
+
+    def test_a_link_in_another_case_to_one_of_two_pages_is_reported(
+        tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        docs = tmp_path / "docs"
+        write_tree(docs, {"a.md": "# A\n\n[B](B.MD)\n", "b.md": "# B\n", "B.md": "# B\n"})
+
+        result = preprocess.collect_directory(docs, defaultdict(Counter))
+
+        assert f"[B]({url_path(str(docs / 'B.MD'))})" in documents.markdown(pandoc, result)
+        assert capsys.readouterr().err.splitlines() == [
+            (
+                "md-doc-converter: warning: unresolved cross-file link to "
+                f"'{url_path(str(docs / 'B.MD'))}' (target not found among collected files)"
+            )
+        ]
+
+
 if sys.platform == "darwin":
     # macOS finds a folder whatever the case of the path typed.
 
@@ -289,21 +329,12 @@ if sys.platform in {"darwin", "win32"}:
     def test_links_lead_to_the_pages_of_a_folder_typed_in_another_case(
         tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        write_tree(
-            tmp_path / "docs", {"a.md": "# A\n\n[B](../docs/b.md) [C](B.MD)\n", "b.md": "# B\n"}
-        )
+        write_tree(tmp_path / "docs", {"a.md": "# A\n\n[B](../docs/b.md)\n", "b.md": "# B\n"})
 
         prepared = preprocess.prepare_markdown(tmp_path / "DOCS")
 
         assert "[B](#b)" in documents.markdown(pandoc, prepared.document)
-        # GitHub tells B.MD from b.md.
-        assert capsys.readouterr().err.splitlines() == [
-            (
-                "md-doc-converter: warning: unresolved cross-file link to "
-                f"'{url_path(str(tmp_path / 'docs' / 'B.MD'))}' "
-                "(target not found among collected files)"
-            )
-        ]
+        assert capsys.readouterr().err == ""
 
 
 def test_a_list_that_ends_a_page_does_not_run_on_into_the_next(tmp_path: Path) -> None:
