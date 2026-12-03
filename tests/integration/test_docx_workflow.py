@@ -1063,7 +1063,7 @@ def test_rows_with_grid_gaps_keep_their_word_cells(convert: Converter) -> None:
 
 
 def test_grid_columns_without_a_width_keep_their_cells(convert: Converter) -> None:
-    # Pandoc leaves out such a column, and with it the cells of each row beyond the rest.
+    # Pandoc gives such a column the default width.
     word = table(row(cell("a"), cell("b")), row(cell("1"), cell("2")))
     grid = word.find(W + "tblGrid")
     assert grid is not None

@@ -188,20 +188,6 @@ def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: P
     assert text(read_docx(pandoc, document)) == "Step 4."
 
 
-@bug(11989, fixed=True)
-def test_docx_reader_keeps_a_grid_column_without_a_width(pandoc: str, tmp_path: Path) -> None:
-    """tables.complete_table_grids works around this, giving each grid column a width."""
-
-    def row(*values: str) -> str:
-        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
-        return f"<w:tr>{cells}</w:tr>"
-
-    grid = '<w:tblGrid><w:gridCol/><w:gridCol w:w="4000"/></w:tblGrid>'
-    body = f"<w:tbl>{grid}{row('a', 'b')}{row('c', 'd')}</w:tbl><w:p/>"
-    document = word(tmp_path / "grid.docx", body)
-    assert text(read_docx(pandoc, document)) == "abcd"
-
-
 @bug(11990)
 def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -> None:
     """ooxml.form_check_boxes works around this."""
