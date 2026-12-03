@@ -13,6 +13,7 @@ import pytest
 
 from md_doc_converter.markdown import preprocess
 from md_doc_converter.markdown.document import MarkdownError
+from md_doc_converter.markdown.file_paths import url_path
 from md_doc_converter.markdown.headings import collect_headings
 from tests.support import documents
 
@@ -281,6 +282,10 @@ if sys.platform == "darwin":
 
         assert collected_titles(tmp_path / "project" / "docs") == ["Title", "Page"]
 
+
+if sys.platform in {"darwin", "win32"}:
+    # macOS and Windows find a name in any case.
+
     def test_links_lead_to_the_pages_of_a_folder_typed_in_another_case(
         tmp_path: Path, pandoc: str, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -295,7 +300,8 @@ if sys.platform == "darwin":
         assert capsys.readouterr().err.splitlines() == [
             (
                 "md-doc-converter: warning: unresolved cross-file link to "
-                f"'{tmp_path / 'docs' / 'B.MD'}' (target not found among collected files)"
+                f"'{url_path(str(tmp_path / 'docs' / 'B.MD'))}' "
+                "(target not found among collected files)"
             )
         ]
 

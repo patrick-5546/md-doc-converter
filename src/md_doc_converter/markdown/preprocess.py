@@ -701,8 +701,9 @@ def collect_directory(
         document = _prepare_document(
             content, source_path=str(file_path), stats=stats, embed=embed, repository=repository
         )
-        # Windows names a file in any case, so links find it whatever case they spell.
-        return _CollectedMarkdown(os.path.normcase(os.path.normpath(file_path)), document)
+        # A link names a page as its folder lists it, as GitHub reads it, though macOS and
+        # Windows find a name in any case.
+        return _CollectedMarkdown(os.path.normpath(file_path), document)
 
     def _collect(
         directory: Path, title_content: _CollectedMarkdown | None = None
@@ -865,7 +866,7 @@ def _file_link_resolver(
                 )
             return path
 
-        normalized = os.path.normcase(os.path.normpath(file_paths.file_path(file_path)))
+        normalized = os.path.normpath(file_paths.file_path(file_path))
         if normalized not in file_anchor_map:
             if normalized not in warned:
                 warned.add(normalized)
