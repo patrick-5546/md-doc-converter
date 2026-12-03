@@ -14,6 +14,8 @@ import zlib
 from pathlib import Path
 from urllib.parse import unquote
 
+import pytest
+
 from md_doc_converter.markdown.file_paths import url_path
 from tests.support.suites import poppler
 
@@ -265,3 +267,27 @@ def test_a_document_from_elsewhere_cannot_read_local_files_into_its_output(
     ).stdout
     assert "Kept" in text
     assert "LEAKED" not in text
+
+
+@pytest.mark.parametrize(
+    ("variable", "folder"),
+    [
+        # The user's Pandoc data folder is the pandoc folder in XDG_DATA_HOME.
+        ("XDG_DATA_HOME", "pandoc"),
+        # PANDOC_DATA_DIRS names data folders themselves.
+        ("PANDOC_DATA_DIRS", ""),
+    ],
+)
+def test_a_template_in_pandocs_data_folders_does_not_change_a_render(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str, folder: str
+) -> None:
+    templates = tmp_path / "data" / folder / "templates"
+    templates.mkdir(parents=True)
+    (templates / "default.html5").write_text("Personal template\n$body$\n", encoding="utf-8")
+    monkeypatch.setenv(variable, str(tmp_path / "data"))
+    (tmp_path / "page.md").write_text("# Page\n\nText.\n", encoding="utf-8")
+
+    command(tmp_path, *CLI, "md-to-html", "page.md")
+    html = (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert "Personal template" not in html
+    assert "<title>Page</title>" in html

@@ -454,11 +454,18 @@ def render_markdown(
             staged_dir = work / "render"
             staged_dir.mkdir()
             html = staged_dir / f"{name}.html"
+            pandoc_data = work / "pandoc-data"
+            pandoc_data.mkdir()
             command = [
                 executables.resolve("pandoc", environment.get("PATH")),
                 # Read no file and fetch no URL that the document names; the images that it
                 # may show are embedded during preparation.
                 "--sandbox",
+                # Pandoc's own template and data files, which the sandbox doesn't cover: this data
+                # folder is empty, and render_environment leaves out PANDOC_DATA_DIRS. A template
+                # in the user's Pandoc data folder would replace Pandoc's, and might leave out the
+                # styles and Content-Security-Policy put in the HTML's head.
+                f"--data-dir={pandoc_data}",
                 "--defaults",
                 str(asset_path("pandoc-defaults.yaml")),
                 "--standalone",

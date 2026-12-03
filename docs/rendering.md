@@ -253,6 +253,10 @@ The shared styles provide:
 - Mermaid diagram scaling;
 - reusable compact and fixed-width table classes.
 
+Renders use Pandoc's own HTML template and data files, not those in your Pandoc
+data folder or in the folders that `PANDOC_DATA_DIRS` names, so that a document
+renders the same everywhere; a stylesheet is the way to change its look.
+
 ## PDF time limit
 
 Each browser step of a PDF render (loading the page, then printing it) may take
