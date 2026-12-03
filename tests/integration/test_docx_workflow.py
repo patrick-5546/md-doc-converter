@@ -1999,13 +1999,17 @@ def test_horizontal_lines_are_rules(convert: Converter) -> None:
     assert "horizontal line at paragraph 4: no embedded image; omitted" in warnings
 
 
-def test_a_footnote_keeps_its_link(convert: Converter) -> None:
-    # Pandoc reads a note's r:id with the prefixes that the document part declares.
+def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
+    # Only the note part declares the prefixes of the link's r:id and of the equation.
     noted = paragraph("Text")
     ET.SubElement(ET.SubElement(noted, W + "r"), W + "footnoteReference", {W + "id": "1"})
     notes = ET.Element(W + "footnotes")
     note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
-    note.append(hyperlink("Spec", relation="spec"))
+    content = hyperlink("Spec", relation="spec")
+    content.append(_ooxml.word_run(" and "))
+    formula = ET.SubElement(content, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x+1"
+    note.append(content)
     note_relations = (
         f'<Relationships xmlns="{_ooxml.PACKAGE_REL[1:-1]}"><Relationship Id="spec" '
         f'Type="{R[1:-1]}/hyperlink" Target="https://example.test/spec" '
@@ -2019,7 +2023,7 @@ def test_a_footnote_keeps_its_link(convert: Converter) -> None:
             "word/_rels/footnotes.xml.rels": note_relations.encode(),
         },
     )
-    assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec)\n"
+    assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec) and $`x + 1`$\n"
 
 
 @pytest.mark.parametrize(

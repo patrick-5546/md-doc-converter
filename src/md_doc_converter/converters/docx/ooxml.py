@@ -135,32 +135,18 @@ _CONVENTIONAL_PREFIXES = {
 
 
 def word_xml_bytes(root: ET.Element, original: bytes | None = None) -> bytes:
-    """*root* as XML, declaring Word's conventional prefixes and those of *original*.
+    """*root* as XML, with Word's conventional prefixes and those that *original* declares.
 
-    Pandoc's DOCX reader requires conventional prefixes, and reads the notes, such as a
-    hyperlink's r:id in a footnote, with the prefixes that the document part declares,
-    whether the part uses them or not (https://github.com/jgm/pandoc/issues/11991).
+    Pandoc's DOCX reader finds Word's elements and attributes by their conventional prefixes.
     """
     # Registering a prefix replaces any namespace that had it, so the document's own come last.
-    namespaces = dict(_CONVENTIONAL_PREFIXES)
-    for prefix, namespace in namespaces.items():
+    for prefix, namespace in _CONVENTIONAL_PREFIXES.items():
         ET.register_namespace(prefix, namespace)
     if original is not None:
         for _event, declaration in ET.iterparse(io.BytesIO(original), events=("start-ns",)):
             prefix, namespace = declaration
             if prefix and not re.fullmatch(r"ns\d+", prefix):
-                namespaces[prefix] = namespace
                 ET.register_namespace(prefix, namespace)
-    used = {
-        name[1:].split("}", 1)[0]
-        for node in root.iter()
-        for name in (node.tag, *node.attrib)
-        if isinstance(name, str) and name.startswith("{")
-    }
-    root = copy.copy(root)
-    for prefix, namespace in namespaces.items():
-        if namespace not in used:
-            root.set("xmlns:" + prefix, namespace)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 

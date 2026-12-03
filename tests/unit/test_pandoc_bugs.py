@@ -136,15 +136,13 @@ def table(*cells: JSONValue) -> JSONValue:
 
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 PACKAGE = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
 def relationships(*relations: tuple[str, str, str]) -> str:
     """A relationships part, of (identifier, type, target) for each relationship."""
     listed = "".join(
-        f'<Relationship Id="{identity}" Type="{RELATIONSHIPS}/{kind}" Target="{target}"'
-        + (' TargetMode="External"/>' if "://" in target else "/>")
+        f'<Relationship Id="{identity}" Type="{RELATIONSHIPS}/{kind}" Target="{target}"/>'
         for identity, kind, target in relations
     )
     return f'<Relationships xmlns="{PACKAGE}">{listed}</Relationships>'
@@ -205,40 +203,6 @@ def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -
     body = box('<w:default w:val="0"/>', "Open") + box("<w:checked/>", "Done")
     blocks = read_docx(pandoc, word(tmp_path / "boxes.docx", body))
     assert [text(block) for block in blocks] == ["\u2610 Open", "\u2612 Done"]
-
-
-@bug(11991, fixed=True)
-@pytest.mark.parametrize(
-    ("content", "kind"),
-    [
-        pytest.param(
-            '<w:hyperlink r:id="rId1">' + run_of("site") + "</w:hyperlink>", "Link", id="link"
-        ),
-        pytest.param("<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>", "Math", id="math"),
-    ],
-)
-def test_docx_reader_reads_a_note_with_its_own_namespaces(
-    pandoc: str, tmp_path: Path, content: str, kind: str
-) -> None:
-    """ooxml.word_xml_bytes works around this, declaring Word's prefixes on the document too."""
-    notes = (
-        f'<w:footnotes xmlns:w="{WORD}" xmlns:r="{RELATIONSHIPS}" xmlns:m="{MATH}">'
-        f'<w:footnote w:id="1"><w:p>{run_of("See ")}{content}</w:p></w:footnote></w:footnotes>'
-    )
-    reference = '<w:r><w:footnoteReference w:id="1"/></w:r>'
-    document = word(
-        tmp_path / "note.docx",
-        f"<w:p>{run_of('Text')}{reference}</w:p>",
-        parts={
-            "word/_rels/document.xml.rels": relationships(("rId1", "footnotes", "footnotes.xml")),
-            "word/footnotes.xml": notes,
-            "word/_rels/footnotes.xml.rels": relationships(
-                ("rId1", "hyperlink", "https://example.test/")
-            ),
-        },
-    )
-    notes = found(read_docx(pandoc, document), "Note")
-    assert [kind for note in notes if found(note, kind)] == [kind]
 
 
 @bug(11992)
