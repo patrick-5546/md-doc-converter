@@ -1087,9 +1087,9 @@ def _field_character(kind: str) -> ET.Element:
 def expand_simple_fields(root: ET.Element) -> int:
     """Rewrite each simple field as the equivalent complex field; return how many.
 
-    Pandoc 3.12.1 drops a w:fldSimple together with its cached result, such as a caption
-    number, but keeps the cached result of a complex field
-    (https://github.com/jgm/pandoc/issues/11944, fixed after 3.12.1).
+    The steps after it read only complex fields: they keep a page reference's number as text,
+    repair the fields that Pandoc cannot close, and report the SEQ and REF fields whose results
+    show nothing or 0.
     """
     simple = [
         (parent, field) for parent in root.iter() for field in parent.findall(WORD + "fldSimple")

@@ -178,14 +178,6 @@ def run_of(value: str) -> str:
     return f'<w:r><w:t xml:space="preserve">{value}</w:t></w:r>'
 
 
-@bug(11944, fixed=True)
-def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.expand_simple_fields works around this."""
-    field = '<w:fldSimple w:instr=" SEQ Step \\* ARABIC "><w:r><w:t>4</w:t></w:r></w:fldSimple>'
-    document = word(tmp_path / "field.docx", f"<w:p>{run_of('Step ')}{field}{run_of('.')}</w:p>")
-    assert text(read_docx(pandoc, document)) == "Step 4."
-
-
 @bug(11990)
 def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -> None:
     """ooxml.form_check_boxes works around this."""
