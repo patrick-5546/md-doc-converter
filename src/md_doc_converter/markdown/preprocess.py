@@ -843,10 +843,24 @@ def _file_link_resolver(
     target has no headings, or whose ``#fragment`` does not match any heading or
     other anchor in the collected target file is left unchanged and reported
     once on stderr, so broken cross-file links surface without silently guessing
-    a destination.
+    a destination. A link that spells a file's path in another case leads to it
+    where the file system names a file in any case, as macOS's and Windows' do.
 
     """
     warned: set[str] = set()
+    # os.path.normcase ignores case only on Windows.
+    pages = {page.casefold(): page for page in file_anchor_map}
+
+    def _page(path: str) -> str:
+        """*path*, or the collected page that it spells in another case, if it is the same
+        file."""
+        page = pages.get(path.casefold())
+        if page is None or page == path:
+            return path
+        try:
+            return page if Path(path).samefile(page) else path
+        except OSError:
+            return path
 
     def _replace(path: str) -> str:
         url = urlsplit(path)
@@ -865,7 +879,7 @@ def _file_link_resolver(
                 )
             return path
 
-        normalized = os.path.normcase(os.path.normpath(file_paths.file_path(file_path)))
+        normalized = _page(os.path.normcase(os.path.normpath(file_paths.file_path(file_path))))
         if normalized not in file_anchor_map:
             if normalized not in warned:
                 warned.add(normalized)
