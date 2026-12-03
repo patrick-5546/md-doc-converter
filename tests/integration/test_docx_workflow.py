@@ -2370,6 +2370,9 @@ def test_every_kind_of_underline_is_underline(convert: Converter) -> None:
     def underlined(text: str, kind: str) -> ET.Element:
         return formatted(_ooxml.word_run(text), "u", kind)
 
+    # A character style's underline is read as a run's own is.
+    twice = word_style("Twice", "character")
+    ET.SubElement(ET.SubElement(twice, W + "rPr"), W + "u", {W + "val": "double"})
     result, _stats = convert(
         [
             paragraph_of(
@@ -2380,10 +2383,13 @@ def test_every_kind_of_underline_is_underline(convert: Converter) -> None:
                 underlined("wavy", "wave"),
                 _ooxml.word_run(" "),
                 underlined("none", "none"),
+                _ooxml.word_run(" "),
+                formatted(_ooxml.word_run("styled"), "rStyle", "Twice"),
             )
-        ]
+        ],
+        styles=(twice,),
     )
-    assert result == "<u>single</u> <u>double</u> <u>wavy</u> none\n"
+    assert result == "<u>single</u> <u>double</u> <u>wavy</u> none <u>styled</u>\n"
 
 
 def test_stray_field_marks_are_removed(convert: Converter) -> None:

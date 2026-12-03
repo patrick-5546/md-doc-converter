@@ -253,8 +253,6 @@ class _Styles:
             node.get(WORD + "styleId", ""): node for node in self.root.findall(WORD + "style")
         }
         self._added: dict[tuple[str, str], str] = {}
-        # Whether the preparation changed a style of the document's own.
-        self.edited = False
 
     def name(self, identity: str) -> str | None:
         definition = self.definitions.get(identity)
@@ -294,7 +292,7 @@ class _Styles:
 
     @property
     def changed(self) -> bool:
-        return self.edited or bool(self._added)
+        return bool(self._added)
 
 
 def rebase_link(target: str, paths: ConversionPaths) -> str:
@@ -1916,8 +1914,6 @@ def prepare_document(
             "underline",
             count=sum(_ooxml.drop_redundant_underline(text, package.styles) for text in texts),
         )
-        _ooxml.single_underlines(*texts)
-        styles.edited |= bool(_ooxml.single_underlines(styles.root))
     for text in texts:
         # Pandoc reads only the first picture of a run, and none of its text.
         _ooxml.split_drawing_runs(text)

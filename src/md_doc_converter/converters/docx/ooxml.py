@@ -331,23 +331,6 @@ class RunProperties:
         return False
 
 
-def single_underlines(*roots: ET.Element) -> int:
-    """Write every underline as a single underline; return how many were another kind.
-
-    Pandoc (3.12.1) reads only a single underline as underline
-    (https://github.com/jgm/pandoc/issues/11988); a double, thick, dotted or wavy one shows
-    the same in Markdown, which has one kind.
-    """
-    changed = 0
-    for root in roots:
-        for underline in root.iter(WORD + "u"):
-            value = underline.get(WORD + "val")
-            if value is not None and value.casefold() not in {"none", "single", "0", "false"}:
-                underline.set(WORD + "val", "single")
-                changed += 1
-    return changed
-
-
 def drop_redundant_underline(root: ET.Element, styles: ET.Element) -> int:
     """Remove underline where Markdown would show it twice or as text; return how many runs.
 

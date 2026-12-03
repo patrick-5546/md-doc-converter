@@ -188,20 +188,6 @@ def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: P
     assert text(read_docx(pandoc, document)) == "Step 4."
 
 
-UNDERLINES = ("double", "thick", "dotted", "dash", "wave", "words")
-
-
-@bug(11988, fixed=True)
-def test_docx_reader_reads_every_kind_of_underline(pandoc: str, tmp_path: Path) -> None:
-    """ooxml.single_underlines works around this."""
-    runs = run_of(" ").join(
-        f'<w:r><w:rPr><w:u w:val="{kind}"/></w:rPr><w:t>{kind}</w:t></w:r>' for kind in UNDERLINES
-    )
-    document = word(tmp_path / "underline.docx", f"<w:p>{runs}</w:p>")
-    underlined = [text(element) for element in found(read_docx(pandoc, document), "Underline")]
-    assert underlined == list(UNDERLINES)
-
-
 @bug(11989, fixed=True)
 def test_docx_reader_keeps_a_grid_column_without_a_width(pandoc: str, tmp_path: Path) -> None:
     """tables.complete_table_grids works around this, giving each grid column a width."""
