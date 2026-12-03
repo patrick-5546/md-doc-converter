@@ -105,6 +105,9 @@ as GitHub shows it:
   `/.attachments/chart.png`, is read from the repository's root, as GitHub and
   Azure DevOps project wikis read it. Outside Git, it is read from the
   computer's root.
+- In a folder, a link that spells a page's path in another case, such as
+  `design.MD` for `Design.md`, still leads to that page, as in Azure DevOps. It
+  is reported, since GitHub does not find it.
 - Each file's link references, footnotes and lists are its own: a label used in
   two files keeps each file's definition, and a list that ends one file does not
   continue into the next.
