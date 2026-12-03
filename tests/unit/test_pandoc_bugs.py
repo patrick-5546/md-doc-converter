@@ -2,8 +2,7 @@
 
 Each test checks what Pandoc should do, and fails as expected while the pinned Pandoc has the bug
 that its reason links to. Once a Pandoc update fixes the bug, the test passes, which fails the
-suite: remove the test, and the workaround that its docstring names, as the development guide's
-"Pandoc's bugs" describes.
+suite; the development guide's "Pandoc's bugs" says what to do then.
 """
 
 from __future__ import annotations
@@ -23,9 +22,13 @@ from tests.support.project import PROJECT_ROOT
 ISSUES = "https://github.com/jgm/pandoc/issues/"
 
 
-def bug(number: int) -> pytest.MarkDecorator:
-    """Mark a test of the Pandoc bug *number*, which fails as expected until Pandoc fixes it."""
-    return pytest.mark.xfail(raises=AssertionError, reason=f"{ISSUES}{number}")
+def bug(number: int, *, fixed: bool = False) -> pytest.MarkDecorator:
+    """Mark a test of the Pandoc bug *number*, which fails as expected until Pandoc fixes it.
+
+    Once the pinned Pandoc has fixed it, *fixed* runs the test as an ordinary one, until the
+    workaround and the test go.
+    """
+    return pytest.mark.xfail(not fixed, raises=AssertionError, reason=f"{ISSUES}{number}")
 
 
 def run(pandoc: str, *arguments: str, text: str | None = None) -> str:

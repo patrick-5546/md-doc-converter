@@ -295,9 +295,10 @@ around the bug until a Pandoc release fixes it, and a test follows the bug:
 that Pandoc has not fixed, and the module is the list of them; no issue tracks
 them. A test in the module checks that the bugs that the code links to are
 those that it tests. Once a Pandoc update fixes a bug, its test passes, which
-fails the suite: remove the test, and the workaround or the part of it that only
-the bug needed, in a commit of its own, with a conversion test that shows
-Pandoc handling the case.
+fails the suite: mark it `bug(N, fixed=True)` in the update's commit, which runs
+it as an ordinary test. Then remove the test, and the workaround or the part of
+it that only the bug needed, in a commit of its own, with a conversion test that
+shows Pandoc handling the case.
 
 ## Continuous integration
 
