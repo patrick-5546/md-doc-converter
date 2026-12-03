@@ -201,13 +201,15 @@ def _first_body_row(table: ET.Element) -> ET.Element | None:
 def pad_first_body_rows(root: ET.Element) -> int:
     """Pad each table's first body row with empty cells to the table width; return how many.
 
-    Pandoc takes a table's columns from its first body row and drops the cells beyond them
-    in every row, header rows included.
+    Pandoc takes a table's columns from its first body row, or from its first row when every
+    row is a header row, and drops the cells beyond them in every row, header rows included.
     """
     padded = 0
     for table in root.iter(WORD + "tbl"):
         rows = table.findall(WORD + "tr")
         body = _first_body_row(table)
+        if body is None and rows:
+            body = rows[0]
         if body is None:
             continue
         width = max(_row_columns(row, after=True) for row in rows)
