@@ -103,7 +103,8 @@ as GitHub shows it:
   anchor that does not exist is reported.
 - In a Git repository, a link or image path that starts with `/`, such as
   `/.attachments/chart.png`, is read from the repository's root, as GitHub and
-  Azure DevOps Wiki read it. Outside Git, it is read from the computer's root.
+  Azure DevOps project wikis read it. Outside Git, it is read from the
+  computer's root.
 - Each file's link references, footnotes and lists are its own: a label used in
   two files keeps each file's definition, and a list that ends one file does not
   continue into the next.
