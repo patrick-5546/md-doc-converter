@@ -196,6 +196,9 @@ def write_stamp(tools: Toolchain) -> None:
 def render_environment(tools: Toolchain, base: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return the environment for Pandoc, its filters and the PDF printer."""
     environment = dict(os.environ if base is None else base)
+    # Pandoc would look up data files, such as its HTML template, in the folders that this names,
+    # after the empty data folder that a render gives it.
+    environment.pop("PANDOC_DATA_DIRS", None)
     search = [str(tools.bin_dir)]
     if environment.get("PATH"):
         search.append(environment["PATH"])

@@ -260,6 +260,10 @@ The shared styles provide:
 - Mermaid diagram scaling;
 - reusable compact and fixed-width table classes.
 
+A template or other data file in your Pandoc data folder, or in a folder that
+`PANDOC_DATA_DIRS` names, does not change renders. To change their look, use
+`--extra-css`.
+
 ## PDF time limit
 
 Each browser step of a PDF render (loading the page, then printing it) may take
