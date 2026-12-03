@@ -28,7 +28,7 @@ export MD_DOC_CONVERTER_HOME ?= $(CURDIR)/.toolchain
 UV_RUN := uv run
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-pandoc doctor format lint test test-render test-all coverage lock-npm
+.PHONY: help setup setup-pandoc doctor format lint links test test-render test-all coverage lock-npm
 
 # Python, which uv runs on every system, lists the tasks without updating .venv first.
 help: ## List the tasks
@@ -58,6 +58,11 @@ lint: ## Python (Ruff, ty, Pyrefly), Markdown, spelling and the GitHub workflow
 	$(UV_RUN) typos
 	$(UV_RUN) actionlint
 	$(UV_RUN) zizmor --quiet $(if $(filter undefined,$(origin GH_TOKEN)),--offline) .github
+
+# lychee is large, so it has its own dependency group. This task installs that group alone, so a
+# download that only the other tools need can't fail it.
+links: ## The README's and the guides' links to other sites, with lychee
+	$(UV_RUN) --only-group links lychee --config .github/lychee.toml README.md docs
 
 test: setup-pandoc ## Core suite: unit and integration tests, in parallel
 	$(UV_RUN) pytest -n auto

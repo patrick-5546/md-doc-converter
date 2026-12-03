@@ -76,9 +76,10 @@ tell how each part works.
   checkout, or in a folder listed in `.git/info/exclude`, and stage changes by
   path.
 - **Commits:** one change per commit, with its tests and docs, and `make lint`,
-  `make test` and `make test-render` passing. The subject says what changes, in
-  the imperative and without a final period, such as "Leave HTML comments out
-  of rendered HTML"; the body says what happened before, what happens now, and
+  `make test` and `make test-render` passing, plus `make links` when it adds or
+  changes a link to another site. The subject says what changes, in the
+  imperative and without a final period, such as "Leave HTML comments out of
+  rendered HTML"; the body says what happened before, what happens now, and
   why.
 - **Pull requests:** every change reaches `main` through a pull request, which
   is squash-merged, so its title becomes the commit's subject and is written as
@@ -134,6 +135,7 @@ make format       # format Python, and fix what rumdl can in Markdown
 make lint         # Ruff, ty, Pyrefly, rumdl, typos, actionlint and zizmor
 make test         # core suite; installs the pinned Pandoc first
 make test-render  # render suite; installs the toolchain first
+make links        # the docs' links to other sites, with lychee
 ```
 
 `uv run`, which each task uses, creates or updates `.venv` from `uv.lock` first,
@@ -307,6 +309,14 @@ such as "Lint and core tests (Linux)", so renaming, adding or removing a job
 also changes the ruleset's required checks, in the repository's settings. The
 macOS jobs are not required, since one can wait a long time for a runner, or
 be cancelled without one.
+
+`.github/workflows/links.yml` runs `make links`, which checks the README's and
+the guides' links to other sites, since those can move or break without any
+change here. It runs weekly, on demand, and on pull requests that change it or
+`.github/lychee.toml`. It is not a required check, so a site's outage cannot
+block a merge or a release. A failed run's log lists each broken link. GitHub
+turns the schedule off after 60 days without activity in the repository; turn
+it back on from the Actions tab.
 
 ## Releasing
 

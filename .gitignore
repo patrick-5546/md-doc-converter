@@ -16,3 +16,6 @@ dist/
 
 # npm, if the bundled manifests are ever installed in place
 node_modules/
+
+# lychee's cache of the links that passed (make links)
+.lycheecache

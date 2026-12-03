@@ -1,0 +1,34 @@
+name: Links
+
+# Checks the README's and the guides' links to other sites, which can move or break without any
+# change here. It is not a required check; see "Continuous integration" in docs/development.md.
+on:
+  schedule:
+    # Every Saturday at 11:00 UTC
+    - cron: "0 11 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/links.yml
+      - .github/lychee.toml
+
+permissions:
+  contents: read
+
+env:
+  # Fail instead of updating uv.lock, including in the uv runs that make starts.
+  UV_LOCKED: "1"
+
+jobs:
+  lychee:
+    name: Links to other sites
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # uv installs the Python that .python-version names.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Check links
+        run: make links

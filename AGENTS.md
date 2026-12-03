@@ -11,7 +11,8 @@ dependencies, CI and releases. Read it before changing anything.
 ## Checks
 
 Set up a checkout as [Environment](docs/development.md#environment) describes.
-Before each commit, run `make lint`, `make test` and `make test-render`, as the
+Before each commit, run `make lint`, `make test` and `make test-render`, plus
+`make links` when it adds or changes a link to another site, as the
 [Conventions](docs/development.md#conventions) require. Don't run the tests
 from a Git hook, or from `git rebase --exec` in a worktree: Git sets `GIT_DIR`
 there, which reaches the tests' own `git` commands, and they then change this
