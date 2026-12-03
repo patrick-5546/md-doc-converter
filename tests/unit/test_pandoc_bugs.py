@@ -360,7 +360,8 @@ def test_docx_reader_keeps_the_text_of_direction_and_ruby_elements(
     pandoc: str, tmp_path: Path, content: str, shown: list[str]
 ) -> None:
     """ooxml.accept_view's unwrapping of w:dir and w:bdo, and prepare._mark_ruby with
-    transforms.write_ruby, work around this."""
+    transforms.write_ruby, work around this. If Pandoc keeps a guide only as text, keep writing
+    it as ruby HTML."""
     document = word(
         tmp_path / "text.docx", f"<w:p>{run_of('Start ')}{content}{run_of(' end')}</w:p>"
     )
