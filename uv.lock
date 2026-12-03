@@ -104,6 +104,18 @@ wheels = [
 ]
 
 [[package]]
+name = "lychee-bin"
+version = "0.24.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/17/afdbe91346330bfac5347165b4aca4c48b5e4a480d3078693655603228e4/lychee_bin-0.24.2.tar.gz", hash = "sha256:6c0a7f93f3da675f806d12d70cc794035c6d72aedb8105d5d0e20687051d2188", size = 335242, upload-time = "2026-05-01T15:58:20.078Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c6/c2/157198f21c8f0dcb7e1ba1b87201e5ca51548c56d5f0c2cd9473b6dbb1d1/lychee_bin-0.24.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:f471d5d9b27e800720bfe66b43dbee35d55a1f259ff7041ba0254f6bfe443868", size = 8596389, upload-time = "2026-05-01T15:58:01.3Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/68/d5dc9c0029c2ebf72012d19a2698534e70032d2fe9cb76db84bd35e533a3/lychee_bin-0.24.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5a7f41c25e25135a24c5ebfb49b8293c6513a0475d42ba860898754888c996f4", size = 78133548, upload-time = "2026-05-01T15:57:58.603Z" },
+    { url = "https://files.pythonhosted.org/packages/18/70/3a5a17ad4688409c13794efbf874caa2af63c9287868ce2439af7cad2c83/lychee_bin-0.24.2-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:16c67925e7d10d38c2ff79338b6ab406399eb557cf9248fddbdec9a0c30f5384", size = 74058233, upload-time = "2026-05-01T15:58:17.172Z" },
+    { url = "https://files.pythonhosted.org/packages/de/9b/d0e3a896cfa1ae023d0a42ba61234284309d14897b050f63a94f61d0b8ed/lychee_bin-0.24.2-py3-none-win_amd64.whl", hash = "sha256:6ac1307ca588c0bfd57feaaec849b3af215b28921ec068ae7cf0b257caedae46", size = 7404639, upload-time = "2026-05-01T15:58:21.155Z" },
+]
+
+[[package]]
 name = "md-doc-converter"
 version = "1.0.0"
 source = { editable = "." }
@@ -129,6 +141,9 @@ dev = [
     { name = "typos" },
     { name = "zizmor" },
 ]
+links = [
+    { name = "lychee-bin" },
+]
 
 [package.metadata]
 requires-dist = [{ name = "openpyxl", specifier = ">=3.1.5" }]
@@ -151,6 +166,7 @@ dev = [
     { name = "typos", specifier = ">=1.51.1" },
     { name = "zizmor", specifier = ">=1.31.1" },
 ]
+links = [{ name = "lychee-bin", specifier = ">=0.24.2" }]
 
 [[package]]
 name = "openpyxl"
