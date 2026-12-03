@@ -82,8 +82,9 @@ em em em em {
   font-style: italic;
 }
 
-/* Pandoc's own print styles, which document-css: false does not turn off either, keep 3 lines
-   of a paragraph or of a level 2 or 3 heading together at a page break; Chrome keeps 2. */
+/* Pandoc's own print styles, which document-css: false does not turn off either
+   (https://github.com/jgm/pandoc/issues/12167), keep 3 lines of a paragraph or of a level 2 or
+   3 heading together at a page break; Chrome keeps 2. */
 @media print {
   p,
   h2,

@@ -1,4 +1,4 @@
-"""The Pandoc bugs that conversion works around, each shown on a made-up case.
+"""The Pandoc bugs that conversion and rendering work around, each shown on a made-up case.
 
 Each test checks what Pandoc should do, and fails as expected while the pinned Pandoc has the bug
 that its reason links to. Once a Pandoc update fixes the bug, the test passes, which fails the
@@ -327,6 +327,21 @@ def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
     grid = "<w:tblGrid>" + '<w:gridCol w:w="2000"/>' * 3 + "</w:tblGrid>"
     body = f"<w:tbl>{grid}{row('a')}{row('b1', 'b2', 'b3')}</w:tbl><w:p/>"
     assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
+
+
+@bug(12167)
+def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
+    """assets/style-overrides.css works around this, setting back the orphans and widows that
+    these styles set; md-to-html's other styles outweigh the rest of them."""
+    page = run(
+        pandoc,
+        "--standalone",
+        "--metadata=title=Notes",
+        "--metadata=document-css=false",
+        "--to=html",
+        text="Text.\n",
+    )
+    assert "orphans" not in page
 
 
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:
