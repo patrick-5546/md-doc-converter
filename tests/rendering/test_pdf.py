@@ -240,3 +240,15 @@ def test_a_table_wider_than_the_page_shrinks_alone(pdf: Path, wide_pdf: Path) ->
 def test_math_prints_with_the_embedded_katex_fonts(pdf: Path) -> None:
     # The HTML links nothing, so these fonts come from its embedded stylesheet.
     assert "KaTeX_Main" in run("pdffonts", pdf)
+
+
+def test_emphasis_within_emphasis_prints_in_italic(tmp_path: Path) -> None:
+    # As GitHub shows it; Pandoc's own styles would print it upright.
+    source = tmp_path / "note.md"
+    source.write_text("Some *outer _inner_ outer* text.\n", encoding="utf-8")
+    run(*CLI, "md-to-pdf", source, cwd=tmp_path)
+    root = ET.fromstring(
+        run("pdftohtml", "-xml", "-i", "-stdout", "-q", source.with_suffix(".pdf"))
+    )
+    italic = " ".join("".join(node.itertext()) for node in root.iter("i")).split()
+    assert italic == ["outer", "inner", "outer"]
