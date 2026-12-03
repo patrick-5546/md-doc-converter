@@ -188,13 +188,6 @@ def test_docx_reader_keeps_the_result_of_a_simple_field(pandoc: str, tmp_path: P
     assert text(read_docx(pandoc, document)) == "Step 4."
 
 
-@bug(11987, fixed=True)
-def test_gfm_writer_keeps_the_label_of_a_code_block(pandoc: str) -> None:
-    """reference.fence_code_blocks works around this."""
-    block: JSONValue = {"t": "CodeBlock", "c": [["", ["text"], []], "x = 1"]}
-    assert read(pandoc, gfm(pandoc, block)) == [block]
-
-
 UNDERLINES = ("double", "thick", "dotted", "dash", "wave", "words")
 
 

@@ -253,77 +253,6 @@ def code_fence(text: str, info: str = "") -> str:
     return f"{fence}{info}\n{text}\n{fence}" if text else f"{fence}{info}\n{fence}"
 
 
-# Blocks whose content Pandoc's GFM writer writes as Markdown, where a raw GFM fence fits.
-_FENCE_CONTAINERS = frozenset({"BlockQuote", "BulletList", "OrderedList", "Div"})
-
-
-def fence_code_blocks(value: JSONValue) -> JSONValue:
-    """Write labeled code blocks as raw GFM fences that keep their language label.
-
-    Since 3.10.1, Pandoc's GFM writer only writes a class that is one of its highlighting
-    languages, so it drops labels such as ``text``
-    (https://github.com/jgm/pandoc/issues/11987). An unlabeled block, which the writer
-    indents, and a block with an id or attributes, or one in a table, figure or definition
-    list, which the writer may write as HTML, stays as is. The writer writes a note's blocks
-    after the document's, as Markdown, so the code blocks of notes are fenced too.
-    """
-    if isinstance(value, dict):
-        blocks = value.get("blocks")
-        if not isinstance(blocks, list):
-            return value
-        return {**value, "blocks": _fence_notes(_fence_blocks(blocks))}
-    return _fence_notes(_fence_blocks(value)) if isinstance(value, list) else value
-
-
-def _fence_notes(value: JSONValue) -> JSONValue:
-    """*value* with the code blocks of each note in it fenced."""
-    if isinstance(value, dict):
-        content = value.get("c")
-        if value.get("t") == "Note" and isinstance(content, list):
-            return {**value, "c": _fence_blocks(content)}
-        return {key: _fence_notes(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_fence_notes(item) for item in value]
-    return value
-
-
-def _fence_blocks(blocks: list[JSONValue]) -> list[JSONValue]:
-    return [_fence_block(block) for block in blocks]
-
-
-def _fence_block(block: JSONValue) -> JSONValue:
-    if not isinstance(block, dict):
-        return block
-    kind, content = block.get("t"), block.get("c")
-    if kind == "CodeBlock" and isinstance(content, list) and len(content) == 2:
-        attributes, text = content
-        if (
-            isinstance(attributes, list)
-            and len(attributes) == 3
-            and attributes[0] == ""
-            and attributes[2] == []
-            and isinstance(attributes[1], list)
-            and attributes[1]
-            and isinstance(text, str)
-        ):
-            info = attributes[1][0]
-            if isinstance(info, str) and info and not re.search(r"[\s`]", info):
-                return {"t": "RawBlock", "c": ["gfm", code_fence(text, info)]}
-        return block
-    if kind not in _FENCE_CONTAINERS or not isinstance(content, list):
-        return block
-    if kind == "BlockQuote":
-        return {**block, "c": _fence_blocks(content)}
-    if kind == "BulletList":
-        return {**block, "c": [_fence_blocks(json_list(item)) for item in content]}
-    if kind == "OrderedList" and len(content) == 2:
-        items = json_list(content[1])
-        return {**block, "c": [content[0], [_fence_blocks(json_list(item)) for item in items]]}
-    if kind == "Div" and len(content) == 2:
-        return {**block, "c": [content[0], _fence_blocks(json_list(content[1]))]}
-    return block
-
-
 def _pipe_table(content: list[JSONValue]) -> bool:
     """Whether Pandoc's CommonMark writers write a table with this content as a pipe table,
     rather than as HTML: when each cell holds at most one paragraph, without line breaks."""
@@ -377,7 +306,7 @@ def escape_link_titles(value: JSONValue) -> JSONValue:
 
 def gfm_input(value: JSONValue) -> str:
     """Pandoc JSON for its GFM writer, with the fixes its output needs."""
-    return json.dumps(protect_backslashes(fence_code_blocks(escape_link_titles(value))))
+    return json.dumps(protect_backslashes(escape_link_titles(value)))
 
 
 # A backslash written as a character reference, which Markdown and HTML read as a backslash.
