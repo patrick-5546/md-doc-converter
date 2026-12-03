@@ -137,8 +137,6 @@ possibly-unresolved-reference = "warn"
 
 [tool.rumdl.MD013]
 line-length = 100
-# Table rows cannot wrap.
-tables = false
 
 [tool.typos.files]
 extend-exclude = ["uv.lock", "src/md_doc_converter/toolchain/package-lock.json"]
