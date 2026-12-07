@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/links.yml
-      - lychee.toml
+      - pyproject.toml
 
 permissions:
   contents: read

@@ -335,11 +335,12 @@ also changes the ruleset's required checks, in the repository's settings. The
 macOS jobs are not required, since one can wait a long time for a runner, or
 be cancelled without one.
 
-`.github/workflows/links.yml` runs `make links` weekly, on demand, and on pull
-requests that change it or `lychee.toml`, since links to other sites can break
-without any change here. It is not a required check, so a site's outage cannot
-block a merge or a release. GitHub turns the schedule off after 60 days without
-activity in the repository; turn it back on from the Actions tab.
+`.github/workflows/links.yml` runs `make links` weekly and on demand, since
+links to other sites can break without any change here. It also runs on pull
+requests that change it or `pyproject.toml`, which has lychee's settings. It is
+not a required check, so a site's outage cannot block a merge or a release.
+GitHub turns the schedule off after 60 days without activity in the repository;
+turn it back on from the Actions tab.
 
 ## Releasing
 
