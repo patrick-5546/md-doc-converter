@@ -142,14 +142,16 @@ jobs:
       - name: Install make, LibreOffice and Poppler
         run: |
           brew install make poppler
-          # Some of LibreOffice's download mirrors serve a file whose checksum is not the one
-          # that the cask pins, which Homebrew refuses. Another attempt, without the refused
-          # file, may reach another mirror.
+          # A LibreOffice download fails the cask's checksum when a download mirror serves another
+          # file, or when LibreOffice republishes the file and the runner image's casks, which
+          # Homebrew doesn't update there, still pin the old checksum. Another attempt, without
+          # the refused file and with updated casks, may succeed.
           for attempt in 1 2 3; do
             brew install --cask libreoffice && break
             if [ "$attempt" = 3 ]; then exit 1; fi
             echo "::warning::Installing LibreOffice failed (attempt $attempt of 3)"
             rm -f "$(brew --cache --cask libreoffice)"
+            brew update
             sleep 30
           done
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
