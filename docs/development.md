@@ -255,8 +255,13 @@ update by hand:
 - **npm packages:** edit `src/md_doc_converter/toolchain/package.json`, then run
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
-  which `setup` and `doctor` check. Tests check that every package resolves
-  from `registry.npmjs.org`, and that the manifest keeps:
+  which `setup` and `doctor` check. The manifest lists Mermaid, so that
+  Dependabot updates it: Dependabot updates only the manifest's own npm
+  packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
+  leaves Mermaid's major updates to a mermaid-cli update that needs one, which
+  must raise Mermaid too. Tests check that every package resolves from
+  `registry.npmjs.org`, that the lock holds one Mermaid, the one that
+  mermaid-cli renders with, and that the manifest keeps:
   - the override that gives every package the math filter's KaTeX, so that
     Mermaid draws math as KaTeX's stylesheet expects;
   - a direct dependency on each package that rendering needs but that is
@@ -269,14 +274,17 @@ update by hand:
   lists; then update tests that compare exact Pandoc output, and remove the
   workarounds for the [bugs](#pandocs-bugs) that the update fixes.
 
-Dependabot proposes a security fix without waiting, but the lockfiles' limits
-still apply. To take a release less than a week old, lift the limit for that
-package alone:
+Dependabot's security updates, which the repository's settings turn on, propose
+a fix for each alert without waiting, but the lockfiles' limits still apply. To
+take a release less than a week old, lift the limit for that package alone:
 
 - **Python:** add it to `pyproject.toml`'s `[tool.uv.exclude-newer-package]`
   table with the value `false` and run `uv lock`; once the release is a week
   old, remove the entry and run `uv lock` again.
 - **npm packages:** run `npm_config_min_release_age=0 make lock-npm`.
+
+Dismiss an alert, saying why, when its vulnerable code never runs, such as when
+a dependency bundles its own copy of the package.
 
 ## Pandoc's bugs
 
