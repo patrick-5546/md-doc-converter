@@ -36,5 +36,10 @@ updates:
     groups:
       renderer:
         update-types: [minor, patch]
+    # mermaid-cli renders with the one Mermaid that npm installs, so Mermaid takes a new major only
+    # with a mermaid-cli release that needs it.
+    ignore:
+      - dependency-name: mermaid
+        update-types: ["version-update:semver-major"]
     # These change what setup installs, so the release notes list them.
     labels: [dependencies, renderer]

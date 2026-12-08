@@ -197,6 +197,13 @@ def test_npm_manifests_agree_and_resolve_from_the_public_registry() -> None:
     assert resolved == {"registry.npmjs.org"}
 
 
+def test_the_npm_lock_holds_one_mermaid() -> None:
+    """mermaid-cli renders with its own Mermaid, so the one that package.json lists must be it."""
+    lock = json.loads((MANIFEST_DIR / "package-lock.json").read_text(encoding="utf-8"))
+    mermaids = [path for path in lock["packages"] if path.endswith("node_modules/mermaid")]
+    assert mermaids == ["node_modules/mermaid"]
+
+
 def test_package_initializers_import_nothing() -> None:
     for path in PACKAGE_DIR.rglob("__init__.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
