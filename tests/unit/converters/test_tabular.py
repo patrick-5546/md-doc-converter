@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import warnings
 import zipfile
@@ -579,6 +580,24 @@ def test_only_the_cells_that_a_worksheet_stores_are_read(
         .endswith("| Signal | Width |\n| --- | --- |\n| ready | 1 |\n")
     )
     assert shown.call_count < 10
+
+
+def test_a_worksheet_of_many_rows_is_read_in_seconds(tmp_path: Path) -> None:
+    # Finding the table's columns again for each row once took time in the square of the rows.
+    workbook = openpyxl.Workbook(write_only=True)
+    sheet = workbook.create_sheet("Long")
+    for row in range(50_000):
+        sheet.append([row])
+    source = tmp_path / "long.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    started = time.monotonic()
+    found = excel_to_csv.worksheets(str(source))
+    assert time.monotonic() - started < 5
+
+    rows = [[str(row)] for row in range(50_000)]
+    assert found == [excel_to_csv.Worksheet("Long", rows, "visible")]
 
 
 # Read in one piece, and in pieces of a few cells each, which no empty cell may span.

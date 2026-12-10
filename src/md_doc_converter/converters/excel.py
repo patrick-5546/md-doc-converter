@@ -308,8 +308,10 @@ def _cells(sheet: ReadOnlyWorksheet) -> list[list[str]]:
         return []
     rows = [row for row, _column in shown]
     columns = [column for _row, column in shown]
+    # Found once: in the comprehension, they would be found again from every cell for each row.
+    first, last = min(columns), max(columns)
     return [
-        [shown.get((row, column), "") for column in range(min(columns), max(columns) + 1)]
+        [shown.get((row, column), "") for column in range(first, last + 1)]
         for row in range(min(rows), max(rows) + 1)
     ]
 
