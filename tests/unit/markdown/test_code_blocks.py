@@ -95,6 +95,10 @@ CODE = "[1:0]: Mode\n[[_TOC_]]\nx = a[i][j]"
         pytest.param(
             f"- ```text\n{textwrap.indent(CODE, '  ')}\n  ```\n", id="opening-a-list-item"
         ),
+        pytest.param(
+            f"- - ```text\n{textwrap.indent(CODE, '    ')}\n    ```\n", id="opening-nested-items"
+        ),
+        pytest.param(f"# Map\n{textwrap.indent(CODE, '    ')}\n", id="after-a-heading"),
         pytest.param(f"> ~~~text\n{textwrap.indent(CODE, '> ')}\n> ~~~\n", id="in-a-block-quote"),
         pytest.param(
             f"<details>\n<summary>Map</summary>\n\n```text\n{CODE}\n```\n\n</details>\n",

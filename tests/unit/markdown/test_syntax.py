@@ -7,9 +7,9 @@ import pytest
 from md_doc_converter.markdown import syntax as _syntax
 
 
-def prose(text: str) -> list[str]:
+def prose(text: str, *, html: bool = False) -> list[str]:
     lines = text.splitlines()
-    return [lines[index] for index in sorted(_syntax.markdown_prose_lines(text))]
+    return [lines[index] for index in sorted(_syntax.markdown_prose_lines(text, html=html))]
 
 
 def test_fenced_code_is_not_prose() -> None:
@@ -42,12 +42,41 @@ def test_indented_code_is_not_prose_but_a_nested_list_is() -> None:
         pytest.param("- ```text\n  * literal\n  ```\n", id="fence-opening-a-list-item"),
         pytest.param("-     * literal\n", id="indented-code-opening-a-list-item"),
         pytest.param("> Quote\n>\n>     * literal\n", id="indented-code-in-a-block-quote"),
+        pytest.param("- - ```text\n    * literal\n    ```\n", id="fence-opening-nested-items"),
+        pytest.param("1. -     * literal\n", id="indented-code-opening-nested-items"),
     ],
 )
 def test_code_in_a_list_item_or_a_block_quote_is_not_prose(code: str) -> None:
     lines = prose(f"{code}\n* item\n")
     assert [line for line in lines if "literal" in line] == []
     assert "* item" in lines
+
+
+@pytest.mark.parametrize("html", [False, True], ids=["github", "pandoc"])
+@pytest.mark.parametrize(
+    "block",
+    [
+        pytest.param("# Heading", id="heading"),
+        pytest.param("Heading\n=======", id="setext-heading"),
+        pytest.param("- - -", id="thematic-break"),
+        pytest.param("Text\n```\ncode\n```", id="fence"),
+        pytest.param("Text\n<pre>code</pre>", id="html-block"),
+    ],
+)
+def test_indented_code_can_follow_a_block_without_a_blank_line(block: str, html: bool) -> None:
+    assert "    * literal" not in prose(f"{block}\n    * literal\n", html=html)
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        pytest.param('<div class="note">', id="div-start-tag"),
+        pytest.param("<div>Text</div>", id="div"),
+        pytest.param("Text</p>", id="block-end-tag"),
+    ],
+)
+def test_pandoc_ends_a_block_at_a_div_start_tag_or_an_end_tag(tag: str) -> None:
+    assert "    * literal" not in prose(f"{tag}\n    * literal\n", html=True)
 
 
 def test_comments_and_quoted_code_are_not_prose() -> None:
