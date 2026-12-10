@@ -430,10 +430,27 @@ def test_the_pinned_pandoc_comes_before_any_other(
     assert pandoc.detail == f"{PANDOC_VERSION} ({tools.pandoc})"
 
 
-def test_preferring_a_missing_toolchain_changes_nothing(tmp_path: Path) -> None:
-    environment = {"MD_DOC_CONVERTER_HOME": str(tmp_path / "none"), "PATH": "/usr/bin"}
+@pytest.mark.parametrize(
+    "installed", [pytest.param(False, id="no-toolchain"), pytest.param(True, id="toolchain")]
+)
+def test_programs_get_only_the_absolute_folders_on_path(installed: bool, tmp_path: Path) -> None:
+    tools = Toolchain(tmp_path / "home")
+    if installed:
+        tools.bin_dir.mkdir(parents=True)
+    folders = [str(tmp_path / "bin"), str(tmp_path / "lib")]
+    # Empty and relative folders, which are the current folder or ones in it.
+    path = os.pathsep.join(["", ".", folders[0], "tools", "", folders[1], ""])
+    environment = {"MD_DOC_CONVERTER_HOME": str(tools.root), "PATH": path}
     prefer_installed_tools(environment)
-    assert environment["PATH"] == "/usr/bin"
+    first = [str(tools.bin_dir)] if installed else []
+    assert environment["PATH"].split(os.pathsep) == [*first, *folders]
+
+
+def test_a_path_without_an_absolute_folder_is_removed(tmp_path: Path) -> None:
+    # An empty PATH would be the current folder.
+    environment = {"MD_DOC_CONVERTER_HOME": str(tmp_path / "none"), "PATH": os.pathsep + "."}
+    prefer_installed_tools(environment)
+    assert "PATH" not in environment
 
 
 def test_the_toolchain_is_on_path_once_whatever_its_separators_and_on_windows_its_case(
@@ -442,12 +459,13 @@ def test_the_toolchain_is_on_path_once_whatever_its_separators_and_on_windows_it
     tools = Toolchain(tmp_path / "home")
     tools.bin_dir.mkdir(parents=True)
     folder = str(tools.bin_dir)
-    entries = [folder + os.sep, folder.upper(), "other"]
+    other = str(tmp_path / "other")
+    entries = [folder + os.sep, folder.upper(), other]
     environment = {"MD_DOC_CONVERTER_HOME": str(tools.root), "PATH": os.pathsep.join(entries)}
     prefer_installed_tools(environment)
     # Outside Windows the upper-case spelling stays, even on macOS, whose file system usually
     # ignores case; the first entry wins.
-    others = ["other"] if os.name == "nt" else [folder.upper(), "other"]
+    others = [other] if os.name == "nt" else [folder.upper(), other]
     assert environment["PATH"].split(os.pathsep) == [folder, *others]
 
 

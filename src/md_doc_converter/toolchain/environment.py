@@ -161,15 +161,22 @@ def _same_folder(first: str, second: str) -> bool:
 
 
 def prefer_installed_tools(environment: MutableMapping[str, str] | None = None) -> None:
-    """Put the toolchain's ``bin/`` first on PATH, so its pinned Pandoc is the one used."""
+    """Put the toolchain's ``bin/`` first on PATH, so its pinned Pandoc is the one used, and keep
+    only PATH's absolute folders, as md_doc_converter.executables explains.
+
+    The programs that md-doc-converter runs inherit this PATH. A PATH with no absolute folder is
+    removed, since an empty one is the current folder too.
+    """
     environment = os.environ if environment is None else environment
+    folders = executables.absolute_folders(environment.get("PATH", ""))
     bin_dir = toolchain(environment).bin_dir
-    if not bin_dir.is_dir():
-        return
-    entries = [entry for entry in environment.get("PATH", "").split(os.pathsep) if entry]
-    environment["PATH"] = os.pathsep.join(
-        [str(bin_dir), *(entry for entry in entries if not _same_folder(entry, str(bin_dir)))]
-    )
+    if bin_dir.is_dir():
+        others = (folder for folder in folders if not _same_folder(folder, str(bin_dir)))
+        folders = [str(bin_dir), *others]
+    if folders:
+        environment["PATH"] = os.pathsep.join(folders)
+    else:
+        environment.pop("PATH", None)
 
 
 def manifest_digest() -> str:

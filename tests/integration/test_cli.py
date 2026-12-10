@@ -156,6 +156,18 @@ def test_render_defaults_next_to_files_and_inside_folders(
     assert {call["path"] for call in pandoc} == {str(tools.pandoc)}
 
 
+def test_the_programs_that_it_runs_get_only_the_absolute_folders_on_path(
+    run_cli: CommandLine, fake_tools: FakeTools
+) -> None:
+    # Empty and relative folders, which are the current folder or ones in it.
+    path = os.pathsep.join(["", ".", "tools", str(run_cli.bin), os.environ.get("PATH", "")])
+    run_cli("md-to-html", "docs/input.md", environment={"PATH": path})
+    [pandoc] = fake_tools.calls("pandoc")
+    environment = pandoc["environment"]
+    assert isinstance(environment, dict)
+    assert all(Path(folder).is_absolute() for folder in environment["PATH"].split(os.pathsep))
+
+
 @pytest.mark.parametrize(("command", "output"), [("md-to-html", "HTML"), ("md-to-pdf", "PDF")])
 def test_a_pandoc_that_is_not_the_pinned_version_is_warned_about(
     command: str, output: str, run_cli: CommandLine, fake_tools: FakeTools, tools: Toolchain

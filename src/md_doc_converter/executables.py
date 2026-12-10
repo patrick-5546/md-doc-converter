@@ -4,7 +4,9 @@ Windows looks for a program in the current folder before PATH, both when it star
 name and in shutil.which. An empty or relative folder on PATH, such as the empty one in
 /usr/bin::/bin or ".", is the current folder or one in it. md-doc-converter converts and renders
 documents from anywhere, so it looks only in the absolute folders on PATH, and runs each program
-by its absolute path: a program named pandoc or git in a folder of documents never runs.
+by its absolute path: a program named pandoc or git in a folder of documents never runs. The
+programs that it runs get only those folders on PATH too, since some look for others by name:
+on Linux, LibreOffice's launcher is a shell script that runs dirname, sed and uname.
 """
 
 from __future__ import annotations
@@ -21,6 +23,11 @@ _DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD"
 _MACOS_APPLICATIONS = ("/Applications", "~/Applications")
 
 
+def absolute_folders(path: str) -> list[str]:
+    """The absolute folders on *path*, a list of folders such as PATH, in its order."""
+    return [folder for folder in path.split(os.pathsep) if Path(folder).is_absolute()]
+
+
 def which(name: str, path: str | None = None) -> str | None:
     """The absolute path of the program *name*, or None if there is none.
 
@@ -30,8 +37,7 @@ def which(name: str, path: str | None = None) -> str | None:
     """
     search = os.environ.get("PATH") if path is None else path
     if search is not None:
-        absolute = [folder for folder in search.split(os.pathsep) if Path(folder).is_absolute()]
-        search = os.pathsep.join(absolute)
+        search = os.pathsep.join(absolute_folders(search))
     if sys.platform == "win32":
         found = _windows_which(name, search or "")
     else:
