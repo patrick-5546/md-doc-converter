@@ -1009,6 +1009,24 @@ def test_csv_to_md_checks_every_page_before_writing_any(tmp_path: Path) -> None:
     assert (tmp_path / "b.csv").read_text(encoding="utf-8") == "Name\nvalue\n"
 
 
+if sys.platform == "linux":
+    # Linux tells a.csv from a.CSV.
+
+    def test_csv_to_md_refuses_two_files_that_would_become_one_page(tmp_path: Path) -> None:
+        for name in ("a.csv", "a.CSV"):
+            (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
+        first, second, page = (
+            re.escape(str(tmp_path / name)) for name in ("a.CSV", "a.csv", "a.md")
+        )
+
+        with pytest.raises(
+            SystemExit, match=f"^csv-to-md: error: {first} and {second} would both become {page}$"
+        ):
+            main(["csv-to-md", str(tmp_path)])
+
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["a.CSV", "a.csv"]
+
+
 @pytest.mark.parametrize(
     ("content", "header"),
     [
