@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import subprocess
 import unicodedata
 from collections.abc import Callable, Collection
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -468,6 +469,35 @@ def test_a_failed_run_keeps_the_drawings_it_exported(convert: Convert) -> None:
     assert results == {
         "a": (CROPPED_PAGE, []),
         "b": ("EMF-to-PDF conversion failed: synthetic crash", []),
+    }
+
+
+def test_long_office_commands_split_and_a_failed_batch_does_not_stop_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command = ["Office Suite", "--convert-to", _media._TAGGED_PDF]
+    paths = [Path(f"space \U0001f600/{name}.emf") for name in "abcde"]
+    # Three paths would fit without the terminating NUL, but not with it.
+    three = subprocess.list2cmdline([*command, *map(str, paths[:3])])
+    limit = len(three.encode("utf-16-le")) // 2
+    monkeypatch.setattr(_media, "_COMMAND_LIMIT", limit)
+    batches: list[list[str]] = []
+
+    def run(args: list[str], description: str, *, quiet: bool) -> str:
+        assert args[: len(command)] == command
+        batches.append(args[len(command) :])
+        if str(paths[2]) in args:
+            raise _models.ConversionError("middle batch failed")
+        return ""
+
+    monkeypatch.setattr(_reference, "run_command", run)
+    oversized = Path("x" * limit + ".emf")
+    failures = _media._export_pdfs(command, [*paths, oversized])
+    assert batches == [list(map(str, paths[:2])), list(map(str, paths[2:4])), [str(paths[4])]]
+    assert failures == {
+        "c": "middle batch failed",
+        "d": "middle batch failed",
+        oversized.stem: "Drawing path is too long for the LibreOffice command line",
     }
 
 
