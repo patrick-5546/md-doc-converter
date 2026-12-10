@@ -4389,7 +4389,7 @@ def _fail_at_table(number: int, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("failure", ["one table", "HTML batch"])
-def test_a_table_whose_html_cannot_be_read_keeps_its_notes(
+def test_a_table_whose_html_cannot_be_read_is_counted_and_keeps_its_notes(
     failure: str, convert: Converter, pandoc: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if failure == "one table":
@@ -4407,7 +4407,8 @@ def test_a_table_whose_html_cannot_be_read_keeps_its_notes(
             return parse(value)
 
         monkeypatch.setattr(_reference, "parse_html", fail_batch)
-    result, _report, warnings = convert.reported(
+    report = _diagnostics.TransformReport()
+    result, stats = convert(
         [
             table(
                 row(cell("Name"), cell("Value"), header=True),
@@ -4416,12 +4417,14 @@ def test_a_table_whose_html_cannot_be_read_keeps_its_notes(
             table(row(cell(_noted(paragraph("Merged"), 2), colspan=2)), row(cell("b"), cell("c"))),
             _noted(paragraph("Body"), 3),
         ],
+        report=report,
         relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
         extras=_footnotes("Simple note", "Merged note", "Body note"),
     )
+    assert stats["tables"] == 2
     assert "Merged<sup>a</sup></td>" in result
     assert "</table>\n\n<sup>a</sup> Merged note\n\nBody[^2]" in result
-    assert "unreadable table" in warnings
+    assert any("unreadable table" in finding for finding in report.findings)
     page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
     assert [p.text for p in page.findall(".//li/p")] == ["Simple note", "Body note"]
 
