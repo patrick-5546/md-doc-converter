@@ -2559,6 +2559,25 @@ def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
     )
 
 
+def test_an_empty_hyperlink_relationship_does_not_link_to_document_top(convert: Converter) -> None:
+    empty = hyperlink("Read ", relation="empty")
+    empty[0].append(formatted(_ooxml.word_run("this"), "b"))
+    result, report, _warnings = convert.reported(
+        [
+            bookmark("_Start", "Start", "Heading1"),
+            empty,
+            hyperlink("Bookmark", anchor="_Start", relation="empty"),
+            hyperlink("Document", relation="self"),
+        ],
+        relations=(
+            ("empty", "hyperlink", "", "External"),
+            ("self", "hyperlink", convert.source.name, "External"),
+        ),
+    )
+    assert result == "# Start\n\nRead **this**\n\n[Bookmark](#start)\n\n[Document](#)\n"
+    assert not report.records["links"].skipped
+
+
 def test_hyperlink_with_a_missing_relationship_still_converts(convert: Converter) -> None:
     result, report, warnings = convert.reported(
         [paragraph("Before"), hyperlink("Dangling", relation="gone")]

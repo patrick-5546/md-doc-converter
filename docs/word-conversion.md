@@ -125,6 +125,7 @@ bookmark, and the figure's alt text is its caption's title.
 ### Links
 
 - Links keep their targets, and a ScreenTip becomes the link's title.
+- A link with neither an address nor a bookmark keeps its text without a link.
 - A link to another local file or folder leads to it from the Markdown's
   folder; one to a file or folder that does not exist stays as Word wrote it
   (reported). One that no relative path leads to, such as on another drive,

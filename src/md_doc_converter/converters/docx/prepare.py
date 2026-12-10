@@ -446,18 +446,19 @@ def _unwrap(node: ET.Element, parents: dict[ET.Element, ET.Element]) -> None:
 def _unlink_targetless_links(
     root: ET.Element, relationships: ET.Element, report: TransformReport
 ) -> None:
-    """Keep the text of a hyperlink without a target, which Pandoc drops, as plain text."""
-    known = {node.get("Id", "") for node in relationships}
+    """Keep a hyperlink's contents without a link when it names neither a target nor a bookmark."""
+    targets = {node.get("Id", ""): node.get("Target") for node in relationships}
     parents = {child: parent for parent in root.iter() for child in parent}
     for link in list(root.iter(WORD + "hyperlink")):
         identifier = link.get(REL + "id")
-        if identifier is not None and identifier not in known:
+        if identifier is not None and not targets.get(identifier):
             link.attrib.pop(REL + "id")
-            report.skipped(
-                "links",
-                "Word hyperlink relationship is missing; its target is dropped",
-                f"Word hyperlink relationship {identifier!r} is missing; its target is dropped",
-            )
+            if identifier not in targets:
+                report.skipped(
+                    "links",
+                    "Word hyperlink relationship is missing; its target is dropped",
+                    f"Word hyperlink relationship {identifier!r} is missing; its target is dropped",
+                )
         if link.get(REL + "id") is None and not link.get(WORD + "anchor"):
             _unwrap(link, parents)
 
