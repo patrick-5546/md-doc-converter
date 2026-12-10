@@ -22,7 +22,7 @@ from md_doc_converter.converters.docx.prepare import MISSING_BOOKMARK
 from md_doc_converter.converters.docx.tree import Element, JSONValue
 
 # Content that shows something, so that a bookmark before it is not at the next heading.
-_VISIBLE = frozenset({"Code", "Math", "Image", "CodeBlock", "RawBlock", "Table"})
+_VISIBLE = frozenset({"Code", "Math", "Image", "CodeBlock", "RawBlock", "Table", "Note"})
 
 
 def _anchor(span: Element) -> str | None:
@@ -32,17 +32,17 @@ def _anchor(span: Element) -> str | None:
 
 
 def _events(blocks: JSONValue) -> Iterator[tuple[Element, bool, str | None, int | None]]:
-    """Each element in document order, whether it is in a table, the key of the body heading
+    """Each element in document order, whether it is in a table or note, the key of the body heading
     that holds it, if any, and the identity of the paragraph that holds it, if any."""
     stack: list[tuple[JSONValue, bool, str | None, int | None]] = [(blocks, False, None, None)]
     while stack:
-        value, in_table, heading, paragraph = stack.pop()
+        value, inset, heading, paragraph = stack.pop()
         if isinstance(value, dict) and isinstance(value.get("t"), str):
             element = _tree.node(value)
-            yield element, in_table, heading, paragraph
-            if element["t"] == "Table":
-                in_table = True
-            elif element["t"] == "Header" and not in_table:
+            yield element, inset, heading, paragraph
+            if element["t"] in {"Table", "Note"}:
+                inset, heading = True, None
+            elif element["t"] == "Header" and not inset:
                 heading = _tree.text(_tree.items(_tree.items(element["c"])[1])[0])
             elif element["t"] in {"Para", "Plain"}:
                 paragraph = id(element)
@@ -52,7 +52,7 @@ def _events(blocks: JSONValue) -> Iterator[tuple[Element, bool, str | None, int 
         else:
             continue
         stack.extend(
-            (child, in_table, heading, paragraph)
+            (child, inset, heading, paragraph)
             for child in reversed(children)
             if isinstance(child, (list, dict))
         )
@@ -95,9 +95,9 @@ def collect_navigation(
     pending: list[str] = []
     spans: set[str] = set()
     shown: set[int] = set()
-    for element, in_table, heading, paragraph in _events(blocks):
+    for element, inset, heading, paragraph in _events(blocks):
         name = element["t"]
-        if name == "Header" and in_table:
+        if name == "Header" and inset:
             key = _tree.text(_tree.items(_tree.items(element["c"])[1])[0])
             if key:
                 sections.setdefault(key, BookmarkSection(current, False))
@@ -118,7 +118,7 @@ def collect_navigation(
             spans.add(bookmark)
             if heading is not None:
                 sections[bookmark] = BookmarkSection(heading, True)
-            elif in_table or paragraph in shown:
+            elif inset or paragraph in shown:
                 # A bookmark after what its paragraph shows is at that paragraph.
                 sections[bookmark] = BookmarkSection(current, False)
             else:
@@ -140,7 +140,7 @@ def collect_navigation(
         if identity in sections:
             sections.setdefault(bookmark, sections[identity])
             navigation.bookmarks.add(bookmark)
-    # Bookmarks that the preparation did not list, such as those in notes, keep their names.
+    # Bookmarks that the preparation did not list keep their names.
     navigation.bookmarks.update(spans - set(resolved.values()))
 
     def inline(element: Element) -> list[Element]:

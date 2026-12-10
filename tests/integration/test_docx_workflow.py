@@ -2376,12 +2376,15 @@ def test_notes_nested_too_deeply_to_prepare_are_left_as_pandoc_reads_them(
         .replace(b"<w:r>", b'<w:smartTag w:element="place">' * tags + b"<w:r>")
         .replace(b"</w:r>", b"</w:r>" + b"</w:smartTag>" * tags)
     )
-    result, _stats = convert(
+    result, report, _warnings = convert.reported(
         [noted],
         relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
         extras={"word/footnotes.xml": deep},
     )
     assert result == f"Text[^1]\n\n[^1]: {definition}\n"
+    assert any(
+        "Could not prepare word/footnotes.xml" in warning for warning in report.findings
+    ) == (depth > _ooxml.MAX_DEPTH)
 
 
 def test_check_box_form_fields_show_their_state(convert: Converter) -> None:
@@ -2759,6 +2762,88 @@ def _footnotes(*texts: str) -> dict[str, bytes]:
     for number, text in enumerate(texts, 1):
         ET.SubElement(notes, W + "footnote", {W + "id": str(number)}).append(paragraph(text))
     return {"word/footnotes.xml": _ooxml.word_xml_bytes(notes)}
+
+
+def test_a_leading_note_and_colon_remain_in_the_paragraph(convert: Converter, pandoc: str) -> None:
+    leading = _noted(ET.Element(W + "p"), 1)
+    leading.append(_ooxml.word_run(": keep this paragraph"))
+    middle = _noted(paragraph("Middle"), 2)
+    middle.append(_ooxml.word_run(": keep this colon"))
+    result, _stats = convert(
+        [leading, middle],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras=_footnotes("First note", "Second note"),
+    )
+    assert result.startswith("[^1]\\: keep this paragraph\n\nMiddle[^2]: keep this colon\n")
+    page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
+    assert [link.tail for link in page.iter("a") if link.get("role") == "doc-noteref"] == [
+        ": keep this paragraph",
+        ": keep this colon",
+    ]
+    assert [p.text for p in page.findall(".//li/p")] == ["First note", "Second note"]
+
+
+@pytest.mark.parametrize(("kind", "in_table"), [("footnote", False), ("endnote", True)])
+def test_a_note_in_monospace_text_stays_between_code_spans(
+    kind: str, in_table: bool, convert: Converter, pandoc: str
+) -> None:
+    run = code_run("before")
+    ET.SubElement(run, W + f"{kind}Reference", {W + "id": "1"})
+    ET.SubElement(run, W + "t").text = "after"
+    line = paragraph_of(run)
+    notes = ET.Element(W + f"{kind}s")
+    ET.SubElement(notes, W + kind, {W + "id": "1"}).append(paragraph("Code note"))
+    result, _stats = convert(
+        [table(row(cell(line)), columns=1) if in_table else line],
+        relations=(("notes", f"{kind}s", f"{kind}s.xml", "Internal"),),
+        extras={f"word/{kind}s.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert "`before`[^1]`after`" in result
+    page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
+    assert [code.text for code in page.iter("code")] == ["before", "after"]
+    assert [p.text for p in page.findall(".//li/p")] == ["Code note"]
+
+
+@pytest.mark.parametrize(("kind", "section"), [("footnote", "Section"), ("endnote", "")])
+def test_body_links_to_a_bookmark_in_a_note_lead_to_its_references_section(
+    kind: str, section: str, convert: Converter
+) -> None:
+    noted = paragraph("Body")
+    ET.SubElement(ET.SubElement(noted, W + "r"), W + f"{kind}Reference", {W + "id": "1"})
+    notes = ET.Element(W + f"{kind}s")
+    ET.SubElement(notes, W + kind, {W + "id": "1"}).append(bookmark("NoteSpot", "Target"))
+    result, report, warnings = convert.reported(
+        [
+            *([paragraph(section, "Heading1")] if section else []),
+            noted,
+            paragraph("Links", "Heading1"),
+            hyperlink("Go to note", anchor="NoteSpot"),
+            paragraph_of(*field(r" REF NoteSpot \h ", "Cached label")),
+            hyperlink("Broken", anchor="Absent"),
+        ],
+        relations=(("notes", f"{kind}s", f"{kind}s.xml", "Internal"),),
+        extras={f"word/{kind}s.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert f"[Go to note](#{section.lower()})" in result
+    assert f"[Cached label](#{section.lower()})" in result
+    assert "missing Word bookmark 'NoteSpot'" not in warnings
+    assert "missing Word bookmark 'Absent'" in warnings
+    assert "not its exact position" in warnings
+    assert report.status("checks") == "applied"
+
+
+@pytest.mark.parametrize("part", ["word/footnotes.xml", "word/_rels/footnotes.xml.rels"])
+def test_an_unreadable_note_part_is_named_and_left_for_pandoc(
+    part: str, convert: Converter
+) -> None:
+    result, report, warnings = convert.reported(
+        [_noted(paragraph("Body"), 1)],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={**_footnotes("Recovered"), part: b"<broken>"},
+    )
+    assert f"Could not prepare {part}:" in warnings
+    assert report.sections["Word notes could not be prepared; left for Pandoc to read"] == "word"
+    assert result == ("Body[^1]\n\n[^1]: Recovered\n" if part.endswith(".rels") else "Body\n")
 
 
 def test_a_footnote_in_a_table_that_stays_html_is_a_footnote(
@@ -4301,6 +4386,44 @@ def _fail_at_table(number: int, monkeypatch: pytest.MonkeyPatch) -> None:
         return render(source, notes)
 
     monkeypatch.setattr(_tables, "render_source_table", fail)
+
+
+@pytest.mark.parametrize("failure", ["one table", "HTML batch"])
+def test_a_table_whose_html_cannot_be_read_keeps_its_notes(
+    failure: str, convert: Converter, pandoc: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if failure == "one table":
+
+        def fail(_source: ET.Element, _notes: re.Pattern[str] | None) -> _models.TableRendering:
+            raise _models.ConversionError("unreadable table")
+
+        monkeypatch.setattr(_tables, "render_source_table", fail)
+    else:
+        parse = _reference.parse_html
+
+        def fail_batch(value: str) -> ET.Element:
+            if 'id="docx-to-md-table-0"' in value:
+                raise _models.ConversionError("unreadable table batch")
+            return parse(value)
+
+        monkeypatch.setattr(_reference, "parse_html", fail_batch)
+    result, _report, warnings = convert.reported(
+        [
+            table(
+                row(cell("Name"), cell("Value"), header=True),
+                row(cell(_noted(paragraph("Simple"), 1)), cell("a")),
+            ),
+            table(row(cell(_noted(paragraph("Merged"), 2), colspan=2)), row(cell("b"), cell("c"))),
+            _noted(paragraph("Body"), 3),
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras=_footnotes("Simple note", "Merged note", "Body note"),
+    )
+    assert "Merged<sup>a</sup></td>" in result
+    assert "</table>\n\n<sup>a</sup> Merged note\n\nBody[^2]" in result
+    assert "unreadable table" in warnings
+    page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
+    assert [p.text for p in page.findall(".//li/p")] == ["Simple note", "Body note"]
 
 
 @pytest.mark.parametrize(

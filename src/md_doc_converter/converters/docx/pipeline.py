@@ -92,6 +92,7 @@ def _tree_markdown(
     _transforms.html_emphasis(blocks)
     _transforms.escape_rules_and_underlines(blocks)
     _transforms.verify_emphasis(blocks, pandoc, api)
+    _transforms.escape_note_colons(blocks)
     notes = _transforms.extract_notes(blocks, report)
     tables = _tables.TableCounts()
     _phase(report, "converting tables")

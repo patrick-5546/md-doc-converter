@@ -457,6 +457,24 @@ def _outside_tables(blocks: list[JSONValue]) -> Iterator[Element]:
                     yield from _outside_tables(_tree.items(note["c"]))
 
 
+def escape_note_colons(blocks: list[JSONValue]) -> None:
+    """Keep a paragraph starting with a note and a colon from becoming a note definition in
+    Pandoc's GFM writer (https://github.com/jgm/pandoc/issues/12221)."""
+    for element in _outside_tables(blocks):
+        if element["t"] not in {"Para", "Plain"}:
+            continue
+        inlines = _tree.items(element["c"])
+        start = next(
+            (i for i, item in enumerate(inlines) if _tree.tag(item) != "Space"), len(inlines)
+        )
+        if start + 1 >= len(inlines) or _tree.tag(inlines[start]) != "Note":
+            continue
+        following = _tree.node(inlines[start + 1])
+        if following["t"] == "Str" and (text := _tree.text(following["c"])).startswith(":"):
+            rest = [_tree.string(text[1:])] if text[1:] else []
+            inlines[start + 1 : start + 2] = [_tree.raw_inline("gfm", r"\:"), *rest]
+
+
 def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:
     """Keep as text a paragraph's last line that Markdown would read as a horizontal rule, or,
     after a line break, as the underline of a heading.

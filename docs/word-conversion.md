@@ -101,6 +101,8 @@ bookmark, and the figure's alt text is its caption's title.
 - Text in a monospace font, such as Consolas, becomes code: whole paragraphs of
   it, or a one-cell table of them, a fenced `text` block, and shorter runs
   inline code.
+- A note reference stays between inline code spans rather than inside a code
+  block.
 - Curly quotes and dashes in code become ASCII.
 
 ### Formatting
@@ -130,6 +132,8 @@ bookmark, and the figure's alt text is its caption's title.
   it, unchecked (reported).
 - A link to a Word bookmark, such as a cross-reference, leads to the heading
   the bookmark marks, or else to the section that holds it (reported).
+- For a bookmark in a footnote or endnote, that section is the one containing
+  the note reference.
 - A table-of-contents entry or cross-reference whose bookmark starts before
   the paragraph it marks, as when text was typed at the start of a heading,
   leads where the bookmark starts, as in Word (reported). Update the table of

@@ -290,6 +290,7 @@ def rewrite_references(
         # The Markdown is written by Pandoc again, which needs the same help as the first time,
         # and more, since the headings now hold the notes that they refer to.
         blocks = _reference.json_list(data.get("blocks"))
+        _transforms.escape_note_colons(blocks)
         _transforms.escape_rules_and_underlines(blocks)
         _transforms.short_rules(blocks)
         _transforms.keep_heading_note_breaks(blocks)
