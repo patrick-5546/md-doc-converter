@@ -36,6 +36,7 @@ def test_indented_code_is_not_prose_but_a_nested_list_is() -> None:
     assert lines == ["* real", "  + child"]
 
 
+@pytest.mark.parametrize("html", [False, True], ids=["github", "pandoc"])
 @pytest.mark.parametrize(
     "code",
     [
@@ -44,10 +45,14 @@ def test_indented_code_is_not_prose_but_a_nested_list_is() -> None:
         pytest.param("> Quote\n>\n>     * literal\n", id="indented-code-in-a-block-quote"),
         pytest.param("- - ```text\n    * literal\n    ```\n", id="fence-opening-nested-items"),
         pytest.param("1. -     * literal\n", id="indented-code-opening-nested-items"),
+        pytest.param("- > ```text\n  > * literal\n  > ```\n", id="fence-opening-a-quoted-item"),
+        pytest.param("- >     * literal\n", id="indented-code-opening-a-quoted-item"),
+        pytest.param("- Item\n\n  >     * literal\n", id="indented-code-quoted-in-an-item"),
+        pytest.param("- Item\n\n>     * literal\n", id="indented-code-quoted-after-a-list"),
     ],
 )
-def test_code_in_a_list_item_or_a_block_quote_is_not_prose(code: str) -> None:
-    lines = prose(f"{code}\n* item\n")
+def test_code_in_a_list_item_or_a_block_quote_is_not_prose(code: str, html: bool) -> None:
+    lines = prose(f"{code}\n* item\n", html=html)
     assert [line for line in lines if "literal" in line] == []
     assert "* item" in lines
 
@@ -61,22 +66,53 @@ def test_code_in_a_list_item_or_a_block_quote_is_not_prose(code: str) -> None:
         pytest.param("- - -", id="thematic-break"),
         pytest.param("Text\n```\ncode\n```", id="fence"),
         pytest.param("Text\n<pre>code</pre>", id="html-block"),
+        pytest.param("| A | B |\n|---|---|\n| 1 | 2 |", id="pipe-table"),
     ],
 )
 def test_indented_code_can_follow_a_block_without_a_blank_line(block: str, html: bool) -> None:
     assert "    * literal" not in prose(f"{block}\n    * literal\n", html=html)
 
 
+@pytest.mark.parametrize("html", [False, True], ids=["github", "pandoc"])
+def test_a_code_block_ends_with_its_block_quote(html: bool) -> None:
+    assert "* item" in prose("> ```\n> code\n\n* item\n", html=html)
+
+
+@pytest.mark.parametrize(
+    ("markdown", "github", "pandoc"),
+    [
+        pytest.param("Text\n>     code\n", ["Text"], ["Text", ">     code"], id="block-quote"),
+        pytest.param(
+            "Text\n- Item\n\n    code\n",
+            ["Text", "- Item", "    code"],
+            ["Text", "- Item"],
+            id="list",
+        ),
+    ],
+)
+def test_pandoc_reads_a_block_quote_or_a_list_after_paragraph_text_as_text(
+    markdown: str, github: list[str], pandoc: list[str]
+) -> None:
+    assert prose(markdown) == github
+    assert prose(markdown, html=True) == pandoc
+
+
 @pytest.mark.parametrize(
     "tag",
     [
         pytest.param('<div class="note">', id="div-start-tag"),
+        pytest.param('<div\n  class="note">', id="div-start-tag-over-lines"),
         pytest.param("<div>Text</div>", id="div"),
         pytest.param("Text</p>", id="block-end-tag"),
     ],
 )
 def test_pandoc_ends_a_block_at_a_div_start_tag_or_an_end_tag(tag: str) -> None:
     assert "    * literal" not in prose(f"{tag}\n    * literal\n", html=True)
+
+
+def test_pandoc_starts_a_block_after_another_lone_start_tag_without_its_indentation() -> None:
+    assert "    Text" in prose("<details>\n    Text\n</details>\n", html=True)
+    assert "-     * literal" not in prose("<details>\n-     * literal\n</details>\n", html=True)
 
 
 def test_comments_and_quoted_code_are_not_prose() -> None:
