@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import io
 import json
 import os
 import re
@@ -14,9 +15,10 @@ import tarfile
 import tempfile
 import urllib.error
 import zipfile
-from collections.abc import Callable
+from collections.abc import Buffer, Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import override
 from unittest import mock
 
 import pytest
@@ -653,7 +655,7 @@ def test_only_the_executable_is_extracted_from_either_kind_of_archive(
     work = tmp_path / "work"
     work.mkdir()
     executable = work / archive.executable
-    install._extract_executable(archive, downloads / archive.file, executable)
+    install._extract_executable(archive, downloads / archive.file, executable, work)
     fake = FakeTools(tmp_path / "archive", tmp_path / "log").path("pandoc")
     assert executable.read_bytes() == fake.read_bytes()
     assert [path.name for path in work.iterdir()] == [archive.executable]
@@ -667,7 +669,9 @@ def test_a_link_in_a_zip_archive_is_not_installed(downloads: Path, tmp_path: Pat
     with zipfile.ZipFile(downloads / archive.file, "w") as files:
         files.writestr(link, "/usr/bin/pandoc")
     with pytest.raises(install.SetupError, match="does not contain"):
-        install._extract_executable(archive, downloads / archive.file, tmp_path / "pandoc.exe")
+        install._extract_executable(
+            archive, downloads / archive.file, tmp_path / "pandoc.exe", tmp_path
+        )
     assert not (tmp_path / "pandoc.exe").exists()
 
 
@@ -736,6 +740,78 @@ def test_download_failure_suggests_a_downloads_folder(
     monkeypatch.setattr(install.urllib.request, "urlopen", failure)
     tools = Toolchain(tmp_path / "home")
     with pytest.raises(install.SetupError, match="--downloads FOLDER"):
+        install.install_executable(tools, install.PANDOC, force=False)
+    assert not tools.pandoc.exists()
+
+
+class FullDisk(io.RawIOBase):
+    """A file on a full disk, which no write reaches."""
+
+    @override
+    def writable(self) -> bool:
+        return True
+
+    @override
+    def write(self, data: Buffer, /) -> int:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+
+@pytest.mark.parametrize(
+    ("local", "written"),
+    [
+        pytest.param(False, "archive", id="download"),
+        pytest.param(True, "archive", id="copy"),
+        pytest.param(True, "executable", id="extraction"),
+    ],
+)
+def test_a_full_disk_is_reported_as_a_folder_that_cannot_be_written(
+    local: bool,
+    written: str,
+    release: Release,
+    downloads: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    archive = release(install.PANDOC)
+    full = archive.file if written == "archive" else archive.executable
+    opened = Path.open
+
+    def open_file(path: Path, mode: str = "r") -> object:
+        if path.name == full and "w" in mode:
+            return io.BufferedWriter(FullDisk())
+        return opened(path, mode)
+
+    def download(*args: object, **kwargs: object) -> object:
+        return (downloads / archive.file).open("rb")
+
+    monkeypatch.setattr(Path, "open", open_file)
+    monkeypatch.setattr(install.urllib.request, "urlopen", download)
+    tools = Toolchain(tmp_path / "home")
+    with pytest.raises(install.SetupError) as caught:
+        install.install_executable(
+            tools, archive, force=False, downloads=downloads if local else None
+        )
+    assert str(caught.value) == (
+        f"cannot write to {tools.bin_dir}: [Errno 28] No space left on device"
+    )
+    assert not tools.pandoc.exists()
+
+
+def test_a_download_reset_midway_suggests_a_downloads_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Reset(io.BytesIO):
+        @override
+        def read(self, size: int | None = -1, /) -> bytes:
+            raise ConnectionResetError(errno.ECONNRESET, "Connection reset by peer")
+
+    def download(*args: object, **kwargs: object) -> Reset:
+        return Reset()
+
+    monkeypatch.setattr(install.urllib.request, "urlopen", download)
+    tools = Toolchain(tmp_path / "home")
+    # Not as one that cannot be written, though it is an OSError too.
+    with pytest.raises(install.SetupError, match=r"^cannot download .+--downloads FOLDER`$"):
         install.install_executable(tools, install.PANDOC, force=False)
     assert not tools.pandoc.exists()
 
