@@ -1845,9 +1845,14 @@ def _mark_ruby(root: ET.Element, marker: str) -> None:
 
 def _write_package(package: WordPackage, destination: Path, modified: dict[str, bytes]) -> None:
     pending = dict(modified)
-    with zipfile.ZipFile(destination, "w") as archive:
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
         for entry in package.entries:
-            archive.writestr(entry, pending.pop(entry.filename, package.parts[entry.filename]))
+            data = pending.pop(entry.filename, package.parts[entry.filename])
+            # DOCX allows only stored and Deflate parts, even if zipfile read another method.
+            if entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                archive.writestr(entry, data)
+            else:
+                archive.writestr(entry.filename, data)
         for name, data in pending.items():
             archive.writestr(name, data)
 

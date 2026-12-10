@@ -5325,6 +5325,25 @@ def test_a_transitional_document_keeps_the_strict_namespaces_that_it_names(
     )
 
 
+def test_a_readable_bzip2_part_is_prepared_for_pandoc(source: Path, tmp_path: Path) -> None:
+    original = tmp_path / "original.docx"
+    write_docx(original, [paragraph("Package contents")])
+    with zipfile.ZipFile(original) as before, zipfile.ZipFile(source, "w") as after:
+        for entry in before.infolist():
+            method = (
+                zipfile.ZIP_BZIP2 if entry.filename == "word/document.xml" else entry.compress_type
+            )
+            after.writestr(entry.filename, before.read(entry), method)
+
+    work = tmp_path / "prepared"
+    _pipeline.convert_docx(source, keep_intermediates=work)
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == "Package contents\n"
+    with zipfile.ZipFile(work / "prepared.docx") as archive:
+        assert archive.getinfo("word/document.xml").compress_type == zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(source) as archive:
+        assert archive.getinfo("word/document.xml").compress_type == zipfile.ZIP_BZIP2
+
+
 def test_accepted_view_and_package_metadata_are_consistent(source: Path, tmp_path: Path) -> None:
     content = ET.Element(W + "p")
     insertion = ET.SubElement(content, W + "ins")
