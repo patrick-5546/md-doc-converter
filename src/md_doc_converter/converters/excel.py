@@ -19,16 +19,18 @@ import sys
 import warnings
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import table_page
 
 if TYPE_CHECKING:
     from openpyxl.cell.cell import Cell, MergedCell
+    from openpyxl.styles.cell_style import StyleArray
+    from openpyxl.workbook.workbook import Workbook
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
@@ -62,6 +64,9 @@ _COMPARISONS = {
 _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
 # An elapsed-time format, such as [h]:mm:ss.
 _DURATION = re.compile(r"\[(h+|m+|s+)\]((?::mm?)?(?::ss?)?)(?:\.(0{1,3}))?", re.IGNORECASE)
+# A bracket that makes a format's first section one of elapsed time, such as [h] or [hhh];
+# openpyxl finds only those of one or two letters.
+_ELAPSED = re.compile(r"\[(?:h+|m+|s+)\]", re.IGNORECASE)
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 # The decimals of a second in a time format, such as the .000 of hh:mm:ss.000, outside the
 # quoted text, escaped characters and brackets of a format.
@@ -364,6 +369,37 @@ def _without_empty_cells(path: Path) -> Path | io.BytesIO:
     return copy
 
 
+class _StyleTables(Protocol):
+    """What openpyxl keeps, outside its API, of a workbook's styles as it reads them: each cell
+    style, the custom number formats, and the cell styles whose cells its worksheet reader reads
+    as dates, and of those, as durations."""
+
+    _cell_styles: Sequence[StyleArray]
+    _number_formats: Sequence[str]
+    _date_formats: set[int]
+    _timedelta_formats: set[int]
+
+
+def _read_durations(workbook: Workbook) -> None:
+    """Have openpyxl read the cells of *workbook* in each elapsed-time format as durations,
+    including those in a format such as [hhh]:mm, which it would read as dates or numbers."""
+    tables = cast("_StyleTables", workbook)
+    try:
+        styles, custom = tables._cell_styles, tables._number_formats
+        dates, durations = tables._date_formats, tables._timedelta_formats
+    except AttributeError:
+        # An openpyxl that keeps them otherwise is left to read such formats itself.
+        return
+    from openpyxl.styles.numbers import BUILTIN_FORMATS, BUILTIN_FORMATS_MAX_SIZE
+
+    # As openpyxl gives a cell's number_format.
+    formats = BUILTIN_FORMATS | dict(enumerate(custom, BUILTIN_FORMATS_MAX_SIZE))
+    for style, cell_style in enumerate(styles):
+        if _ELAPSED.search(formats.get(cell_style.numFmtId, "General").partition(";")[0]):
+            dates.add(style)
+            durations.add(style)
+
+
 def worksheets(excel_path: str) -> list[Worksheet]:
     """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
     workbook that conversion cannot read."""
@@ -394,6 +430,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
                 _without_empty_cells(path), read_only=True, data_only=True
             )
             try:
+                _read_durations(workbook)
                 return [
                     Worksheet(sheet.title, [], sheet.sheet_state, chart=True)
                     if isinstance(sheet, Chartsheet)

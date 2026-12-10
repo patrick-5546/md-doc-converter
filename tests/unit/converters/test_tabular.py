@@ -476,6 +476,13 @@ def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
         (hours, '[h]" hours"', "36:15"),
         (hours + datetime.timedelta(seconds=5), '[h]" hours"', "36:15:05"),
         (-datetime.timedelta(hours=1, minutes=30), "[h]:mm", "-1:30"),
+        # openpyxl takes a format with more than two letters in its brackets for a date's, or a
+        # number's.
+        (hours, "[hhh]:mm", "036:15"),
+        (datetime.timedelta(hours=12), "[hhh]:mm", "012:00"),
+        (datetime.timedelta(days=60, hours=12), "[hhh]:mm", "1452:00"),
+        (datetime.timedelta(minutes=90, seconds=5), "[mmm]:ss", "090:05"),
+        (datetime.timedelta(seconds=75), "[sss]", "075"),
     ]
     assert values_csv(tmp_path, durations) == [text for *_, text in durations]
 
