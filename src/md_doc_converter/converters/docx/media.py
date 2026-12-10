@@ -250,9 +250,8 @@ def image_descriptions(
 
 
 def image_url(name: PurePosixPath, paths: ConversionPaths) -> str:
-    return urllib.parse.quote(
-        (PurePosixPath(".images") / paths.output.stem / name).as_posix(), safe="/"
-    )
+    directory = paths.images.relative_to(paths.output.parent)
+    return urllib.parse.quote((directory / name).as_posix(), safe="/")
 
 
 def escape_image_alt_text(value: str) -> str:

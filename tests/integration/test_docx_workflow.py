@@ -3583,15 +3583,17 @@ def test_media_with_same_basename_in_distinct_package_paths_are_not_flattened(
     assert "/two/image.png" in result
 
 
-def test_an_image_name_is_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
+def test_image_paths_are_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
     decomposed = unicodedata.normalize("NFD", "café.png")
     result, _stats = convert(
         [image()],
+        output=tmp_path / unicodedata.normalize("NFD", "Résumé.md"),
         relations=(("image", "image", f"media/{decomposed}", "Internal"),),
         media={decomposed: PNG},
     )
-    assert "](.images/Synthetic%20Guide/caf%C3%A9.png)" in result
-    published = tmp_path / ".images" / "Synthetic Guide"
+    assert "](.images/R%C3%A9sum%C3%A9/caf%C3%A9.png)" in result
+    published = tmp_path / ".images" / "Résumé"
+    assert list(published.parent.iterdir()) == [published]
     assert [path.name for path in published.iterdir()] == [unicodedata.normalize("NFC", "café.png")]
 
 

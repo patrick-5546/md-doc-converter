@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -49,12 +50,14 @@ def test_existing_derived_markdown_needs_permission_even_when_empty(source: Path
 
 
 def test_nonempty_images_require_replace_flag(source: Path, tmp_path: Path) -> None:
-    directory = tmp_path / ".images" / "output"
+    directory = tmp_path / ".images" / "café"
+    output = tmp_path / unicodedata.normalize("NFD", "café.md")
     directory.mkdir(parents=True)
     (directory / "old").write_text("old", encoding="utf-8")
     with pytest.raises(_models.ConversionError, match="requires --replace-generated"):
-        _publication.validate_paths(source, tmp_path / "output.md")
-    _publication.validate_paths(source, tmp_path / "output.md", replace_generated=True)
+        _publication.validate_paths(source, output)
+    paths = _publication.validate_paths(source, output, replace_generated=True)
+    assert paths.output == output
 
 
 def test_hardlinked_markdown_source_alias_is_rejected(source: Path, tmp_path: Path) -> None:

@@ -7,6 +7,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from md_doc_converter.converters.docx.models import (
@@ -62,6 +63,10 @@ _WINDOWS_SYSTEM_FOLDERS = (
 
 def requested_output(input_path: Path, output_path: Path | None) -> Path:
     return output_path if output_path is not None else input_path.with_suffix(".md")
+
+
+def _image_directory(output: Path) -> Path:
+    return output.parent / ".images" / unicodedata.normalize("NFC", output.stem)
 
 
 def is_link(path: Path) -> bool:
@@ -156,16 +161,12 @@ def validate_paths(
         )
     if is_link(output_entry):
         raise ConversionError(f"Unsafe destination symlink: {output_entry}")
-    image_parent = output_entry.parent / ".images"
-    if is_link(image_parent):
-        raise ConversionError(f"The .images folder must not be a symbolic link: {image_parent}")
-    images = _entry_path(image_parent / output_entry.stem)
     intermediates = _entry_path(keep_intermediates) if keep_intermediates is not None else None
     paths = ConversionPaths(
         source,
         source_entry,
         output_entry,
-        images,
+        _image_directory(output_entry),
         intermediates,
         output_path is not None,
         replace_generated,
@@ -176,7 +177,7 @@ def validate_paths(
 
 def _validate_destinations(paths: ConversionPaths, *, intermediates_empty: bool) -> None:
     output, images = paths.output, paths.images
-    if images != output.parent / ".images" / output.stem:
+    if images != _image_directory(output):
         raise ConversionError("The image destination must derive from the Markdown output")
     related = (paths.source, paths.source_entry, output, images)
     if is_link(output.parent / ".images") or _entry_path(images) != images:
