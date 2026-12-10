@@ -8,7 +8,6 @@ import hashlib
 import html
 import ntpath
 import re
-import subprocess
 import sys
 import unicodedata
 import urllib.parse
@@ -986,6 +985,21 @@ def _without_uses(svg: bytes) -> bytes | str:
     return result.replace(b"\n", b"\r\n") if b"\r\n" in svg else result
 
 
+def _launcher_argument(argument: str) -> str:
+    """*argument* as LibreOffice's Windows launcher passes it on to soffice.bin: in quotes, with
+    each quote escaped and the backslashes before a quote doubled."""
+    escaped = re.sub(r'(\\*)"', r'\1\1\\"', argument)
+    return '"' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
+
+
+def _launcher_folder(folder: str) -> str:
+    """The argument by which LibreOffice's Windows launcher tells soffice.bin its working
+    *folder*: each backslash doubled and each $ escaped, then those before the closing quote
+    doubled again."""
+    escaped = folder.replace("\\", "\\\\").replace("$", "\\$")
+    return '"-env:OOO_CWD=2' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
+
+
 def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
     """Run LibreOffice with as many drawings as fit in each call. Return errors by drawing name."""
     failures: dict[str, str] = {}
@@ -1001,14 +1015,21 @@ def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
             failures.update((path.stem, str(error)) for path in batch)
         batch.clear()
 
-    def units(args: list[str]) -> int:
-        return len(subprocess.list2cmdline(args).encode("utf-16-le", "surrogatepass")) // 2
+    def units(text: str) -> int:
+        return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
-    base = units(command) + 1 if _COMMAND_LIMIT is not None else 0
+    # soffice.com, LibreOffice's Windows launcher, starts soffice.bin with a longer command line
+    # than its own: it quotes every argument and adds the working folder. So each call is sized
+    # as soffice.bin's, a space before each argument but the first, and a NUL at the end
+    # (https://github.com/LibreOffice/core/blob/master/desktop/win32/source/loader.cxx).
+    base = 0
+    if _COMMAND_LIMIT is not None:
+        base = sum(units(_launcher_argument(argument)) + 1 for argument in command)
+        base += units(_launcher_folder(str(Path.cwd()))) + 1
     size = base
     for path in sources:
         if _COMMAND_LIMIT is not None:
-            added = 1 + units([str(path)])  # The space before this argument.
+            added = 1 + units(_launcher_argument(str(path)))  # The space before this argument.
             if base + added > _COMMAND_LIMIT:
                 failures[path.stem] = "Drawing path is too long for the LibreOffice command line"
                 continue

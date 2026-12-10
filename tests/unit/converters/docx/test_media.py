@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 import json
-import subprocess
 import unicodedata
 from collections.abc import Callable, Collection
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -473,13 +472,24 @@ def test_a_failed_run_keeps_the_drawings_it_exported(convert: Convert) -> None:
 
 
 def test_long_office_commands_split_and_a_failed_batch_does_not_stop_the_rest(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    command = ["Office Suite", "--convert-to", _media._TAGGED_PDF]
+    (tmp_path / "work $1").mkdir()
+    monkeypatch.chdir(tmp_path / "work $1")
+    command = ["Office Suite", "--convert-to", 'pdf:{"Tagged":"true"}']
     paths = [Path(f"space \U0001f600/{name}.emf") for name in "abcde"]
+    # As LibreOffice's Windows launcher passes them to soffice.bin: every argument quoted, and
+    # the working folder added, with its backslashes doubled and its $ escaped.
+    folder = str(Path.cwd()).replace("\\", "\\\\").replace("$", "\\$")
+    launched = [
+        '"Office Suite"',
+        '"--convert-to"',
+        '"pdf:{\\"Tagged\\":\\"true\\"}"',
+        *(f'"{path}"' for path in paths[:3]),
+        f'"-env:OOO_CWD=2{folder}"',
+    ]
     # Three paths would fit without the terminating NUL, but not with it.
-    three = subprocess.list2cmdline([*command, *map(str, paths[:3])])
-    limit = len(three.encode("utf-16-le")) // 2
+    limit = len(" ".join(launched).encode("utf-16-le")) // 2
     monkeypatch.setattr(_media, "_COMMAND_LIMIT", limit)
     batches: list[list[str]] = []
 
