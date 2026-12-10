@@ -147,9 +147,11 @@ def test_lines_after_an_autolink_paragraph_are_still_normalized(link: str) -> No
 
 
 def test_trailing_whitespace_is_trimmed_outside_code_and_html() -> None:
-    # Pandoc writes a nested list item that opens with code as "- -     code".
+    # docx-to-md fences each code block, so a nested list item that opens with one starts
+    # "- - ```text".
     literal = (
-        "```\nliteral  \n```\n\n<div>\ncell \u00a0\n</div>\n\n    code  \n\n- -     nested code  \n"
+        "```\nliteral  \n```\n\n<div>\ncell \u00a0\n</div>\n\n    code  \n\n"
+        "- - ```text\n    nested code  \n    ```\n"
     )
     assert _normalization.trim_trailing_whitespace(
         "Text \xa0\n\n- Item\xa0\n-  \n- Last\n\n### \n\n" + literal
