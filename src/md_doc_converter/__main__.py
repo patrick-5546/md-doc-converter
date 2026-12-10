@@ -50,7 +50,8 @@ class _VersionAction(argparse.Action):
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
-    # Conversion and rendering then use the Pandoc that `setup` pinned, when it is installed.
+    # Conversion and rendering then use the Pandoc that `setup` pinned, when it is installed, and
+    # the programs that they run look for others only in PATH's absolute folders.
     prefer_installed_tools()
     width = max(len(name) for name in COMMANDS)
     parser = argparse.ArgumentParser(

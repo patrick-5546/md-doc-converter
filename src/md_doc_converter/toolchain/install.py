@@ -17,6 +17,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import IO
 
 from md_doc_converter import executables
 from md_doc_converter.toolchain.checks import (
@@ -164,14 +165,37 @@ def install_browser(tools: Toolchain, environment: dict[str, str]) -> None:
         )
 
 
-def _download(archive: Archive, destination: Path) -> None:
+def _copy(source: IO[bytes], destination: Path, folder: Path) -> None:
+    """Copy *source* into the new file *destination*, in the toolchain's *folder*.
+
+    An error in reading *source* raises as it is, once *destination* is closed. One in writing
+    *destination*, such as a full disk, raises SetupError, which names *folder*: both are
+    OSErrors, and the callers report an OSError as one in reading.
+    """
+    unread: Exception | None = None
+    try:
+        # Closing writes what is buffered, so its errors are the writing's too.
+        with destination.open("wb") as output:
+            while True:
+                try:
+                    block = source.read(1 << 20)
+                except Exception as error:  # noqa: BLE001 - raised once the file is closed
+                    unread = error
+                    break
+                if not block:
+                    break
+                output.write(block)
+    except OSError as error:
+        raise SetupError(f"cannot write to {folder}: {error}") from error
+    if unread is not None:
+        raise unread
+
+
+def _download(archive: Archive, destination: Path, folder: Path) -> None:
     request = urllib.request.Request(archive.url, headers={"User-Agent": "md-doc-converter-setup"})
     try:
-        with (
-            urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response,
-            destination.open("wb") as output,
-        ):
-            shutil.copyfileobj(response, output)
+        with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response:
+            _copy(response, destination, folder)
     except (OSError, http.client.HTTPException) as error:
         # OSError includes URLError and timeouts; HTTPException, an answer that is not valid HTTP
         # or that stops before its last chunk.
@@ -189,7 +213,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _extract_executable(archive: Archive, bundle: Path, destination: Path) -> None:
+def _extract_executable(archive: Archive, bundle: Path, destination: Path, folder: Path) -> None:
     """Copy only the expected executable out of the archive, whatever else it contains."""
     try:
         if archive.file.endswith(".zip"):
@@ -199,8 +223,8 @@ def _extract_executable(archive: Archive, bundle: Path, destination: Path) -> No
                     link = stat.S_ISLNK(info.external_attr >> 16)
                     if info.is_dir() or link or PurePosixPath(info.filename) != archive.member:
                         continue
-                    with files.open(info) as stream, destination.open("wb") as output:
-                        shutil.copyfileobj(stream, output)
+                    with files.open(info) as stream:
+                        _copy(stream, destination, folder)
                     return
         else:
             with tarfile.open(bundle, "r:gz") as files:
@@ -209,8 +233,8 @@ def _extract_executable(archive: Archive, bundle: Path, destination: Path) -> No
                         stream = files.extractfile(member)
                         if stream is None:
                             break
-                        with stream, destination.open("wb") as output:
-                            shutil.copyfileobj(stream, output)
+                        with stream:
+                            _copy(stream, destination, folder)
                         return
     except (OSError, tarfile.TarError, zipfile.BadZipFile) as error:
         raise SetupError(f"cannot read {bundle}: {error}") from error
@@ -237,17 +261,18 @@ def install_executable(
         if local is not None and local.is_file():
             print(f"{label}: using {local}")
             try:
-                shutil.copyfile(local, bundle)
+                with local.open("rb") as source:
+                    _copy(source, bundle, tools.bin_dir)
             except OSError as error:
                 raise SetupError(f"cannot read {local}: {error}") from error
         else:
             print(f"{label}: downloading {archive.url}")
-            _download(archive, bundle)
+            _download(archive, bundle, tools.bin_dir)
         digest = _sha256(bundle)
         if digest != archive.sha256:
             raise SetupError(f"{archive.file} has SHA-256 {digest}, expected {archive.sha256}")
         staged = Path(work) / archive.executable
-        _extract_executable(archive, bundle, staged)
+        _extract_executable(archive, bundle, staged, tools.bin_dir)
         staged.chmod(0o755)
         try:
             staged.replace(target)
