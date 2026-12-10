@@ -156,7 +156,7 @@ def test_images_are_embedded_from_the_repository_or_the_folder_holding_the_input
         subprocess.run(["git", "init", "--quiet", str(project)], check=True)
     source = pages if kind == "folder" else pages / "page.md"
     holder = project if git else source.parent.resolve()
-    assert preprocess.image_root(source, preprocess.repository_root(source)) == holder.resolve()
+    assert preprocess.image_roots(source, preprocess.repository_root(source)) == (holder.resolve(),)
 
 
 def test_a_page_in_a_repository_reads_paths_that_start_with_a_slash_from_its_root(

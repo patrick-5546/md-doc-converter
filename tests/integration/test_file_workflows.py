@@ -12,8 +12,10 @@ import pytest
 
 from md_doc_converter.console import Console, activated, shown
 from md_doc_converter.markdown.document import MarkdownError
+from md_doc_converter.markdown.file_paths import url_path
 from md_doc_converter.markdown.preprocess import prepare_markdown
 from tests.support import documents
+from tests.support.links import FOLDER_LINKS, link_folder
 
 
 def test_bit_range_definitions_in_fenced_code_are_unchanged(tmp_path: Path, pandoc: str) -> None:
@@ -82,6 +84,36 @@ def test_a_folder_outside_git_shows_images_from_its_parent(tmp_path: Path, pando
     # Both pages show one image, whose data the HTML holds for each.
     assert len(prepared.images) == 1
     assert prepared.unembedded == frozenset()
+
+
+@pytest.mark.parametrize("kind", FOLDER_LINKS)
+def test_a_linked_folder_outside_git_shows_its_own_images_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    # The folder's title page and its Word images are beside the link; its pages are elsewhere.
+    wiki, elsewhere = tmp_path / "wiki", tmp_path / "elsewhere"
+    (wiki / ".images" / "guide").mkdir(parents=True)
+    (wiki / ".images" / "guide" / "chart.png").write_bytes(b"chart")
+    (wiki / "guide.md").write_text(
+        "# Guide\n\n![Chart](.images/guide/chart.png)\n", encoding="utf-8"
+    )
+    (elsewhere / "guide" / "images").mkdir(parents=True)
+    (elsewhere / "guide" / "images" / "diagram.png").write_bytes(b"diagram")
+    (elsewhere / "secret.png").write_bytes(b"secret")
+    secret = url_path(str(elsewhere / "secret.png"))
+    (elsewhere / "guide" / "page.md").write_text(
+        f"# Page\n\n![Diagram](images/diagram.png) ![Secret]({secret})\n", encoding="utf-8"
+    )
+    link_folder(kind, wiki / "guide", elsewhere / "guide")
+
+    prepared = prepare_markdown(wiki / "guide")
+
+    assert sorted(prepared.images.values()) == ["Y2hhcnQ=", "ZGlhZ3JhbQ=="]
+    # The folder that the link leads to is a root, but not the folder that holds it.
+    assert prepared.unembedded == {secret}
+    assert capsys.readouterr().err.splitlines() == [
+        f"md-doc-converter: warning: image {secret} is not embedded: it is outside {wiki.resolve()}"
+    ]
 
 
 def test_gitignored_sibling_title_files_are_not_collected(tmp_path: Path, pandoc: str) -> None:
