@@ -104,6 +104,7 @@ def convert(
         return
 
     pages: list[tuple[Path, Path]] = []
+    sources: dict[Path, Path] = {}
     for csv_path in csv_files:
         out = Path(output_dir) if output_dir else csv_path.parent
         if output_dir and src.is_dir():
@@ -116,6 +117,10 @@ def convert(
             md_path.exists() and md_path.samefile(csv_path)
         ):
             raise ValueError(f"{csv_path}: its page would replace it")
+        # Such as a.csv and a.CSV, where the file system tells case apart.
+        other = sources.setdefault(md_path.resolve(), csv_path)
+        if other != csv_path:
+            raise ValueError(f"{other} and {csv_path} would both become {md_path}")
         pages.append((csv_path, md_path))
 
     for csv_path, md_path in pages:

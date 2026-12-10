@@ -72,9 +72,12 @@ them, as Excel's own CSV export writes them:
 - a number in a format whose sections have conditions, such as `[<1]0.00;0`,
   in the section that Excel chooses;
 - a number in any other format, such as one with text, as General shows it;
-- a negative number in a format with a section for negative numbers, such as
-  `0.00;(0.00)`, and zero in a format with a section for zero, as General shows
-  them too;
+- a negative number in a section for negative numbers without a minus sign of
+  its own, such as `0.00;(0.00)`, and zero in a format with a section for zero,
+  as General shows them too;
+- a negative number in a section for negative numbers with a minus sign of its
+  own, as Excel shows it, such as `-€ 1,234.50` in
+  `[$€-2] #,##0.00;[Red]-[$€-2] #,##0.00`;
 - dates and times in ISO 8601, such as `2026-11-10 09:30`, whatever their
   format, but with the fractions of a second that it shows;
 - durations in an elapsed-time format, such as `[h]:mm:ss`, as Excel shows

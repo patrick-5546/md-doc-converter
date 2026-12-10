@@ -16,25 +16,28 @@ import ntpath
 import operator
 import re
 import sys
+import unicodedata
 import warnings
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import table_page
 
 if TYPE_CHECKING:
     from openpyxl.cell.cell import Cell, MergedCell
+    from openpyxl.styles.cell_style import StyleArray
+    from openpyxl.workbook.workbook import Workbook
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
-# Text around a number in its format: brackets and spaces, also after a backslash.
-_AROUND = r"(?:\[[^\]]*\]|\\? )*"
+# Text around a number in its format: brackets, spaces and minus signs, also after a backslash.
+_AROUND = r"(?:\[[^\]]*\]|\\?[ -])*"
 # The number formats written as Excel shows them: digits with or without a thousands
 # separator, decimals, and a percent sign or an exponent, with that text around them. Others
 # are written as General.
@@ -62,6 +65,9 @@ _COMPARISONS = {
 _BRACKETS = re.compile(r"\[(?![hms]+\])[^\]]*\]", re.IGNORECASE)
 # An elapsed-time format, such as [h]:mm:ss.
 _DURATION = re.compile(r"\[(h+|m+|s+)\]((?::mm?)?(?::ss?)?)(?:\.(0{1,3}))?", re.IGNORECASE)
+# A bracket that makes a format's first section one of elapsed time, such as [h] or [hhh];
+# openpyxl finds only those of one or two letters.
+_ELAPSED = re.compile(r"\[(?:h+|m+|s+)\]", re.IGNORECASE)
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 # The decimals of a second in a time format, such as the .000 of hh:mm:ss.000, outside the
 # quoted text, escaped characters and brackets of a format.
@@ -136,26 +142,28 @@ def _negative_only(condition: tuple[str, Decimal]) -> bool:
     return (comparison == "<" and limit <= 0) or (comparison in {"<=", "="} and limit < 0)
 
 
-def _section(value: Decimal, sections: list[str]) -> str | None:
-    """The section of a number format, split into *sections*, that *value* is written with, or
-    None to write it as General.
+def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
+    """The section of a number format, split into *sections*, that *value* is shown with, and
+    whether Excel shows the value's minus sign with it; or None to write it as General.
 
     Without conditions, a format's first section is for every number when it is alone, else for
     positive numbers, and for zero unless a third section is. Excel shows a negative number with
-    the second section, which may drop its sign, and zero with the third; those are written as
+    the second section, without its minus sign, and zero with the third, which is written as
     General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
     the first of the first three sections whose condition it meets. A first section without a
     condition has [>0], and a later one takes every number. A number that none takes, which
-    Excel shows as #####, is written as General. So is a negative number that Excel shows
-    without its minus sign, as in a section for negative numbers.
+    Excel shows as #####, is written as General. A section for negative numbers, such as one
+    with [<0], shows them without their minus sign too.
     """
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
-        if (value < 0 and len(sections) > 1) or (value == 0 and len(sections) > 2):
+        if value == 0 and len(sections) > 2:
             return None
-        return sections[0]
+        if value < 0 and len(sections) > 1:
+            return sections[1], False
+        return sections[0], True
     first = conditions[0] or (">", Decimal(0))
     second = conditions[1] if len(conditions) > 1 else None
     if _meets(value, first):
@@ -173,14 +181,22 @@ def _section(value: Decimal, sections: list[str]) -> str | None:
         index, signed = 2, True
     else:
         return None
-    return None if value < 0 and not signed else sections[index]
+    return sections[index], signed
 
 
 def _formatted(value: Decimal, number_format: str) -> str:
-    """*value* as Excel shows it in the number format *number_format*."""
-    section = _section(value, number_format.split(";"))
-    match = None if section is None else _DIGITS.fullmatch(section)
-    if match is None:
+    """*value* as Excel shows it in the number format *number_format*.
+
+    A negative number that its section shows without its minus sign is written as General,
+    unless the section has a minus sign of its own, as the second section of 0.00;-0.00 does.
+    """
+    chosen = _section(value, number_format.split(";"))
+    match = None if chosen is None else _DIGITS.fullmatch(chosen[0])
+    if chosen is None or match is None:
+        return _general(value)
+    signed = chosen[1]
+    before, after = _text_around(match["before"]), _text_around(match["after"])
+    if value < 0 and not signed and "-" not in before + after:
         return _general(value)
     decimals = len(match["decimals"] or "")
     group = "," if match["group"] else ""
@@ -198,13 +214,18 @@ def _formatted(value: Decimal, number_format: str) -> str:
         else:
             number = format(abs(value), f"{group}.{decimals}f")
     # Excel shows the minus sign before the text around the number, as in -€ 1.50.
-    shown = f"{_text_around(match['before'])}{number}{_text_around(match['after'])}".strip()
-    return f"-{shown}" if value < 0 else shown
+    shown = f"{before}{number}{after}".strip()
+    return f"-{shown}" if value < 0 and signed else shown
 
 
 def _text_around(text: str) -> str:
-    """What *text*, around a number in its format, shows: its currency symbols and spaces."""
-    return _SYMBOL.sub(lambda match: match["symbol"] or "", text).replace("\\ ", " ")
+    """What *text*, around a number in its format, shows: its currency symbols, spaces and
+    minus signs."""
+    return (
+        _SYMBOL.sub(lambda match: match["symbol"] or "", text)
+        .replace("\\ ", " ")
+        .replace("\\-", "-")
+    )
 
 
 def _rounded(value: datetime.timedelta, decimals: int) -> datetime.timedelta:
@@ -308,8 +329,10 @@ def _cells(sheet: ReadOnlyWorksheet) -> list[list[str]]:
         return []
     rows = [row for row, _column in shown]
     columns = [column for _row, column in shown]
+    # Found once: in the comprehension, they would be found again from every cell for each row.
+    first, last = min(columns), max(columns)
     return [
-        [shown.get((row, column), "") for column in range(min(columns), max(columns) + 1)]
+        [shown.get((row, column), "") for column in range(first, last + 1)]
         for row in range(min(rows), max(rows) + 1)
     ]
 
@@ -362,6 +385,37 @@ def _without_empty_cells(path: Path) -> Path | io.BytesIO:
     return copy
 
 
+class _StyleTables(Protocol):
+    """What openpyxl keeps, outside its API, of a workbook's styles as it reads them: each cell
+    style, the custom number formats, and the cell styles whose cells its worksheet reader reads
+    as dates, and of those, as durations."""
+
+    _cell_styles: Sequence[StyleArray]
+    _number_formats: Sequence[str]
+    _date_formats: set[int]
+    _timedelta_formats: set[int]
+
+
+def _read_durations(workbook: Workbook) -> None:
+    """Have openpyxl read the cells of *workbook* in each elapsed-time format as durations,
+    including those in a format such as [hhh]:mm, which it would read as dates or numbers."""
+    tables = cast("_StyleTables", workbook)
+    try:
+        styles, custom = tables._cell_styles, tables._number_formats
+        dates, durations = tables._date_formats, tables._timedelta_formats
+    except AttributeError:
+        # An openpyxl that keeps them otherwise is left to read such formats itself.
+        return
+    from openpyxl.styles.numbers import BUILTIN_FORMATS, BUILTIN_FORMATS_MAX_SIZE
+
+    # As openpyxl gives a cell's number_format.
+    formats = BUILTIN_FORMATS | dict(enumerate(custom, BUILTIN_FORMATS_MAX_SIZE))
+    for style, cell_style in enumerate(styles):
+        if _ELAPSED.search(formats.get(cell_style.numFmtId, "General").partition(";")[0]):
+            dates.add(style)
+            durations.add(style)
+
+
 def worksheets(excel_path: str) -> list[Worksheet]:
     """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
     workbook that conversion cannot read."""
@@ -392,6 +446,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
                 _without_empty_cells(path), read_only=True, data_only=True
             )
             try:
+                _read_durations(workbook)
                 return [
                     Worksheet(sheet.title, [], sheet.sheet_state, chart=True)
                     if isinstance(sheet, Chartsheet)
@@ -415,10 +470,13 @@ def worksheets(excel_path: str) -> list[Worksheet]:
 
 
 def _file_name(title: str, used: set[str]) -> str:
-    """A file name for the worksheet *title*, as docs/excel-and-csv.md describes, without the
-    whitespace and dots around it and not in *used*, ignoring case; it is added to *used*. A
+    """A file name in NFC for the worksheet *title*, as docs/excel-and-csv.md describes, without
+    the whitespace and dots around it and not in *used*, ignoring case; it is added to *used*. A
     device name that Windows reserves, such as CON, gets _ after it, before any dot."""
-    name = re.sub(r"^[\s.]+|[\s.]+$", "", _UNSAFE.sub("_", title))
+    # In NFC, as Git on macOS commits a file name. Two names that macOS takes for one are then
+    # the same here, and the second is numbered.
+    name = unicodedata.normalize("NFC", title)
+    name = re.sub(r"^[\s.]+|[\s.]+$", "", _UNSAFE.sub("_", name))
     name = re.sub(r"\s", "-", name) or "Sheet"
     stem, dot, rest = name.partition(".")
     # Such a name, such as NUL, would swallow the file on Windows.

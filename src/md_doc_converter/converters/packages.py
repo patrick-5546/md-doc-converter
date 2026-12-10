@@ -14,6 +14,8 @@ MAX_EXPANDED_SIZE = 1024 * MIB
 # Office saves a document encrypted with a password or by rights management, and the 97-2003
 # formats (.doc, .xls), as an OLE compound file, which starts with this signature.
 _COMPOUND_FILE = bytes.fromhex("d0cf11e0a1b11ae1")
+# The flag of an encrypted ZIP member, as a ZIP tool can write one.
+_ENCRYPTED = 0x1
 
 
 def _error(module: str, name: str) -> tuple[type[Exception], ...]:
@@ -64,7 +66,11 @@ class Reader:
 
     def pieces(self, entry: zipfile.ZipInfo, size: int = MIB) -> Iterator[bytes]:
         """The bytes of the member *entry*, in pieces of at most *size* bytes; TooLarge as soon
-        as more than MAX_EXPANDED_SIZE bytes of the package are read."""
+        as more than MAX_EXPANDED_SIZE bytes of the package are read, and a BadZipFile that
+        names an encrypted member, as for other damage."""
+        # zipfile raises RuntimeError for an encrypted member that it is given no password for.
+        if entry.flag_bits & _ENCRYPTED:
+            raise zipfile.BadZipFile(f"{entry.filename} is encrypted")
         with self._archive.open(entry) as stream:
             while piece := _read(stream, entry, size):
                 self._expanded += len(piece)

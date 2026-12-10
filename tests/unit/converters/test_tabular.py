@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import warnings
 import zipfile
@@ -32,7 +33,7 @@ from md_doc_converter.converters import excel as excel_to_csv
 from md_doc_converter.converters import packages
 from md_doc_converter.markdown.document import READER
 from md_doc_converter.markdown.tables import literal_cell, table_row
-from tests.support.packages import damage
+from tests.support.packages import damage, encrypt
 
 # The tables must read the same with a GFM reader and with the renderer's.
 READERS = [pytest.param("gfm+raw_html", id="gfm"), pytest.param(READER, id="renderer")]
@@ -441,6 +442,20 @@ def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path
     assert values_csv(tmp_path, currencies) == [text for *_, text in currencies]
 
 
+def test_a_minus_sign_in_a_format_is_written_with_its_number(tmp_path: Path) -> None:
+    signs = [
+        # Excel's own formats for euros that show negative numbers in red.
+        (-1234.5, "[$€-2]\\ #,##0.00;[Red]\\-[$€-2]\\ #,##0.00", "-€ 1,234.50"),
+        (-1234.5, "#,##0.00 [$€-1];[Red]-#,##0.00 [$€-1]", "-1,234.50 €"),
+        (-1.5, "0.00;0.00-", "1.50-"),
+        (-1.5, "[<0]-0.00;0.00", "-1.50"),
+        # A section that shows a number's own minus sign shows its own as well.
+        (1.5, "-0.00", "-1.50"),
+        (-1.5, "-0.00", "--1.50"),
+    ]
+    assert values_csv(tmp_path, signs) == [text for *_, text in signs]
+
+
 def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
     conditional = [
         (0.5, "[<1]0.00;0", "0.50"),
@@ -475,6 +490,13 @@ def test_durations_are_written_as_excel_shows_them(tmp_path: Path) -> None:
         (hours, '[h]" hours"', "36:15"),
         (hours + datetime.timedelta(seconds=5), '[h]" hours"', "36:15:05"),
         (-datetime.timedelta(hours=1, minutes=30), "[h]:mm", "-1:30"),
+        # openpyxl takes a format with more than two letters in its brackets for a date's, or a
+        # number's.
+        (hours, "[hhh]:mm", "036:15"),
+        (datetime.timedelta(hours=12), "[hhh]:mm", "012:00"),
+        (datetime.timedelta(days=60, hours=12), "[hhh]:mm", "1452:00"),
+        (datetime.timedelta(minutes=90, seconds=5), "[mmm]:ss", "090:05"),
+        (datetime.timedelta(seconds=75), "[sss]", "075"),
     ]
     assert values_csv(tmp_path, durations) == [text for *_, text in durations]
 
@@ -579,6 +601,24 @@ def test_only_the_cells_that_a_worksheet_stores_are_read(
         .endswith("| Signal | Width |\n| --- | --- |\n| ready | 1 |\n")
     )
     assert shown.call_count < 10
+
+
+def test_a_worksheet_of_many_rows_is_read_in_seconds(tmp_path: Path) -> None:
+    # Finding the table's columns again for each row once took time in the square of the rows.
+    workbook = openpyxl.Workbook(write_only=True)
+    sheet = workbook.create_sheet("Long")
+    for row in range(50_000):
+        sheet.append([row])
+    source = tmp_path / "long.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    started = time.monotonic()
+    found = excel_to_csv.worksheets(str(source))
+    assert time.monotonic() - started < 5
+
+    rows = [[str(row)] for row in range(50_000)]
+    assert found == [excel_to_csv.Worksheet("Long", rows, "visible")]
 
 
 # Read in one piece, and in pieces of a few cells each, which no empty cell may span.
@@ -753,6 +793,28 @@ def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(
     )
 
 
+def test_worksheet_names_that_differ_only_in_normalization_become_two_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    composed = "R\u00e9sum\u00e9"
+    workbook = openpyxl.Workbook()
+    for index, title in enumerate([composed, unicodedata.normalize("NFD", composed)]):
+        sheet = workbook.active if index == 0 else workbook.create_sheet()
+        assert sheet is not None
+        sheet.title = title
+        sheet.append(["Value"])
+    source = tmp_path / "names.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-md", str(source)]) == 0
+
+    # In NFC, as Git on macOS commits them; macOS would take the two names for one.
+    names = [f"{composed}.md", f"{composed}-2.md"]
+    assert capsys.readouterr().out.splitlines() == [f"Written: {tmp_path / name}" for name in names]
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == sorted(names)
+
+
 def test_excel_to_md_dry_run_names_the_pages_beside_the_workbook(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -814,6 +876,19 @@ def test_a_workbook_whose_compressed_data_is_damaged_is_reported(
     with pytest.raises(
         SystemExit,
         match=rf"^{command}: error: not an Excel workbook: .*damaged\.xlsx \({reason}\)$",
+    ):
+        main([command, str(source), "-o", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+def test_a_workbook_with_an_encrypted_part_is_reported(tmp_path: Path, command: str) -> None:
+    source = save_workbook(tmp_path / "locked.xlsx")
+    encrypt(source, "xl/worksheets/sheet1.xml")
+    with pytest.raises(
+        SystemExit,
+        match=rf"^{command}: error: not an Excel workbook: .*locked\.xlsx "
+        r"\(xl/worksheets/sheet1\.xml is encrypted\)$",
     ):
         main([command, str(source), "-o", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()
@@ -954,6 +1029,24 @@ def test_csv_to_md_checks_every_page_before_writing_any(tmp_path: Path) -> None:
 
     assert not (tmp_path / "a.md").exists()
     assert (tmp_path / "b.csv").read_text(encoding="utf-8") == "Name\nvalue\n"
+
+
+if sys.platform == "linux":
+    # Linux tells a.csv from a.CSV.
+
+    def test_csv_to_md_refuses_two_files_that_would_become_one_page(tmp_path: Path) -> None:
+        for name in ("a.csv", "a.CSV"):
+            (tmp_path / name).write_text("Name\nvalue\n", encoding="utf-8")
+        first, second, page = (
+            re.escape(str(tmp_path / name)) for name in ("a.CSV", "a.csv", "a.md")
+        )
+
+        with pytest.raises(
+            SystemExit, match=f"^csv-to-md: error: {first} and {second} would both become {page}$"
+        ):
+            main(["csv-to-md", str(tmp_path)])
+
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["a.CSV", "a.csv"]
 
 
 @pytest.mark.parametrize(
