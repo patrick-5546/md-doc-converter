@@ -934,6 +934,52 @@ def test_a_numbered_heading_advances_only_its_own_list_level(convert: Converter)
     assert result == "7. First\n\n## Checks\n\nIntro\n\n8. Alpha\n\nOther list\n\n1. Beta\n"
 
 
+@pytest.mark.parametrize(
+    ("based_on", "titled", "text", "shown", "reason"),
+    [
+        pytest.param("Heading1", False, "", "", "has no text; omitted", id="empty"),
+        pytest.param("Heading7", False, "Deep", "Deep\n\n", "heading level 7", id="level-7"),
+        pytest.param(
+            "Heading6",
+            True,
+            "Deep",
+            "# Guide\n\nDeep\n\n",
+            "no Markdown level left",
+            id="level-6-under-a-title",
+        ),
+    ],
+)
+def test_a_numbered_heading_made_a_paragraph_still_advances_its_list(
+    based_on: str, titled: bool, text: str, shown: str, reason: str, convert: Converter
+) -> None:
+    result, _report, warnings = convert.reported(
+        [
+            *([paragraph("Guide", "Title")] if titled else []),
+            paragraph(text, "NumberedHeading"),
+            paragraph("Intro"),
+            numbered("Alpha"),
+            paragraph("Outro"),
+        ],
+        styles=(word_style("NumberedHeading", based_on=based_on, number="1"),),
+        extras={"word/numbering.xml": numbering_xml()},
+    )
+    # Word numbers the heading 7, and Alpha 8.
+    assert result == f"{shown}Intro\n\n8. Alpha\n\nOutro\n"
+    assert reason in warnings
+
+
+def test_an_empty_numbered_heading_between_two_items_splits_their_list(
+    convert: Converter,
+) -> None:
+    result, _stats = convert(
+        [numbered("Alpha"), paragraph("", "NumberedHeading"), numbered("Beta")],
+        styles=(word_style("NumberedHeading", based_on="Heading1", number="1"),),
+        extras={"word/numbering.xml": numbering_xml()},
+    )
+    # Word numbers the heading 8 between them.
+    assert result == "7. Alpha\n\n<!-- -->\n\n9. Beta\n"
+
+
 def test_backticks_backslashes_and_hashes_keep_their_text(convert: Converter, pandoc: str) -> None:
     texts = (
         "Use `uvm_info and `uvm_error.",

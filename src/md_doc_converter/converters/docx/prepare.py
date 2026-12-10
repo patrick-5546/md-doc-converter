@@ -76,6 +76,9 @@ _LIST_GAPS = "empty paragraph(s) inside a Word list omitted"
 LIST_MARKER = "DOCXTOMDLIST"
 # The text of the runs that mark each Word phonetic guide, a ruby, for the tree.
 RUBY_MARKER = "DOCXTOMDRUBY"
+# The text of each heading that has Pandoc count, in its Word list, a numbered heading made a
+# paragraph; the tree removes them.
+COUNTER_MARKER = "DOCXTOMDCOUNTER"
 IMPORTED_DOCUMENT = (
     "Word imported document (altChunk): not converted; omitted; save the document in Word"
 )
@@ -179,6 +182,7 @@ class PreparedDocument:
     # a list for the tree, which removes them all.
     list_marker: str = ""
     ruby_marker: str = ""
+    counter_marker: str = ""
 
 
 @dataclass
@@ -646,6 +650,7 @@ def _prepare_headings(
     number_of: Callable[[ET.Element], str | None],
     in_table: Callable[[ET.Element], bool],
     numbers: dict[ET.Element, int],
+    counted: dict[ET.Element, tuple[str, ET.Element]],
     report: TransformReport,
 ) -> tuple[list[ET.Element], ET.Element | None]:
     """Give each heading a "heading N" style at its final level, and make the rest paragraphs.
@@ -661,10 +666,34 @@ def _prepare_headings(
     A paragraph in Word's Title style before the first heading is the only level 1 heading,
     and every other heading, in a table too, moves down one level; a level 6 one, which has no
     level left, is a paragraph. Return the headings, and the title.
+
+    A heading keeps the numbering of the Word list that numbers it, so that Pandoc counts it
+    there, as Word does. One made a paragraph goes into *counted*, with the list's numId and
+    that numbering.
     """
     levels: dict[ET.Element, int] = {}
     title: ET.Element | None = None
     titled = False
+
+    def numbering(paragraph: ET.Element) -> tuple[str, ET.Element] | None:
+        """The numId of the Word list that numbers *paragraph*, and the numbering that keeps
+        its place there."""
+        if (number := number_of(paragraph)) is None:
+            return None
+        try:
+            return number, _ooxml.heading_numbering(paragraph, styles.definitions, number)
+        except ConversionError as error:
+            where = (
+                f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+            )
+            report.skipped_error("lists", error, where, "; heading numbering omitted")
+            return None
+
+    def make_paragraph(paragraph: ET.Element) -> None:
+        if (kept := numbering(paragraph)) is not None:
+            counted[paragraph] = kept
+        _make_plain_paragraph(paragraph)
+
     for paragraph in _ooxml.scoped_iter(root, WORD + "p"):
         where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
         if not titled and _is_title(paragraph, styles) and _shows_text(paragraph):
@@ -696,7 +725,7 @@ def _prepare_headings(
                 f"{where}: {error}; kept as a paragraph",
                 section="markdown" if "no Markdown equivalent" in reason else "word",
             )
-            _make_plain_paragraph(paragraph)
+            make_paragraph(paragraph)
             continue
         if level is None:
             continue
@@ -711,7 +740,7 @@ def _prepare_headings(
         if not _shows_text(paragraph):
             reason = _PICTURE_HEADING if _has_picture(paragraph) else _EMPTY_HEADING
             report.skipped("headings", reason, f"{where}: {reason}")
-            _make_plain_paragraph(paragraph)
+            make_paragraph(paragraph)
             continue
         levels[paragraph] = level
     body = [paragraph for paragraph in levels if paragraph is not title and not in_table(paragraph)]
@@ -734,7 +763,7 @@ def _prepare_headings(
                 moved += 1
                 continue
             del levels[paragraph]
-            _make_plain_paragraph(paragraph)
+            make_paragraph(paragraph)
             text = " ".join(_ooxml.paragraph_text(paragraph).split())
             report.skipped(
                 "title",
@@ -747,25 +776,15 @@ def _prepare_headings(
         else:
             report.applied("title")
     for paragraph, level in levels.items():
-        numbering = None
-        if (number := number_of(paragraph)) is not None:
-            try:
-                numbering = _ooxml.heading_numbering(paragraph, styles.definitions, number)
-            except ConversionError as error:
-                where = (
-                    f"paragraph {numbers[paragraph] + 1}"
-                    if paragraph in numbers
-                    else "the document"
-                )
-                report.skipped_error("lists", error, where, "; heading numbering omitted")
+        kept = numbering(paragraph)
         _set_style(paragraph, styles.style("paragraph", f"heading {level}"))
         properties = paragraph.find(WORD + "pPr")
         assert properties is not None
         for name in ("outlineLvl", "numPr"):
             for node in properties.findall(WORD + name):
                 properties.remove(node)
-        if numbering is not None:
-            properties.insert(1, numbering)
+        if kept is not None:
+            properties.insert(1, kept[1])
         report.applied("headings")
     return list(levels), title
 
@@ -1225,12 +1244,17 @@ def _prepare_images(
     return images
 
 
-def _join_split_lists(root: ET.Element, list_of: Callable[[ET.Element], str | None]) -> int:
+def _join_split_lists(
+    root: ET.Element,
+    list_of: Callable[[ET.Element], str | None],
+    listed: dict[ET.Element, str],
+) -> int:
     """Remove the empty paragraphs between two items of the same Word list; return how many.
 
     Word numbers a list on past them, but Pandoc ends a list at any paragraph that is not an
     item: the list begins again after one, and its next item loses its level. A paragraph that
-    holds a bookmark stays.
+    holds a bookmark stays, and so does a heading made a paragraph that *listed* says the list
+    numbers, which Word counts in it.
     """
     removed = 0
     for parent in list(root.iter()):
@@ -1249,6 +1273,7 @@ def _join_split_lists(root: ET.Element, list_of: Callable[[ET.Element], str | No
             elif (
                 current is not None
                 and child.tag == WORD + "p"
+                and listed.get(child) != current
                 and not _ooxml.shows_content(child)
                 and not any(node.tag == WORD + "bookmarkStart" for node in child.iter())
             ):
@@ -1266,6 +1291,7 @@ def _mark_list_content(
     levels: dict[tuple[str, str], _ooxml.ListLevel],
     list_of: Callable[[ET.Element], str | None],
     boxed: Collection[ET.Element],
+    listed: dict[ET.Element, str],
     marker: str,
     numbers: dict[ET.Element, int],
     report: TransformReport,
@@ -1284,7 +1310,9 @@ def _mark_list_content(
     outside the list, which ends there in the Markdown. It is reported, to indent in Word, if
     the item after it is nested, deeper than the outermost open item, which the new list has
     at its top level; after an item at the outermost level, as after a note between steps,
-    the Markdown shows what Word does.
+    the Markdown shows what Word does. A heading made a paragraph that *listed* says the open
+    items' list numbers ends the list too, unreported: Word counts it in the list, which
+    Markdown cannot show, so the items after it start a new list that keeps Word's numbers.
     The paragraphs of text boxes, which follow their paragraph, are not between the items of
     a list.
 
@@ -1346,6 +1374,10 @@ def _mark_list_content(
         depth = len(stack)
         for block in region:
             if not stack:
+                steps.append((block, "BX"))
+                continue
+            if listed.get(block) in {open_item.number for open_item in stack}:
+                stack.clear()
                 steps.append((block, "BX"))
                 continue
             if block.tag == WORD + "p" and not _ooxml.shows_content(block):
@@ -1794,6 +1826,30 @@ def _probe_bookmarks(root: ET.Element, names: list[str], probe: str) -> None:
     body.insert(last, paragraph)
 
 
+def _add_counters(
+    root: ET.Element,
+    counted: dict[ET.Element, tuple[str, ET.Element]],
+    styles: _Styles,
+    marker: str,
+) -> None:
+    """Put a heading of *marker* before each numbered heading made a paragraph, with its
+    numbering, for Pandoc to count in its Word list; the tree removes them."""
+    if not counted:
+        return
+    parents = {child: parent for parent in root.iter() for child in parent}
+    style = styles.style("paragraph", "heading 1")
+    for paragraph, (_number, numbering) in counted.items():
+        parent = parents.get(paragraph)
+        if parent is None:
+            continue
+        counter = ET.Element(WORD + "p")
+        properties = ET.SubElement(counter, WORD + "pPr")
+        ET.SubElement(properties, WORD + "pStyle", {WORD + "val": style})
+        properties.append(numbering)
+        counter.append(_ooxml.word_run(marker))
+        parent.insert(list(parent).index(paragraph), counter)
+
+
 def _plain_layout(root: ET.Element, styles: _Styles) -> None:
     """Keep paragraphs where they are, as paragraphs: Pandoc takes a caption into the table or
     picture beside it, and reads a paragraph indented more than its style as a block quote."""
@@ -1979,10 +2035,15 @@ def prepare_document(
         """Whether *paragraph* is an item of a Word list, as Pandoc reads it."""
         return list_of(paragraph) is not None
 
+    counted: dict[ET.Element, tuple[str, ET.Element]] = {}
     headings: list[ET.Element] = []
     title: ET.Element | None = None
     with transform(report, "headings"):
-        headings, title = _prepare_headings(root, styles, number_of, in_table, numbers, report)
+        headings, title = _prepare_headings(
+            root, styles, number_of, in_table, numbers, counted, report
+        )
+    # The list that numbers each heading made a paragraph.
+    listed = {paragraph: number for paragraph, (number, _numbering) in counted.items()}
     with transform(report, "code"):
         bodies = [*root.findall(WORD + "body"), *(note for text in texts[1:] for note in text)]
         for body in bodies:
@@ -1993,11 +2054,15 @@ def prepare_document(
         for part in notes:
             _choose_note_pictures(part, package, numbers, report)
     with transform(report, "lists"):
-        report.applied("lists", _LIST_GAPS, sum(_join_split_lists(text, list_of) for text in texts))
+        report.applied(
+            "lists", _LIST_GAPS, sum(_join_split_lists(text, list_of, listed) for text in texts)
+        )
     # Set before marking, so that the tree removes every marker even if marking fails.
     list_marker = LIST_MARKER + uuid.uuid4().hex.upper()
     with transform(report, "lists"):
-        _mark_list_content(root, styles, levels, list_of, boxed, list_marker, numbers, report)
+        _mark_list_content(
+            root, styles, levels, list_of, boxed, listed, list_marker, numbers, report
+        )
     _report_drifted_bookmarks(root, report)
     kept_bookmarks: set[str] = set()
     bookmarks = [
@@ -2009,6 +2074,8 @@ def prepare_document(
     for text in texts:
         _plain_layout(text, styles)
     # Last, so that no step reads the markers as the document's text.
+    counter_marker = COUNTER_MARKER + uuid.uuid4().hex.upper()
+    _add_counters(root, counted, styles, counter_marker)
     ruby_marker = RUBY_MARKER + uuid.uuid4().hex.upper()
     for text in texts:
         _mark_ruby(text, ruby_marker)
@@ -2035,4 +2102,6 @@ def prepare_document(
         )
     prepared = work / "prepared.docx"
     _write_package(package, prepared, modified)
-    return PreparedDocument(prepared, images, probe, bookmarks, list_marker, ruby_marker)
+    return PreparedDocument(
+        prepared, images, probe, bookmarks, list_marker, ruby_marker, counter_marker
+    )

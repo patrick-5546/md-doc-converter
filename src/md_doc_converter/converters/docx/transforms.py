@@ -88,6 +88,20 @@ def plain_arrows(blocks: list[JSONValue], report: TransformReport) -> None:
 _RUBY_HTML = {"B": "<ruby>", "G": "<rp>(</rp><rt>", "E": "</rt><rp>)</rp></ruby>"}
 
 
+def drop_counters(blocks: list[JSONValue], marker: str) -> None:
+    """Remove the headings of *marker*, which the preparation adds so that Pandoc counts each
+    numbered Word heading made a paragraph in its list."""
+    if not marker:
+        return
+
+    def block(element: Element) -> list[Element]:
+        if element["t"] == "Header" and _tree.stringify(_tree.items(element["c"])[2]) == marker:
+            return []
+        return [element]
+
+    _tree.rewrite(blocks, block=block)
+
+
 def write_ruby(blocks: list[JSONValue], marker: str) -> None:
     """Write each Word phonetic guide marked with *marker* as HTML ruby; in a code block, which
     holds no HTML, its guide is in parentheses."""
