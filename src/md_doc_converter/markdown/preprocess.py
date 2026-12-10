@@ -1003,24 +1003,33 @@ def repository_root(source: Path) -> Path | None:
     )
 
 
-def image_root(source: Path, repository: Path | None) -> Path:
-    """The folder whose image files rendering *source* may embed.
+def image_roots(source: Path, repository: Path | None) -> tuple[Path, ...]:
+    """The folders whose image files rendering *source* may embed.
 
     That is *repository*, the Git work tree that holds *source*, or else the folder that holds
     it: a file's folder, or a folder's parent, which holds the folder's title page and the images
-    that docx-to-md writes beside it.
+    that docx-to-md writes beside it. A folder's own images are inside it, wherever a symbolic
+    link to it leads, so the folder is a second root where it leads out of the first.
     """
-    return (source.parent if repository is None else repository).resolve()
+    if repository is not None:
+        return (repository.resolve(),)
+    holder = source.parent.resolve()
+    folder = source.resolve()
+    if source.is_dir() and not folder.is_relative_to(holder):
+        return holder, folder
+    return (holder,)
 
 
 class ImageEmbedder:
-    """Embeds the image files that documents show as data URIs, if they are inside *root*.
+    """Embeds the image files that documents show as data URIs, if they are inside *root* or
+    one of the other *roots*.
 
     Rendering runs Pandoc in its sandbox, which reads no file and fetches no URL that a document
-    names, so a document from elsewhere cannot copy files from outside *root*, such as ~/.ssh,
-    into the HTML or PDF, nor tell its author where it was rendered. With *download*, images
-    shown by http(s) URL are downloaded and embedded too. Any other image stays a reference,
-    reported once: the HTML loads it when it is opened, and the PDF is printed without it.
+    names, so a document from elsewhere cannot copy files from outside the roots, such as
+    ~/.ssh, into the HTML or PDF, nor tell its author where it was rendered. With *download*,
+    images shown by http(s) URL are downloaded and embedded too. Any other image stays a
+    reference, reported once: the HTML loads it when it is opened, and the PDF is printed
+    without it.
 
     Pandoc reads large data URIs slowly and in a lot of memory (over 5 GB for 30 MB of images),
     so each data URI holds a short placeholder instead of the image's data, one per distinct
@@ -1028,8 +1037,11 @@ class ImageEmbedder:
     embed_images() puts in the HTML that Pandoc writes.
     """
 
-    def __init__(self, root: Path, *, download: bool = False) -> None:
+    def __init__(self, root: Path, *roots: Path, download: bool = False) -> None:
+        # Messages name *root*. The other roots of image_roots are inside it, as the input
+        # names them.
         self.root = root.resolve()
+        self.roots = (self.root, *(other.resolve() for other in roots))
         self.download = download
         self.unembedded: set[str] = set()
         self.images: dict[str, str] = {}
@@ -1070,13 +1082,13 @@ class ImageEmbedder:
             return self._download(target)
         local = file_paths.file_path(url.path)
         # Windows would connect to the computer of another share just to look at a path on it.
-        if file_paths.elsewhere(local, str(self.root)):
+        if all(file_paths.elsewhere(local, str(root)) for root in self.roots):
             return self._left(target, f"it is outside {self.root}")
         try:
             path = Path(local).resolve(strict=True)
         except OSError, RuntimeError:
             return self._left(target, None)  # warn_broken_images names a missing image.
-        if not path.is_relative_to(self.root):
+        if not any(path.is_relative_to(root) for root in self.roots):
             return self._left(target, f"it is outside {self.root}")
         if not path.is_file():
             return self._left(target, "it is not a file")
@@ -1128,7 +1140,7 @@ def prepare_markdown(
 
     Report, with --verbose, what changed. *respect_gitignore* skips what Git ignores in a folder.
     A path that starts with / is read from repository_root(source), in a Git repository. The
-    images in image_root are embedded, and with *download_images*, those shown by http(s) URL;
+    images in image_roots are embedded, and with *download_images*, those shown by http(s) URL;
     see ImageEmbedder.
     """
     # Links name pages as their folders list them, as GitHub reads them, whatever case the input
@@ -1137,7 +1149,7 @@ def prepare_markdown(
     # Per-transform change counts, shared across every file processed.
     stats: dict[str, Counter[str]] = defaultdict(Counter)
     repository = repository_root(source)
-    embed = ImageEmbedder(image_root(source, repository), download=download_images)
+    embed = ImageEmbedder(*image_roots(source, repository), download=download_images)
     if source.is_dir():
         # Each file is preprocessed during collection.
         document = collect_directory(
