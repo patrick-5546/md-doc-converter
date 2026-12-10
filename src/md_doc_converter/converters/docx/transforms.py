@@ -458,21 +458,30 @@ def _outside_tables(blocks: list[JSONValue]) -> Iterator[Element]:
 
 
 def escape_note_colons(blocks: list[JSONValue]) -> None:
-    """Keep a paragraph starting with a note and a colon from becoming a note definition in
-    Pandoc's GFM writer (https://github.com/jgm/pandoc/issues/12221)."""
+    """Keep a line that starts with a note and a colon, at the start of a paragraph or after a
+    line break, from becoming a note definition.
+
+    Pandoc's GFM writer writes such a line as a definition
+    (https://github.com/jgm/pandoc/issues/12221), and so would the placeholders that stand for
+    the notes until the Markdown is written.
+    """
     for element in _outside_tables(blocks):
         if element["t"] not in {"Para", "Plain"}:
             continue
         inlines = _tree.items(element["c"])
-        start = next(
-            (i for i, item in enumerate(inlines) if _tree.tag(item) != "Space"), len(inlines)
-        )
-        if start + 1 >= len(inlines) or _tree.tag(inlines[start]) != "Note":
-            continue
-        following = _tree.node(inlines[start + 1])
-        if following["t"] == "Str" and (text := _tree.text(following["c"])).startswith(":"):
-            rest = [_tree.string(text[1:])] if text[1:] else []
-            inlines[start + 1 : start + 2] = [_tree.raw_inline("gfm", r"\:"), *rest]
+        breaks = [
+            index + 1 for index, value in enumerate(inlines) if _tree.tag(value) == "LineBreak"
+        ]
+        # From the last line, so that an escape leaves the earlier lines' positions as they are.
+        for start in reversed([0, *breaks]):
+            while start < len(inlines) and _tree.tag(inlines[start]) == "Space":
+                start += 1
+            if start + 1 >= len(inlines) or _tree.tag(inlines[start]) != "Note":
+                continue
+            following = _tree.node(inlines[start + 1])
+            if following["t"] == "Str" and (text := _tree.text(following["c"])).startswith(":"):
+                rest = [_tree.string(text[1:])] if text[1:] else []
+                inlines[start + 1 : start + 2] = [_tree.raw_inline("gfm", r"\:"), *rest]
 
 
 def escape_rules_and_underlines(blocks: list[JSONValue]) -> None:

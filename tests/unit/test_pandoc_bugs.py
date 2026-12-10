@@ -294,10 +294,16 @@ def test_docx_reader_keeps_the_text_of_direction_and_ruby_elements(
 
 
 @bug(12221)
-def test_gfm_writer_keeps_a_paragraph_starting_with_a_note_and_a_colon(pandoc: str) -> None:
+@pytest.mark.parametrize(
+    "lead",
+    [pytest.param([], id="paragraph"), pytest.param([string("Term"), LINE_BREAK], id="line")],
+)
+def test_gfm_writer_keeps_a_line_starting_with_a_note_and_a_colon(
+    pandoc: str, lead: list[JSONValue]
+) -> None:
     """transforms.escape_note_colons works around this."""
     note: JSONValue = {"t": "Note", "c": [paragraph(string("Footnote"))]}
-    body = paragraph(note, string(":"), SPACE, string("Paragraph"))
+    body = paragraph(*lead, note, string(":"), SPACE, string("Paragraph"))
     assert read(pandoc, gfm(pandoc, body)) == [body]
 
 
