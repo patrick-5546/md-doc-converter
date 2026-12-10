@@ -53,8 +53,7 @@ tell how each part works.
   only `--verbose` shows. A missing program, such as LibreOffice, gets one
   `report.warn` with no kind, which the summary does not count.
 - **Packaged files:** adding, renaming or removing a file in `assets/` also
-  changes `ASSETS` in `tests/unit/test_package.py` and the wheel check in
-  `.github/workflows/ci.yml`.
+  changes `ASSETS` in `tests/unit/test_package.py`.
 - **Programs:** run each program, such as Pandoc, Node.js or Git, by the path
   that `executables.py` finds on `PATH`, never by its bare name, which Windows
   would look for in the current folder first. Lua filters get the paths they
