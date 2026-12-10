@@ -14,7 +14,7 @@ from md_doc_converter.converters.docx import media as _media
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tree as _tree
-from md_doc_converter.converters.docx.diagnostics import TransformReport
+from md_doc_converter.converters.docx.diagnostics import TransformReport, transform
 from md_doc_converter.converters.docx.models import (
     ConversionError,
     TableRendering,
@@ -847,48 +847,57 @@ def render_tables(
         _tree.element("Div", [_tree.attributes(f"{_TABLE_ID}{index}"), [table]])
         for index, table in enumerate(found)
     ]
-    written = _tree.write(
-        _tree.document(wrapped, api), pandoc, "html5+empty_paragraphs", "Rendering Word tables"
-    )
-    holders = {node.get("id", ""): node for node in _reference.parse_html(written).iter("div")}
+    renderings: dict[int, TableRendering] = {}
+    with transform(report, "tables"):
+        written = _tree.write(
+            _tree.document(wrapped, api), pandoc, "html5+empty_paragraphs", "Rendering Word tables"
+        )
+        holders = {node.get("id", ""): node for node in _reference.parse_html(written).iter("div")}
+        for number in range(1, len(found) + 1):
+            counts.tables += 1
+            holder = holders.get(f"{_TABLE_ID}{number - 1}")
+            try:
+                if holder is None or (source := holder.find("table")) is None:
+                    raise ConversionError("Pandoc wrote no HTML for the table")
+                renderings[number] = render_source_table(source, notes)
+            except (ConversionError, ValueError, RecursionError) as error:
+                report.skipped_error(
+                    "tables", error, f"table {number}", "; written as Pandoc writes it"
+                )
+
     lettered = 0
     for number, table in enumerate(found, 1):
-        counts.tables += 1
-        holder = holders.get(f"{_TABLE_ID}{number - 1}")
-        source = None if holder is None else holder.find("table")
-        try:
-            if source is None:
-                raise ConversionError("Pandoc wrote no HTML for the table")
-            rendered = render_source_table(source, notes)
-        except (ConversionError, ValueError, RecursionError) as error:
-            report.skipped_error(
-                "tables", error, f"table {number}", "; written as Pandoc writes it"
-            )
+        rendered = renderings.get(number)
+        if rendered is None:
             for spec in _tree.items(_tree.items(table["c"])[2]):
                 _tree.items(spec)[1] = _tree.element("ColWidthDefault")
-            continue
-        value = rendered.text.rstrip("\n")
-        if rendered.markdown:
+            if notes is None or not any(
+                node["t"] == "Str" and notes.search(_tree.text(node["c"]))
+                for node in _tree.walk(table)
+            ):
+                continue
+            # Ask the writer rather than guessing which tables it will write as raw HTML.
+            value = _tree.write(
+                _tree.document([table], api), pandoc, _tree.gfm_writer(math), "Writing a Word table"
+            ).rstrip("\n")
+            kept = (
+                tuple((match[0], int(match[1])) for match in notes.finditer(value))
+                if value.startswith("<table")
+                else ()
+            )
+        else:
+            value, kept = rendered.text.rstrip("\n"), rendered.notes
+            report.applied("lists", "empty Word list item(s) omitted", rendered.omitted)
+        if rendered is not None and rendered.markdown:
             # GFM ends a cell at any pipe without a backslash before it, even in an
             # equation; the rows follow the caption, if any.
             rows = value.rsplit("\n\n", 1)[-1]
             for placeholder in set(re.findall(re.escape(token) + r"M\d+X", rows)):
                 written = counts.placeholders[placeholder]
                 counts.placeholders[placeholder] = written.replace("|", r"\|")
-        labels: list[tuple[int, str]] = []
-        for placeholder, note in rendered.notes:
-            label = _letter(lettered)
-            lettered += 1
-            labels.append((note, label))
-            value = value.replace(placeholder, f"<sup>{label}</sup>")
-        table.clear()
-        # Either is GFM: a pipe table, or HTML with paragraphs of Markdown in it.
-        table.update(_tree.raw_block("gfm", value))
-        report.applied("lists", "empty Word list item(s) omitted", rendered.omitted)
-        if rendered.markdown:
             counts.multiline_tables += "<br>" in value
             report.applied("tables", "Markdown")
-        else:
+        elif rendered is not None:
             counts.html_tables += 1
             report.warn(
                 f"Table {number} remains HTML: {rendered.reason}",
@@ -896,12 +905,20 @@ def render_tables(
                 section="markdown",
             )
             report.applied("tables", "HTML")
-            for note, label in labels:
-                report.warn(
-                    f"Table {number} remains HTML: footnote {note} written after it, as {label}",
-                    kind=NOTE_AFTER_TABLE,
-                    section="markdown",
-                )
-            if labels:
-                counts.notes_after.append((table, tuple(labels)))
+        labels: list[tuple[int, str]] = []
+        for placeholder, note in kept:
+            label = _letter(lettered)
+            lettered += 1
+            labels.append((note, label))
+            value = value.replace(placeholder, f"<sup>{label}</sup>")
+            report.warn(
+                f"Table {number} remains HTML: footnote {note} written after it, as {label}",
+                kind=NOTE_AFTER_TABLE,
+                section="markdown",
+            )
+        table.clear()
+        # Either is GFM: a pipe table, or HTML with paragraphs of Markdown in it.
+        table.update(_tree.raw_block("gfm", value))
+        if labels:
+            counts.notes_after.append((table, tuple(labels)))
     return counts

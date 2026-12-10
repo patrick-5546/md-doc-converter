@@ -4,7 +4,7 @@ Pandoc reads Word well, but not everything as docx-to-md converts it. The copy s
 document with every change accepted, keeps the text that fields and text boxes show, drops
 hidden text, and says in terms Pandoc reads which paragraphs are headings, code and plain
 text, and which image file each picture shows. The footnotes and endnotes get the same steps,
-except those for headings, text boxes, bookmarks, the pictures' files and the content between
+except those for headings, text boxes, the pictures' files and the content between
 list items. The source document is never changed.
 """
 
@@ -108,6 +108,7 @@ _NOTE_REFERENCES = {
 _CAPTION_STYLES = frozenset({"caption", "table caption", "image caption"})
 _CODE_BLOCK_STYLE = "Source Code"
 _CODE_STYLE = "Verbatim Char"
+_CODE_SPAN_BREAKS = frozenset({WORD + "br", WORD + "cr", *_NOTE_REFERENCES.values()})
 # A paragraph holding any of these is not a code line: they are converted on their own.
 _NOT_CODE = frozenset(
     {
@@ -115,6 +116,7 @@ _NOT_CODE = frozenset(
         WORD + "fldChar",
         WORD + "fldSimple",
         WORD + "instrText",
+        *_NOTE_REFERENCES.values(),
         *IMAGE_CONTAINERS,
         "{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath",
     }
@@ -192,7 +194,7 @@ class _Part:
     relationships: ET.Element
 
 
-def _read_notes(package: WordPackage) -> list[_Part]:
+def _read_notes(package: WordPackage, report: TransformReport) -> list[_Part]:
     """The parts of Word's footnotes and endnotes. One that cannot be read, such as one nested
     too deeply, stays as it is, for Pandoc to read if it can."""
     notes: list[_Part] = []
@@ -201,14 +203,20 @@ def _read_notes(package: WordPackage) -> list[_Part]:
             continue
         relationships_part = relationships_part_of(name)
         relationships = package.parts.get(relationships_part)
+        reading = name
         try:
             root = _ooxml.read_xml(name, package.parts[name])
+            reading = relationships_part
             links = (
                 ET.Element(_ooxml.PACKAGE_REL + "Relationships")
                 if relationships is None
                 else _ooxml.read_xml(relationships_part, relationships)
             )
-        except ET.ParseError:
+        except ET.ParseError as error:
+            report.warn(
+                f"Could not prepare {reading}: {error}; left for Pandoc to read",
+                kind="Word notes could not be prepared; left for Pandoc to read",
+            )
             continue
         notes.append(_Part(name, root, links))
     return notes
@@ -802,12 +810,12 @@ def _split_code_edges(run: ET.Element, parent: ET.Element) -> None:
         parent.insert(position if edge == 0 else position + 1, outer)
 
 
-def _split_at_breaks(run: ET.Element, parent: ET.Element) -> None:
-    """Give each line break in *run* a run of its own, so that no code span crosses one."""
+def _split_code_run(run: ET.Element, parent: ET.Element) -> None:
+    """Give each line break or note reference its own run outside the inline code."""
     properties = run.find(WORD + "rPr")
     pieces: list[list[ET.Element]] = [[]]
     for child in run:
-        if child.tag in {WORD + "br", WORD + "cr"}:
+        if child.tag in _CODE_SPAN_BREAKS:
             pieces.extend([[child], []])
         elif child.tag != WORD + "rPr":
             pieces[-1].append(child)
@@ -845,10 +853,10 @@ def _code_spans(
         for child in list(container):
             if (
                 child.tag == WORD + "r"
-                and (child.find(WORD + "br") is not None or child.find(WORD + "cr") is not None)
+                and any(node.tag in _CODE_SPAN_BREAKS for node in child)
                 and properties.monospace(child.find(WORD + "rPr"), paragraph)
             ):
-                _split_at_breaks(child, container)
+                _split_code_run(child, container)
         for child in list(container):
             if child.tag in _TRANSPARENT:
                 continue
@@ -1532,19 +1540,10 @@ def _retarget_links(
             link.attrib.pop(WORD + "anchor")
 
 
-def _prepare_links(
-    root: ET.Element,
-    relationships: ET.Element,
-    paths: ConversionPaths,
-    report: TransformReport,
-) -> list[str]:
-    """Keep each bookmark once, and give each hyperlink a target Pandoc reads as Word means it.
-
-    Return the names of the bookmarks kept, in document order.
-    """
+def _prepare_bookmarks(root: ET.Element, seen: set[str], report: TransformReport) -> list[str]:
+    """Keep each bookmark once across parts; return the names kept in this part, in order."""
     parents = {child: parent for parent in root.iter() for child in parent}
     kept: list[str] = []
-    seen: set[str] = set()
     scope = set(_ooxml.scoped_iter(root))
     for bookmark in list(root.iter(WORD + "bookmarkStart")):
         name = bookmark.get(WORD + "name", "")
@@ -1565,6 +1564,18 @@ def _prepare_links(
             kept.append(name)
     for node in list(root.iter(WORD + "bookmarkEnd")):
         parents[node].remove(node)
+    return kept
+
+
+def _prepare_links(
+    root: ET.Element,
+    relationships: ET.Element,
+    paths: ConversionPaths,
+    bookmarks: set[str],
+    report: TransformReport,
+) -> None:
+    """Give each hyperlink a target Pandoc reads as Word means it."""
+    parents = {child: parent for parent in root.iter() for child in parent}
     _retarget_links(root, relationships, paths, report)
     relations = {node.get("Id", ""): node for node in relationships}
     for link in list(root.iter(WORD + "hyperlink")):
@@ -1580,7 +1591,7 @@ def _prepare_links(
             if not parsed.path and not parsed.scheme and not parsed.netloc
             else ""
         )
-        if local and local not in seen:
+        if local and local not in bookmarks:
             _unwrap(link, parents)
             report.skipped(
                 "links",
@@ -1606,7 +1617,6 @@ def _prepare_links(
                 "Word hyperlink nested in another hyperlink; its text stays in the outer link",
                 "hyperlink nested in another hyperlink; its text stays in the outer link",
             )
-    return kept
 
 
 def _paragraph_numbers(
@@ -1852,7 +1862,7 @@ def prepare_document(
     """Write the prepared copy of *package* to *work*; the report says what changed."""
     root = copy.deepcopy(package.root)
     relationships = copy.deepcopy(package.relationships)
-    notes = _read_notes(package)
+    notes = _read_notes(package, report)
     parts = [_Part(package.document_part, root, relationships), *notes]
     texts = [part.root for part in parts]
     styles = _Styles(package.styles)
@@ -1872,15 +1882,13 @@ def prepare_document(
             report.applied("fields", "table-of-contents page number(s) dropped", pages)
     for part in parts:
         _unlink_targetless_links(part.root, part.relationships, report)
-    bookmarks = {node.get(WORD + "name", "") for node in root.iter(WORD + "bookmarkStart")} - {""}
-    # A cross-reference in a note can also lead to a bookmark in a note.
-    noted = bookmarks | {
+    known = {
         name
-        for text in texts[1:]
+        for text in texts
         for node in text.iter(WORD + "bookmarkStart")
         if (name := node.get(WORD + "name", ""))
     }
-    for text, known in [(root, bookmarks), *((text, noted) for text in texts[1:])]:
+    for text in texts:
         for name in _ooxml.unlink_missing_references(text, known):
             report.skipped(
                 "links",
@@ -1989,9 +1997,12 @@ def prepare_document(
     with transform(report, "lists"):
         _mark_list_content(root, styles, levels, list_of, boxed, list_marker, numbers, report)
     _report_drifted_bookmarks(root, report)
-    bookmarks = _prepare_links(root, relationships, paths, report)
-    for part in notes:
-        _retarget_links(part.root, part.relationships, paths, report)
+    kept_bookmarks: set[str] = set()
+    bookmarks = [
+        name for text in texts for name in _prepare_bookmarks(text, kept_bookmarks, report)
+    ]
+    for part in parts:
+        _prepare_links(part.root, part.relationships, paths, kept_bookmarks, report)
     _keep_metadata_in_body(root, styles, numbered, title)
     for text in texts:
         _plain_layout(text, styles)

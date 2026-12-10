@@ -293,6 +293,14 @@ def test_docx_reader_keeps_the_text_of_direction_and_ruby_elements(
     assert [part for part in shown if part in kept] == shown
 
 
+@bug(12221)
+def test_gfm_writer_keeps_a_paragraph_starting_with_a_note_and_a_colon(pandoc: str) -> None:
+    """transforms.escape_note_colons works around this."""
+    note: JSONValue = {"t": "Note", "c": [paragraph(string("Footnote"))]}
+    body = paragraph(note, string(":"), SPACE, string("Paragraph"))
+    assert read(pandoc, gfm(pandoc, body)) == [body]
+
+
 @bug(12158)
 def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> None:
     """transforms.keep_heading_note_breaks works around this."""
