@@ -848,13 +848,14 @@ def render_tables(
         for index, table in enumerate(found)
     ]
     renderings: dict[int, TableRendering] = {}
+    # Every table reaches the Markdown, even when Pandoc's HTML of them cannot be read.
+    counts.tables += len(found)
     with transform(report, "tables"):
         written = _tree.write(
             _tree.document(wrapped, api), pandoc, "html5+empty_paragraphs", "Rendering Word tables"
         )
         holders = {node.get("id", ""): node for node in _reference.parse_html(written).iter("div")}
         for number in range(1, len(found) + 1):
-            counts.tables += 1
             holder = holders.get(f"{_TABLE_ID}{number - 1}")
             try:
                 if holder is None or (source := holder.find("table")) is None:
