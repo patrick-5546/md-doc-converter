@@ -1007,6 +1007,7 @@ def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
 
     def export() -> None:
         try:
+            # LibreOffice's warnings on success (such as a missing Java runtime) are not shown.
             _reference.run_command(
                 [*command, *map(str, batch)], "EMF-to-PDF conversion", quiet=True
             )
