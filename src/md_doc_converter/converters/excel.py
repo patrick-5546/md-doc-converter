@@ -35,8 +35,8 @@ if TYPE_CHECKING:
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
-# Text around a number in its format: brackets and spaces, also after a backslash.
-_AROUND = r"(?:\[[^\]]*\]|\\? )*"
+# Text around a number in its format: brackets, spaces and minus signs, also after a backslash.
+_AROUND = r"(?:\[[^\]]*\]|\\?[ -])*"
 # The number formats written as Excel shows them: digits with or without a thousands
 # separator, decimals, and a percent sign or an exponent, with that text around them. Others
 # are written as General.
@@ -141,26 +141,28 @@ def _negative_only(condition: tuple[str, Decimal]) -> bool:
     return (comparison == "<" and limit <= 0) or (comparison in {"<=", "="} and limit < 0)
 
 
-def _section(value: Decimal, sections: list[str]) -> str | None:
-    """The section of a number format, split into *sections*, that *value* is written with, or
-    None to write it as General.
+def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
+    """The section of a number format, split into *sections*, that *value* is shown with, and
+    whether Excel shows the value's minus sign with it; or None to write it as General.
 
     Without conditions, a format's first section is for every number when it is alone, else for
     positive numbers, and for zero unless a third section is. Excel shows a negative number with
-    the second section, which may drop its sign, and zero with the third; those are written as
+    the second section, without its minus sign, and zero with the third, which is written as
     General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
     the first of the first three sections whose condition it meets. A first section without a
     condition has [>0], and a later one takes every number. A number that none takes, which
-    Excel shows as #####, is written as General. So is a negative number that Excel shows
-    without its minus sign, as in a section for negative numbers.
+    Excel shows as #####, is written as General. A section for negative numbers, such as one
+    with [<0], shows them without their minus sign too.
     """
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
-        if (value < 0 and len(sections) > 1) or (value == 0 and len(sections) > 2):
+        if value == 0 and len(sections) > 2:
             return None
-        return sections[0]
+        if value < 0 and len(sections) > 1:
+            return sections[1], False
+        return sections[0], True
     first = conditions[0] or (">", Decimal(0))
     second = conditions[1] if len(conditions) > 1 else None
     if _meets(value, first):
@@ -178,14 +180,22 @@ def _section(value: Decimal, sections: list[str]) -> str | None:
         index, signed = 2, True
     else:
         return None
-    return None if value < 0 and not signed else sections[index]
+    return sections[index], signed
 
 
 def _formatted(value: Decimal, number_format: str) -> str:
-    """*value* as Excel shows it in the number format *number_format*."""
-    section = _section(value, number_format.split(";"))
-    match = None if section is None else _DIGITS.fullmatch(section)
-    if match is None:
+    """*value* as Excel shows it in the number format *number_format*.
+
+    A negative number that its section shows without its minus sign is written as General,
+    unless the section has a minus sign of its own, as the second section of 0.00;-0.00 does.
+    """
+    chosen = _section(value, number_format.split(";"))
+    match = None if chosen is None else _DIGITS.fullmatch(chosen[0])
+    if chosen is None or match is None:
+        return _general(value)
+    signed = chosen[1]
+    before, after = _text_around(match["before"]), _text_around(match["after"])
+    if value < 0 and not signed and "-" not in before + after:
         return _general(value)
     decimals = len(match["decimals"] or "")
     group = "," if match["group"] else ""
@@ -203,13 +213,18 @@ def _formatted(value: Decimal, number_format: str) -> str:
         else:
             number = format(abs(value), f"{group}.{decimals}f")
     # Excel shows the minus sign before the text around the number, as in -€ 1.50.
-    shown = f"{_text_around(match['before'])}{number}{_text_around(match['after'])}".strip()
-    return f"-{shown}" if value < 0 else shown
+    shown = f"{before}{number}{after}".strip()
+    return f"-{shown}" if value < 0 and signed else shown
 
 
 def _text_around(text: str) -> str:
-    """What *text*, around a number in its format, shows: its currency symbols and spaces."""
-    return _SYMBOL.sub(lambda match: match["symbol"] or "", text).replace("\\ ", " ")
+    """What *text*, around a number in its format, shows: its currency symbols, spaces and
+    minus signs."""
+    return (
+        _SYMBOL.sub(lambda match: match["symbol"] or "", text)
+        .replace("\\ ", " ")
+        .replace("\\-", "-")
+    )
 
 
 def _rounded(value: datetime.timedelta, decimals: int) -> datetime.timedelta:

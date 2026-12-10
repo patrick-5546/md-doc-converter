@@ -442,6 +442,20 @@ def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path
     assert values_csv(tmp_path, currencies) == [text for *_, text in currencies]
 
 
+def test_a_minus_sign_in_a_format_is_written_with_its_number(tmp_path: Path) -> None:
+    signs = [
+        # Excel's own formats for euros that show negative numbers in red.
+        (-1234.5, "[$€-2]\\ #,##0.00;[Red]\\-[$€-2]\\ #,##0.00", "-€ 1,234.50"),
+        (-1234.5, "#,##0.00 [$€-1];[Red]-#,##0.00 [$€-1]", "-1,234.50 €"),
+        (-1.5, "0.00;0.00-", "1.50-"),
+        (-1.5, "[<0]-0.00;0.00", "-1.50"),
+        # A section that shows a number's own minus sign shows its own as well.
+        (1.5, "-0.00", "-1.50"),
+        (-1.5, "-0.00", "--1.50"),
+    ]
+    assert values_csv(tmp_path, signs) == [text for *_, text in signs]
+
+
 def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
     conditional = [
         (0.5, "[<1]0.00;0", "0.50"),
