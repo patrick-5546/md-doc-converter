@@ -271,6 +271,10 @@ def _scan(markdown: str, *, html: bool) -> tuple[set[int], set[int]]:
         if not text:
             paragraph = header = table = div_tag = gobbled = False
             continue
+        # A line at the margin, such as a fence or an HTML comment, ends the list items around
+        # it, unless it opens another.
+        if indentation == 0 and not _list_marker(text):
+            open_items = [(held, content) for held, content in open_items if held < depth]
         if gobbled and not quote:
             indentation = 0
         starts = not paragraph
@@ -334,8 +338,6 @@ def _scan(markdown: str, *, html: bool) -> tuple[set[int], set[int]]:
                     continue
                 # An item's first line starts its first block, so it is no setext underline.
                 starts = True
-            elif indentation == 0:
-                open_items = [(held, content) for held, content in open_items if held < depth]
             eligible.add(index)
             ends = _ends_block(text, paragraph=not starts, html=html)
             if div_tag:

@@ -78,6 +78,19 @@ def test_a_code_block_ends_with_its_block_quote(html: bool) -> None:
     assert "* item" in prose("> ```\n> code\n\n* item\n", html=html)
 
 
+@pytest.mark.parametrize("html", [False, True], ids=["github", "pandoc"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        # How CommonMark, and Pandoc's writers, put indented code after a list.
+        pytest.param("<!-- -->", id="comment"),
+        pytest.param("```\ncode\n```", id="fence"),
+    ],
+)
+def test_a_fence_or_a_comment_at_the_margin_ends_a_list(line: str, html: bool) -> None:
+    assert "    * literal" not in prose(f"- Item\n\n{line}\n\n    * literal\n", html=html)
+
+
 @pytest.mark.parametrize(
     ("markdown", "github", "pandoc"),
     [
