@@ -5401,6 +5401,30 @@ def test_source_local_hyperlink_is_rebased_and_validated(
     assert "checks:" not in warnings
 
 
+def test_absolute_local_links_on_the_same_drive_become_portable(
+    convert: Converter, tmp_path: Path
+) -> None:
+    asset = tmp_path / "Other File.txt"
+    asset.touch()
+    output = tmp_path / "different" / "guide.md"
+    result, report, _warnings = convert.reported(
+        [
+            bookmark("_Part", "Part", "Heading1"),
+            hyperlink("Input", relation="source"),
+            hyperlink("Output", relation="output"),
+            hyperlink("File", relation="asset"),
+        ],
+        output=output,
+        relations=(
+            ("source", "hyperlink", url_path(str(convert.source)) + "#_Part", "External"),
+            ("output", "hyperlink", url_path(str(output)) + "#_Part", "External"),
+            ("asset", "hyperlink", url_path(str(asset)), "External"),
+        ),
+    )
+    assert result == "# Part\n\n[Input](#part)\n\n[Output](#part)\n\n[File](../Other%20File.txt)\n"
+    assert not report.records["checks"].skipped
+
+
 def test_a_local_hyperlink_to_another_drive_keeps_its_absolute_path(
     convert: Converter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

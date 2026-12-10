@@ -201,7 +201,7 @@ def _link_bare_addresses(value: JSONValue) -> int:
 def _local_file(path: str, output: Path) -> Path | None:
     """The file that the URL path *path* names from the folder of *output*, resolved; None for
     one on a share other than *output*'s, which is not looked at."""
-    file = output.parent / urllib.parse.unquote(path)
+    file = output.parent / file_paths.file_path(path)
     # No relative path leads to another share from *output*'s folder anyway.
     return None if file_paths.elsewhere(str(file), str(output)) else file.resolve()
 
