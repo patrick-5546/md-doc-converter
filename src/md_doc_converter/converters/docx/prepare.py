@@ -121,10 +121,6 @@ _NOT_CODE = frozenset(
         "{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath",
     }
 )
-# Elements between runs that neither end a run of code nor show anything.
-_TRANSPARENT = frozenset(
-    {WORD + "proofErr", WORD + "bookmarkStart", WORD + "bookmarkEnd", WORD + "permStart"}
-)
 # Range markup, which shows nothing.
 _RANGE_MARKUP = frozenset(
     WORD + name
@@ -304,7 +300,7 @@ class _Styles:
 
 
 def rebase_link(target: str, paths: ConversionPaths) -> str:
-    """A relative link of the Word document, made relative to the Markdown output.
+    """A local link of the Word document, made relative to the Markdown output.
 
     A link to a file that does not exist stays as Word wrote it: rebased, it would name the
     folders of the machine that converted the document. So does one to a file on another
@@ -314,7 +310,7 @@ def rebase_link(target: str, paths: ConversionPaths) -> str:
     parsed = _reference.split_uri(target)
     if parsed.scheme or parsed.netloc or not parsed.path:
         return target
-    target_path = paths.source_entry.parent / urllib.parse.unquote(parsed.path)
+    target_path = paths.source_entry.parent / file_paths.file_path(parsed.path)
     if paths.elsewhere(target_path):
         return target
     if target_path.resolve() == paths.source or _publication.same_file(target_path, paths.source):
@@ -450,18 +446,19 @@ def _unwrap(node: ET.Element, parents: dict[ET.Element, ET.Element]) -> None:
 def _unlink_targetless_links(
     root: ET.Element, relationships: ET.Element, report: TransformReport
 ) -> None:
-    """Keep the text of a hyperlink without a target, which Pandoc drops, as plain text."""
-    known = {node.get("Id", "") for node in relationships}
+    """Keep a hyperlink's contents without a link when it names neither a target nor a bookmark."""
+    targets = {node.get("Id", ""): node.get("Target") for node in relationships}
     parents = {child: parent for parent in root.iter() for child in parent}
     for link in list(root.iter(WORD + "hyperlink")):
         identifier = link.get(REL + "id")
-        if identifier is not None and identifier not in known:
+        if identifier is not None and not targets.get(identifier):
             link.attrib.pop(REL + "id")
-            report.skipped(
-                "links",
-                "Word hyperlink relationship is missing; its target is dropped",
-                f"Word hyperlink relationship {identifier!r} is missing; its target is dropped",
-            )
+            if identifier not in targets:
+                report.skipped(
+                    "links",
+                    "Word hyperlink relationship is missing; its target is dropped",
+                    f"Word hyperlink relationship {identifier!r} is missing; its target is dropped",
+                )
         if link.get(REL + "id") is None and not link.get(WORD + "anchor"):
             _unwrap(link, parents)
 
@@ -858,7 +855,7 @@ def _code_spans(
             ):
                 _split_code_run(child, container)
         for child in list(container):
-            if child.tag in _TRANSPARENT:
+            if child.tag in _RANGE_MARKUP:
                 continue
             if child.tag in _RUN_WRAPPERS:
                 close()
@@ -973,7 +970,7 @@ def _prepare_code(
     current: list[ET.Element] = []
     pending: list[ET.Element] = []
     for node in list(body):
-        if node.tag in _TRANSPARENT:
+        if node.tag in _RANGE_MARKUP:
             continue
         if node.tag == WORD + "p" and code_paragraph(node):
             current.extend([*pending, node])
@@ -1247,7 +1244,7 @@ def _join_split_lists(root: ET.Element, list_of: Callable[[ET.Element], str | No
                         parent.remove(paragraph)
                     removed += len(gap)
                 current = number
-            elif child.tag in _TRANSPARENT:
+            elif child.tag in _RANGE_MARKUP:
                 continue
             elif (
                 current is not None
@@ -1403,7 +1400,7 @@ def _mark_list_content(
     attach = False
     region: list[ET.Element] = []
     for node in list(body):
-        if node.tag in _TRANSPARENT:
+        if node.tag in _RANGE_MARKUP:
             continue
         found = item(node)
         if found is None:
@@ -1849,9 +1846,14 @@ def _mark_ruby(root: ET.Element, marker: str) -> None:
 
 def _write_package(package: WordPackage, destination: Path, modified: dict[str, bytes]) -> None:
     pending = dict(modified)
-    with zipfile.ZipFile(destination, "w") as archive:
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
         for entry in package.entries:
-            archive.writestr(entry, pending.pop(entry.filename, package.parts[entry.filename]))
+            data = pending.pop(entry.filename, package.parts[entry.filename])
+            # DOCX allows only stored and Deflate parts, even if zipfile read another method.
+            if entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                archive.writestr(entry, data)
+            else:
+                archive.writestr(entry.filename, data)
         for name, data in pending.items():
             archive.writestr(name, data)
 

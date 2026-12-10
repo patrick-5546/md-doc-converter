@@ -8,6 +8,7 @@ import hashlib
 import html
 import ntpath
 import re
+import sys
 import unicodedata
 import urllib.parse
 from collections import Counter, defaultdict
@@ -250,9 +251,8 @@ def image_descriptions(
 
 
 def image_url(name: PurePosixPath, paths: ConversionPaths) -> str:
-    return urllib.parse.quote(
-        (PurePosixPath(".images") / paths.output.stem / name).as_posix(), safe="/"
-    )
+    directory = paths.images.relative_to(paths.output.parent)
+    return urllib.parse.quote((directory / name).as_posix(), safe="/")
 
 
 def escape_image_alt_text(value: str) -> str:
@@ -438,6 +438,8 @@ Frame = tuple[float, float, float, float]
 _LENGTH = re.compile(r"\s*([0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*(mm|cm|in|pt|pc|px)?\s*")
 # LibreOffice 7.4 and newer read the export's options as JSON; older ones ignore them.
 _TAGGED_PDF = 'pdf:draw_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"}}'
+# CreateProcessW counts the quoted command in UTF-16 code units, including the terminating NUL.
+_COMMAND_LIMIT = 32_767 if sys.platform == "win32" else None
 _NUMBER = r"[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
 # A frame as `pdfinfo -struct` prints it: left, bottom, right and top, up from the page's bottom.
 _BBOX = re.compile(rf"^\s*/BBox \[({_NUMBER}) ({_NUMBER}) ({_NUMBER}) ({_NUMBER})\]", re.MULTILINE)
@@ -983,11 +985,70 @@ def _without_uses(svg: bytes) -> bytes | str:
     return result.replace(b"\n", b"\r\n") if b"\r\n" in svg else result
 
 
+def _launcher_argument(argument: str) -> str:
+    """*argument* as LibreOffice's Windows launcher passes it on to soffice.bin: in quotes, with
+    each quote escaped and the backslashes before a quote doubled."""
+    escaped = re.sub(r'(\\*)"', r'\1\1\\"', argument)
+    return '"' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
+
+
+def _launcher_folder(folder: str) -> str:
+    """The argument by which LibreOffice's Windows launcher tells soffice.bin its working
+    *folder*: each backslash doubled and each $ escaped, then those before the closing quote
+    doubled again."""
+    escaped = folder.replace("\\", "\\\\").replace("$", "\\$")
+    return '"-env:OOO_CWD=2' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
+
+
+def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
+    """Run LibreOffice with as many drawings as fit in each call. Return errors by drawing name."""
+    failures: dict[str, str] = {}
+    batch: list[Path] = []
+
+    def export() -> None:
+        try:
+            # LibreOffice's warnings on success (such as a missing Java runtime) are not shown.
+            _reference.run_command(
+                [*command, *map(str, batch)], "EMF-to-PDF conversion", quiet=True
+            )
+        except (ConversionError, OSError) as error:
+            # Even a failed run may have exported some PDFs, which the caller still uses.
+            failures.update((path.stem, str(error)) for path in batch)
+        batch.clear()
+
+    def units(text: str) -> int:
+        return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+    # soffice.com, LibreOffice's Windows launcher, starts soffice.bin with a longer command line
+    # than its own: it quotes every argument and adds the working folder. So each call is sized
+    # as soffice.bin's, a space before each argument but the first, and a NUL at the end
+    # (https://github.com/LibreOffice/core/blob/master/desktop/win32/source/loader.cxx).
+    base = 0
+    if _COMMAND_LIMIT is not None:
+        base = sum(units(_launcher_argument(argument)) + 1 for argument in command)
+        base += units(_launcher_folder(str(Path.cwd()))) + 1
+    size = base
+    for path in sources:
+        if _COMMAND_LIMIT is not None:
+            added = 1 + units(_launcher_argument(str(path)))  # The space before this argument.
+            if base + added > _COMMAND_LIMIT:
+                failures[path.stem] = "Drawing path is too long for the LibreOffice command line"
+                continue
+            if size + added > _COMMAND_LIMIT:
+                export()
+                size = base
+            size += added
+        batch.append(path)
+    if batch:
+        export()
+    return failures
+
+
 def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict[str, VectorResult]:
     """Convert EMF/WMF drawings, by name, to SVGs cropped to each drawing, or each to a PNG of
     the same part of the page where its SVG would be too large.
 
-    One LibreOffice run with one profile exports every drawing as a tagged PDF; Poppler turns
+    LibreOffice exports the drawings as tagged PDFs with one profile; Poppler turns
     each into an SVG with pdftocairo, finds its frame with pdfinfo and its words with pdftotext.
     Each <use> element of an SVG, which Azure DevOps wikis remove, is then replaced by a copy of
     what it shows. Without LibreOffice, pdftocairo or pdfinfo, no drawing converts.
@@ -1008,37 +1069,32 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
     sources.mkdir(parents=True)
     pdfs.mkdir()
     svgs.mkdir()
-    paths: dict[str, Path] = {}
+    paths: list[Path] = []
     for name, (data, suffix) in drawings.items():
-        paths[name] = sources / f"{name}{suffix}"
-        paths[name].write_bytes(data)
-    failure: ConversionError | None = None
-    try:
-        # LibreOffice's warnings on success (such as a missing Java runtime) are not shown.
-        _reference.run_command(
-            [
-                office,
-                f"-env:UserInstallation={(work / 'profile').as_uri()}",
-                "--headless",
-                "--convert-to",
-                _TAGGED_PDF,
-                "--outdir",
-                str(pdfs),
-                *(str(path) for path in paths.values()),
-            ],
-            "EMF-to-PDF conversion",
-            quiet=True,
-        )
-    except ConversionError as error:
-        # The drawings that it exported still convert.
-        failure = error
+        path = sources / f"{name}{suffix}"
+        path.write_bytes(data)
+        paths.append(path)
+    failures = _export_pdfs(
+        [
+            office,
+            f"-env:UserInstallation={(work / 'profile').as_uri()}",
+            "--headless",
+            "--convert-to",
+            _TAGGED_PDF,
+            "--outdir",
+            str(pdfs),
+        ],
+        paths,
+    )
     results: dict[str, VectorResult] = {}
     for name, (data, _suffix) in drawings.items():
         pdf = pdfs / f"{name}.pdf"
         findings: list[str] = []
         try:
             if not _produced(pdf):
-                raise failure or ConversionError("LibreOffice exported no PDF of the drawing")
+                raise ConversionError(
+                    failures.get(name, "LibreOffice exported no PDF of the drawing")
+                )
             svg = _page_svg(pdf, svgs, findings, cairo=cairo, info=info, pdftotext=pdftotext)
         except (ConversionError, OSError) as error:
             results[name] = (str(error), findings)

@@ -716,10 +716,12 @@ def test_tables_and_paragraphs_indented_into_a_word_list_stay_in_its_items(
             numbered("Clock tree", 1),
             numbered("Set the mode", 2),
             numbered("Wait for the lock", 3),
+            ET.Element(W + "commentRangeStart", {W + "id": "5"}),
             # Right of the level's text, as a table whose border lines up with it.
             _register_table(indent=4 * 720 + 108),
             # Just left of it, as an indent typed in centimeters.
             paragraph("Hold the reset meanwhile.", indent=4 * 720 - 11),
+            ET.Element(W + "commentRangeEnd", {W + "id": "5"}),
             numbered("Check the lock", 4),
             numbered("Reset steps", 1),
             numbered("Assert the reset", 2),
@@ -2557,6 +2559,25 @@ def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
     )
 
 
+def test_an_empty_hyperlink_relationship_does_not_link_to_document_top(convert: Converter) -> None:
+    empty = hyperlink("Read ", relation="empty")
+    empty[0].append(formatted(_ooxml.word_run("this"), "b"))
+    result, report, _warnings = convert.reported(
+        [
+            bookmark("_Start", "Start", "Heading1"),
+            empty,
+            hyperlink("Bookmark", anchor="_Start", relation="empty"),
+            hyperlink("Document", relation="self"),
+        ],
+        relations=(
+            ("empty", "hyperlink", "", "External"),
+            ("self", "hyperlink", convert.source.name, "External"),
+        ),
+    )
+    assert result == "# Start\n\nRead **this**\n\n[Bookmark](#start)\n\n[Document](#)\n"
+    assert not report.records["links"].skipped
+
+
 def test_hyperlink_with_a_missing_relationship_still_converts(convert: Converter) -> None:
     result, report, warnings = convert.reported(
         [paragraph("Before"), hyperlink("Dangling", relation="gone")]
@@ -3581,15 +3602,17 @@ def test_media_with_same_basename_in_distinct_package_paths_are_not_flattened(
     assert "/two/image.png" in result
 
 
-def test_an_image_name_is_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
+def test_image_paths_are_published_in_one_unicode_form(convert: Converter, tmp_path: Path) -> None:
     decomposed = unicodedata.normalize("NFD", "café.png")
     result, _stats = convert(
         [image()],
+        output=tmp_path / unicodedata.normalize("NFD", "Résumé.md"),
         relations=(("image", "image", f"media/{decomposed}", "Internal"),),
         media={decomposed: PNG},
     )
-    assert "](.images/Synthetic%20Guide/caf%C3%A9.png)" in result
-    published = tmp_path / ".images" / "Synthetic Guide"
+    assert "](.images/R%C3%A9sum%C3%A9/caf%C3%A9.png)" in result
+    published = tmp_path / ".images" / "Résumé"
+    assert list(published.parent.iterdir()) == [published]
     assert [path.name for path in published.iterdir()] == [unicodedata.normalize("NFC", "café.png")]
 
 
@@ -4263,7 +4286,9 @@ def test_monospace_paragraphs_become_a_fenced_code_block(convert: Converter) -> 
         paragraph("Before."),
         paragraph_of(first),
         paragraph_of(indented),
+        ET.Element(W + "permStart", {W + "id": "2", W + "edGrp": "everyone"}),
         blank,
+        ET.Element(W + "permEnd", {W + "id": "2"}),
         paragraph_of(code_run("} # end \u2013 done")),
         paragraph_of(code_run("```")),
         paragraph(),
@@ -5321,6 +5346,25 @@ def test_a_transitional_document_keeps_the_strict_namespaces_that_it_names(
     )
 
 
+def test_a_readable_bzip2_part_is_prepared_for_pandoc(source: Path, tmp_path: Path) -> None:
+    original = tmp_path / "original.docx"
+    write_docx(original, [paragraph("Package contents")])
+    with zipfile.ZipFile(original) as before, zipfile.ZipFile(source, "w") as after:
+        for entry in before.infolist():
+            method = (
+                zipfile.ZIP_BZIP2 if entry.filename == "word/document.xml" else entry.compress_type
+            )
+            after.writestr(entry.filename, before.read(entry), method)
+
+    work = tmp_path / "prepared"
+    _pipeline.convert_docx(source, keep_intermediates=work)
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == "Package contents\n"
+    with zipfile.ZipFile(work / "prepared.docx") as archive:
+        assert archive.getinfo("word/document.xml").compress_type == zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(source) as archive:
+        assert archive.getinfo("word/document.xml").compress_type == zipfile.ZIP_BZIP2
+
+
 def test_accepted_view_and_package_metadata_are_consistent(source: Path, tmp_path: Path) -> None:
     content = ET.Element(W + "p")
     insertion = ET.SubElement(content, W + "ins")
@@ -5355,6 +5399,30 @@ def test_source_local_hyperlink_is_rebased_and_validated(
     assert report.status("checks") == "applied"
     assert not report.records["checks"].skipped
     assert "checks:" not in warnings
+
+
+def test_absolute_local_links_on_the_same_drive_become_portable(
+    convert: Converter, tmp_path: Path
+) -> None:
+    asset = tmp_path / "Other File.txt"
+    asset.touch()
+    output = tmp_path / "different" / "guide.md"
+    result, report, _warnings = convert.reported(
+        [
+            bookmark("_Part", "Part", "Heading1"),
+            hyperlink("Input", relation="source"),
+            hyperlink("Output", relation="output"),
+            hyperlink("File", relation="asset"),
+        ],
+        output=output,
+        relations=(
+            ("source", "hyperlink", url_path(str(convert.source)) + "#_Part", "External"),
+            ("output", "hyperlink", url_path(str(output)) + "#_Part", "External"),
+            ("asset", "hyperlink", url_path(str(asset)), "External"),
+        ),
+    )
+    assert result == "# Part\n\n[Input](#part)\n\n[Output](#part)\n\n[File](../Other%20File.txt)\n"
+    assert not report.records["checks"].skipped
 
 
 def test_a_local_hyperlink_to_another_drive_keeps_its_absolute_path(

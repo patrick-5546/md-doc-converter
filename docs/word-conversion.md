@@ -7,9 +7,10 @@ md-doc-converter docx-to-md docs/spec.docx -o wiki/review.md   # wiki/review.md,
 
 `docx-to-md` writes the Markdown, as GitHub Flavored Markdown, beside the Word
 document, or to the `-o` file, and the document's images to `.images/<name>/`
-beside the Markdown. It needs Pandoc, and LibreOffice and Poppler for EMF and
-WMF drawings; see [Requirements](../README.md#requirements). This guide explains
-the options that need more than a line.
+beside the Markdown. The image folder and file names use Unicode NFC to match
+the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for
+EMF and WMF drawings; see [Requirements](../README.md#requirements). This guide
+explains the options that need more than a line.
 
 ## What the Markdown holds
 
@@ -124,6 +125,7 @@ bookmark, and the figure's alt text is its caption's title.
 ### Links
 
 - Links keep their targets, and a ScreenTip becomes the link's title.
+- A link with neither an address nor a bookmark keeps its text without a link.
 - A link to another local file or folder leads to it from the Markdown's
   folder; one to a file or folder that does not exist stays as Word wrote it
   (reported). One that no relative path leads to, such as on another drive,

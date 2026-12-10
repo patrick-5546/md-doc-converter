@@ -471,6 +471,46 @@ def test_a_failed_run_keeps_the_drawings_it_exported(convert: Convert) -> None:
     }
 
 
+def test_long_office_commands_split_and_a_failed_batch_does_not_stop_the_rest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "work $1").mkdir()
+    monkeypatch.chdir(tmp_path / "work $1")
+    command = ["Office Suite", "--convert-to", 'pdf:{"Tagged":"true"}']
+    paths = [Path(f"space \U0001f600/{name}.emf") for name in "abcde"]
+    # As LibreOffice's Windows launcher passes them to soffice.bin: every argument quoted, and
+    # the working folder added, with its backslashes doubled and its $ escaped.
+    folder = str(Path.cwd()).replace("\\", "\\\\").replace("$", "\\$")
+    launched = [
+        '"Office Suite"',
+        '"--convert-to"',
+        '"pdf:{\\"Tagged\\":\\"true\\"}"',
+        *(f'"{path}"' for path in paths[:3]),
+        f'"-env:OOO_CWD=2{folder}"',
+    ]
+    # Three paths would fit without the terminating NUL, but not with it.
+    limit = len(" ".join(launched).encode("utf-16-le")) // 2
+    monkeypatch.setattr(_media, "_COMMAND_LIMIT", limit)
+    batches: list[list[str]] = []
+
+    def run(args: list[str], description: str, *, quiet: bool) -> str:
+        assert args[: len(command)] == command
+        batches.append(args[len(command) :])
+        if str(paths[2]) in args:
+            raise _models.ConversionError("middle batch failed")
+        return ""
+
+    monkeypatch.setattr(_reference, "run_command", run)
+    oversized = Path("x" * limit + ".emf")
+    failures = _media._export_pdfs(command, [*paths, oversized])
+    assert batches == [list(map(str, paths[:2])), list(map(str, paths[2:4])), [str(paths[4])]]
+    assert failures == {
+        "c": "middle batch failed",
+        "d": "middle batch failed",
+        oversized.stem: "Drawing path is too long for the LibreOffice command line",
+    }
+
+
 @pytest.mark.parametrize(
     ("outputs", "error"),
     [
