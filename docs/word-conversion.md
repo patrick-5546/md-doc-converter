@@ -8,9 +8,9 @@ md-doc-converter docx-to-md docs/spec.docx -o wiki/review.md   # wiki/review.md,
 `docx-to-md` writes the Markdown, as GitHub Flavored Markdown, beside the Word
 document, or to the `-o` file, and the document's images to `.images/<name>/`
 beside the Markdown. The image folder and file names use Unicode NFC to match
-the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for EMF and
-WMF drawings; see [Requirements](../README.md#requirements). This guide explains
-the options that need more than a line.
+the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for
+EMF and WMF drawings; see [Requirements](../README.md#requirements). This guide
+explains the options that need more than a line.
 
 ## What the Markdown holds
 
