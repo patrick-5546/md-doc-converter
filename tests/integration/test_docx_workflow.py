@@ -2764,23 +2764,32 @@ def _footnotes(*texts: str) -> dict[str, bytes]:
     return {"word/footnotes.xml": _ooxml.word_xml_bytes(notes)}
 
 
-def test_a_leading_note_and_colon_remain_in_the_paragraph(convert: Converter, pandoc: str) -> None:
+def test_a_note_and_colon_that_start_a_line_remain_in_the_paragraph(
+    convert: Converter, pandoc: str
+) -> None:
     leading = _noted(ET.Element(W + "p"), 1)
     leading.append(_ooxml.word_run(": keep this paragraph"))
     middle = _noted(paragraph("Middle"), 2)
     middle.append(_ooxml.word_run(": keep this colon"))
+    broken = paragraph("Term")
+    ET.SubElement(ET.SubElement(broken, W + "r"), W + "br")
+    _noted(broken, 3).append(_ooxml.word_run(": keep this line"))
     result, _stats = convert(
-        [leading, middle],
+        [leading, middle, broken],
         relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
-        extras=_footnotes("First note", "Second note"),
+        extras=_footnotes("First note", "Second note", "Third note"),
     )
-    assert result.startswith("[^1]\\: keep this paragraph\n\nMiddle[^2]: keep this colon\n")
+    assert result.startswith(
+        "[^1]\\: keep this paragraph\n\nMiddle[^2]: keep this colon\n\n"
+        "Term\\\n[^3]\\: keep this line\n"
+    )
     page = _reference.parse_html(documents.convert(pandoc, result, "html5"))
     assert [link.tail for link in page.iter("a") if link.get("role") == "doc-noteref"] == [
         ": keep this paragraph",
         ": keep this colon",
+        ": keep this line",
     ]
-    assert [p.text for p in page.findall(".//li/p")] == ["First note", "Second note"]
+    assert [p.text for p in page.findall(".//li/p")] == ["First note", "Second note", "Third note"]
 
 
 @pytest.mark.parametrize(("kind", "in_table"), [("footnote", False), ("endnote", True)])
