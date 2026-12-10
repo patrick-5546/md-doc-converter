@@ -793,6 +793,28 @@ def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(
     )
 
 
+def test_worksheet_names_that_differ_only_in_normalization_become_two_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    composed = "R\u00e9sum\u00e9"
+    workbook = openpyxl.Workbook()
+    for index, title in enumerate([composed, unicodedata.normalize("NFD", composed)]):
+        sheet = workbook.active if index == 0 else workbook.create_sheet()
+        assert sheet is not None
+        sheet.title = title
+        sheet.append(["Value"])
+    source = tmp_path / "names.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-md", str(source)]) == 0
+
+    # In NFC, as Git on macOS commits them; macOS would take the two names for one.
+    names = [f"{composed}.md", f"{composed}-2.md"]
+    assert capsys.readouterr().out.splitlines() == [f"Written: {tmp_path / name}" for name in names]
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == sorted(names)
+
+
 def test_excel_to_md_dry_run_names_the_pages_beside_the_workbook(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

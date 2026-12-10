@@ -16,6 +16,7 @@ import ntpath
 import operator
 import re
 import sys
+import unicodedata
 import warnings
 import zipfile
 import zlib
@@ -469,10 +470,13 @@ def worksheets(excel_path: str) -> list[Worksheet]:
 
 
 def _file_name(title: str, used: set[str]) -> str:
-    """A file name for the worksheet *title*, as docs/excel-and-csv.md describes, without the
-    whitespace and dots around it and not in *used*, ignoring case; it is added to *used*. A
+    """A file name in NFC for the worksheet *title*, as docs/excel-and-csv.md describes, without
+    the whitespace and dots around it and not in *used*, ignoring case; it is added to *used*. A
     device name that Windows reserves, such as CON, gets _ after it, before any dot."""
-    name = re.sub(r"^[\s.]+|[\s.]+$", "", _UNSAFE.sub("_", title))
+    # In NFC, as Git on macOS commits a file name. Two names that macOS takes for one are then
+    # the same here, and the second is numbered.
+    name = unicodedata.normalize("NFC", title)
+    name = re.sub(r"^[\s.]+|[\s.]+$", "", _UNSAFE.sub("_", name))
     name = re.sub(r"\s", "-", name) or "Sheet"
     stem, dot, rest = name.partition(".")
     # Such a name, such as NUL, would swallow the file on Windows.
