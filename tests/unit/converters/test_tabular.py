@@ -33,7 +33,7 @@ from md_doc_converter.converters import excel as excel_to_csv
 from md_doc_converter.converters import packages
 from md_doc_converter.markdown.document import READER
 from md_doc_converter.markdown.tables import literal_cell, table_row
-from tests.support.packages import damage
+from tests.support.packages import damage, encrypt
 
 # The tables must read the same with a GFM reader and with the renderer's.
 READERS = [pytest.param("gfm+raw_html", id="gfm"), pytest.param(READER, id="renderer")]
@@ -833,6 +833,19 @@ def test_a_workbook_whose_compressed_data_is_damaged_is_reported(
     with pytest.raises(
         SystemExit,
         match=rf"^{command}: error: not an Excel workbook: .*damaged\.xlsx \({reason}\)$",
+    ):
+        main([command, str(source), "-o", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+def test_a_workbook_with_an_encrypted_part_is_reported(tmp_path: Path, command: str) -> None:
+    source = save_workbook(tmp_path / "locked.xlsx")
+    encrypt(source, "xl/worksheets/sheet1.xml")
+    with pytest.raises(
+        SystemExit,
+        match=rf"^{command}: error: not an Excel workbook: .*locked\.xlsx "
+        r"\(xl/worksheets/sheet1\.xml is encrypted\)$",
     ):
         main([command, str(source), "-o", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()
