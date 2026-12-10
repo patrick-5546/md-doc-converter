@@ -896,7 +896,7 @@ def test_a_table_between_two_word_lists_ends_the_first(convert: Converter) -> No
     assert "lists:" not in warnings
 
 
-def test_paragraphs_pandoc_reads_as_headings_are_not_list_items(convert: Converter) -> None:
+def test_a_numbered_heading_advances_the_list_it_shares(convert: Converter) -> None:
     contents = word_style("TOCHeading", based_on="Heading1", number="1")
     properties = contents.find(W + "pPr")
     assert properties is not None
@@ -911,11 +911,25 @@ def test_paragraphs_pandoc_reads_as_headings_are_not_list_items(convert: Convert
         styles=(contents,),
         extras={"word/numbering.xml": numbering_xml()},
     )
-    assert re.search(r"^# Contents$", result, re.MULTILINE)
-    # Alpha's number is left out: Word numbers Contents in the same list.
-    assert re.search(r"^\d+\.\s+Alpha$", result, re.MULTILINE)
+    assert result == "# Contents\n\nIntro\n\n8. Alpha\n\nOutro\n"
     assert report.status("lists") == "applied"
     assert "lists:" not in warnings
+
+
+def test_a_numbered_heading_advances_only_its_own_list_level(convert: Converter) -> None:
+    result, _ = convert(
+        [
+            numbered("First"),
+            paragraph("Checks", "OutlineNumbered2"),
+            paragraph("Intro"),
+            numbered("Alpha", 1),
+            paragraph("Other list"),
+            numbered("Beta", number="2"),
+        ],
+        styles=numbered_heading_styles(),
+        extras={"word/numbering.xml": numbering_xml(second="decimal")},
+    )
+    assert result == "7. First\n\n## Checks\n\nIntro\n\n8. Alpha\n\nOther list\n\n1. Beta\n"
 
 
 def test_backticks_backslashes_and_hashes_keep_their_text(convert: Converter, pandoc: str) -> None:

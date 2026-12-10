@@ -1883,14 +1883,14 @@ def list_levels(numbering: ET.Element) -> dict[tuple[str, str], ListLevel]:
 
 
 def _numbering_properties(
-    paragraph: ET.Element, styles: dict[str, ET.Element]
+    paragraph: ET.Element, styles: dict[str, ET.Element], child: str = "numId"
 ) -> ET.Element | None:
-    """The w:numPr that gives *paragraph* its numId: its own, or that of its style chain."""
+    """The w:numPr that gives *paragraph* its w:*child*: its own, or that of its style chain."""
     properties = paragraph.find(WORD + "pPr")
     seen: set[str] = set()
     while properties is not None:
         numbering = properties.find(WORD + "numPr")
-        if numbering is not None and numbering.find(WORD + "numId") is not None:
+        if numbering is not None and numbering.find(WORD + child) is not None:
             return numbering
         style = properties.find(WORD + "pStyle")
         if style is None:
@@ -1935,6 +1935,21 @@ def numbering_level(paragraph: ET.Element, styles: dict[str, ET.Element]) -> str
     numbering = _numbering_properties(paragraph, styles)
     level = None if numbering is None else numbering.find(WORD + "ilvl")
     return "0" if level is None else level.get(WORD + "val", "0")
+
+
+def heading_numbering(
+    paragraph: ET.Element, styles: dict[str, ET.Element], number: str
+) -> ET.Element:
+    """Direct numbering to keep when replacing a heading's style. Its level can come from
+    a different style than its list number."""
+    numbering = ET.Element(WORD + "numPr")
+    properties = _numbering_properties(paragraph, styles, "ilvl")
+    if properties is not None:
+        level = properties.find(WORD + "ilvl")
+        assert level is not None
+        numbering.append(copy.deepcopy(level))
+    ET.SubElement(numbering, WORD + "numId", {WORD + "val": number})
+    return numbering
 
 
 def is_list_item(
