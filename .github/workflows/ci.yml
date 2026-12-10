@@ -217,19 +217,12 @@ jobs:
       - name: Check the wheel and sdist contents
         run: |
           python3 -m zipfile -l dist/*.whl > wheel-contents.txt
-          for file in \
-              md_doc_converter/__main__.py \
-              md_doc_converter/assets/pandoc-defaults.yaml \
-              md_doc_converter/assets/mermaid.lua \
-              md_doc_converter/assets/puppeteer-config.json \
-              md_doc_converter/assets/katex.lua \
-              md_doc_converter/assets/katex-render.mjs \
-              md_doc_converter/assets/style-overrides.css \
-              md_doc_converter/rendering/print-pdf.mjs \
-              md_doc_converter/toolchain/package.json \
-              md_doc_converter/toolchain/package-lock.json; do
-            grep -q "^$file " wheel-contents.txt || { echo "missing from wheel: $file"; exit 1; }
-          done
+          # The wheel holds each file that Git tracks in the package, but npm's settings, which
+          # pyproject.toml's wheel-exclude leaves out.
+          git ls-files src/md_doc_converter | sed 's|^src/||' | grep -v '/\.npmrc$' | sort > tracked.txt
+          awk 'NR > 1 && $1 ~ /^md_doc_converter\// && $1 !~ /\/$/ { print $1 }' wheel-contents.txt |
+            sort | diff -u --label tracked --label wheel tracked.txt - ||
+            { echo "wheel differs from the tracked files: - missing, + unexpected"; exit 1; }
           grep -qE '^md_doc_converter-[^/]+\.dist-info/licenses/LICENSE ' wheel-contents.txt ||
             { echo "missing from wheel: LICENSE"; exit 1; }
           if grep -vE '^(File Name|md_doc_converter/|md_doc_converter-[^/]+\.dist-info/)' wheel-contents.txt; then
