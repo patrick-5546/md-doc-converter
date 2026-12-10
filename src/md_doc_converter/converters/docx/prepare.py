@@ -638,7 +638,7 @@ def _numbered_by_its_style(paragraph: ET.Element) -> bool:
 def _prepare_headings(
     root: ET.Element,
     styles: _Styles,
-    list_item: Callable[[ET.Element], bool],
+    number_of: Callable[[ET.Element], str | None],
     in_table: Callable[[ET.Element], bool],
     numbers: dict[ET.Element, int],
     report: TransformReport,
@@ -698,8 +698,8 @@ def _prepare_headings(
         if (
             not _ooxml.pandoc_heading(paragraph, styles.definitions)
             and not in_table(paragraph)
-            and list_item(paragraph)
             and not _numbered_by_its_style(paragraph)
+            and number_of(paragraph) is not None
         ):
             report.skipped("headings", _LISTED_HEADING, f"{where}: {_LISTED_HEADING}")
             continue
@@ -742,12 +742,25 @@ def _prepare_headings(
         else:
             report.applied("title")
     for paragraph, level in levels.items():
+        numbering = None
+        if (number := number_of(paragraph)) is not None:
+            try:
+                numbering = _ooxml.heading_numbering(paragraph, styles.definitions, number)
+            except ConversionError as error:
+                where = (
+                    f"paragraph {numbers[paragraph] + 1}"
+                    if paragraph in numbers
+                    else "the document"
+                )
+                report.skipped_error("lists", error, where, "; heading numbering omitted")
         _set_style(paragraph, styles.style("paragraph", f"heading {level}"))
         properties = paragraph.find(WORD + "pPr")
-        if properties is not None:
-            for name in ("outlineLvl", "numPr"):
-                for node in properties.findall(WORD + name):
-                    properties.remove(node)
+        assert properties is not None
+        for name in ("outlineLvl", "numPr"):
+            for node in properties.findall(WORD + name):
+                properties.remove(node)
+        if numbering is not None:
+            properties.insert(1, numbering)
         report.applied("headings")
     return list(levels), title
 
@@ -1938,15 +1951,19 @@ def prepare_document(
             current = parents.get(current)
         return False
 
-    def list_of(paragraph: ET.Element) -> str | None:
-        """The numId of the Word list that *paragraph* is an item of, as Pandoc reads it."""
-        if _ooxml.pandoc_heading(paragraph, styles.definitions):
-            return None
+    def number_of(paragraph: ET.Element) -> str | None:
+        """The numId of the Word list that numbers *paragraph*, including a heading."""
         try:
             number = _ooxml.numbering_reference(paragraph, styles.definitions)
         except ConversionError:
             return None
         return number if number is not None and int(number) and number in numbered else None
+
+    def list_of(paragraph: ET.Element) -> str | None:
+        """The numId of the Word list that *paragraph* is an item of, as Pandoc reads it."""
+        return (
+            None if _ooxml.pandoc_heading(paragraph, styles.definitions) else number_of(paragraph)
+        )
 
     def list_item(paragraph: ET.Element) -> bool:
         """Whether *paragraph* is an item of a Word list, as Pandoc reads it."""
@@ -1955,7 +1972,7 @@ def prepare_document(
     headings: list[ET.Element] = []
     title: ET.Element | None = None
     with transform(report, "headings"):
-        headings, title = _prepare_headings(root, styles, list_item, in_table, numbers, report)
+        headings, title = _prepare_headings(root, styles, number_of, in_table, numbers, report)
     with transform(report, "code"):
         bodies = [*root.findall(WORD + "body"), *(note for text in texts[1:] for note in text)]
         for body in bodies:
