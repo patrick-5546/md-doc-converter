@@ -716,10 +716,12 @@ def test_tables_and_paragraphs_indented_into_a_word_list_stay_in_its_items(
             numbered("Clock tree", 1),
             numbered("Set the mode", 2),
             numbered("Wait for the lock", 3),
+            ET.Element(W + "commentRangeStart", {W + "id": "5"}),
             # Right of the level's text, as a table whose border lines up with it.
             _register_table(indent=4 * 720 + 108),
             # Just left of it, as an indent typed in centimeters.
             paragraph("Hold the reset meanwhile.", indent=4 * 720 - 11),
+            ET.Element(W + "commentRangeEnd", {W + "id": "5"}),
             numbered("Check the lock", 4),
             numbered("Reset steps", 1),
             numbered("Assert the reset", 2),
@@ -4263,7 +4265,9 @@ def test_monospace_paragraphs_become_a_fenced_code_block(convert: Converter) -> 
         paragraph("Before."),
         paragraph_of(first),
         paragraph_of(indented),
+        ET.Element(W + "permStart", {W + "id": "2", W + "edGrp": "everyone"}),
         blank,
+        ET.Element(W + "permEnd", {W + "id": "2"}),
         paragraph_of(code_run("} # end \u2013 done")),
         paragraph_of(code_run("```")),
         paragraph(),

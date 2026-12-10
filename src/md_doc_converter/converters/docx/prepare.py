@@ -121,10 +121,6 @@ _NOT_CODE = frozenset(
         "{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath",
     }
 )
-# Elements between runs that neither end a run of code nor show anything.
-_TRANSPARENT = frozenset(
-    {WORD + "proofErr", WORD + "bookmarkStart", WORD + "bookmarkEnd", WORD + "permStart"}
-)
 # Range markup, which shows nothing.
 _RANGE_MARKUP = frozenset(
     WORD + name
@@ -858,7 +854,7 @@ def _code_spans(
             ):
                 _split_code_run(child, container)
         for child in list(container):
-            if child.tag in _TRANSPARENT:
+            if child.tag in _RANGE_MARKUP:
                 continue
             if child.tag in _RUN_WRAPPERS:
                 close()
@@ -973,7 +969,7 @@ def _prepare_code(
     current: list[ET.Element] = []
     pending: list[ET.Element] = []
     for node in list(body):
-        if node.tag in _TRANSPARENT:
+        if node.tag in _RANGE_MARKUP:
             continue
         if node.tag == WORD + "p" and code_paragraph(node):
             current.extend([*pending, node])
@@ -1247,7 +1243,7 @@ def _join_split_lists(root: ET.Element, list_of: Callable[[ET.Element], str | No
                         parent.remove(paragraph)
                     removed += len(gap)
                 current = number
-            elif child.tag in _TRANSPARENT:
+            elif child.tag in _RANGE_MARKUP:
                 continue
             elif (
                 current is not None
@@ -1403,7 +1399,7 @@ def _mark_list_content(
     attach = False
     region: list[ET.Element] = []
     for node in list(body):
-        if node.tag in _TRANSPARENT:
+        if node.tag in _RANGE_MARKUP:
             continue
         found = item(node)
         if found is None:
