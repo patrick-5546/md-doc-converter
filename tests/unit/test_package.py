@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 from importlib import metadata
@@ -202,6 +203,19 @@ def test_the_npm_lock_holds_one_mermaid() -> None:
     lock = json.loads((MANIFEST_DIR / "package-lock.json").read_text(encoding="utf-8"))
     mermaids = [path for path in lock["packages"] if path.endswith("node_modules/mermaid")]
     assert mermaids == ["node_modules/mermaid"]
+
+
+def test_the_npm_lock_holds_the_newest_puppeteer_major_that_mermaid_cli_accepts() -> None:
+    """Dependabot proposes no Puppeteer major, so a mermaid-cli update that accepts a newer one
+    must raise Puppeteer too."""
+    lock = json.loads((MANIFEST_DIR / "package-lock.json").read_text(encoding="utf-8"))
+    packages = lock["packages"]
+    accepted = packages["node_modules/@mermaid-js/mermaid-cli"]["peerDependencies"]["puppeteer"]
+    ranges = [part.strip() for part in accepted.split("||")]
+    majors = [int(found[1]) for part in ranges if (found := re.fullmatch(r"\^(\d+)\S*", part))]
+    assert len(majors) == len(ranges), f"cannot read mermaid-cli's Puppeteer range: {accepted}"
+    locked = packages["node_modules/puppeteer"]["version"]
+    assert int(locked.split(".")[0]) == max(majors)
 
 
 def test_package_initializers_import_nothing() -> None:
