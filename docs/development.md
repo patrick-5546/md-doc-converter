@@ -258,9 +258,13 @@ update by hand:
   Dependabot updates it: Dependabot updates only the manifest's own npm
   packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
   leaves Mermaid's major updates to a mermaid-cli update that needs one, which
-  must raise Mermaid too. Tests check that every package resolves from
+  must raise Mermaid too. Dependabot leaves Puppeteer's major updates alone as
+  well: `npm ci` refuses a Puppeteer outside the majors that mermaid-cli accepts
+  as its peer. A mermaid-cli update that accepts a new major must raise
+  Puppeteer too. Tests check that every package resolves from
   `registry.npmjs.org`, that the lock holds one Mermaid, the one that
-  mermaid-cli renders with, and that the manifest keeps:
+  mermaid-cli renders with, that it holds the newest Puppeteer major that
+  mermaid-cli accepts, and that the manifest keeps:
   - the override that gives every package the math filter's KaTeX, so that
     Mermaid draws math as KaTeX's stylesheet expects;
   - a direct dependency on each package that rendering needs but that is

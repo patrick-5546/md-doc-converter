@@ -36,10 +36,14 @@ updates:
     groups:
       renderer:
         update-types: [minor, patch]
-    # mermaid-cli renders with the one Mermaid that npm installs, so Mermaid takes a new major only
-    # with a mermaid-cli release that needs it.
     ignore:
+      # mermaid-cli renders with the one Mermaid that npm installs, so Mermaid takes a new major
+      # only with a mermaid-cli release that needs it.
       - dependency-name: mermaid
+        update-types: ["version-update:semver-major"]
+      # npm refuses a Puppeteer outside the majors that mermaid-cli accepts as its peer, so
+      # Puppeteer takes a new major only with a mermaid-cli release that accepts it.
+      - dependency-name: puppeteer
         update-types: ["version-update:semver-major"]
     # These change what setup installs, so the release notes list them.
     labels: [dependencies, renderer]
