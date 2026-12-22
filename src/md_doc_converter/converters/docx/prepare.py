@@ -54,12 +54,6 @@ _EMPTY_HEADING = "Word heading has no text; omitted"
 _EMPTY_TABLE = "Word table is empty; omitted"
 _HIDDEN_RESULT = "Word field without a field name holds what Word does not show; kept"
 EMPTY_SEQUENCE = "Word caption number shows nothing until the fields are updated"
-UNLISTED_CAPTION = (
-    "Word caption missing from its table of figures; update the table of figures in Word"
-)
-RENUMBERED_CAPTION = (
-    "Word table of figures numbers a caption differently; update the table of figures in Word"
-)
 ZERO_REFERENCE = (
     "Word cross-reference to a paragraph number shows 0; insert the cross-reference again in Word"
 )
@@ -1732,33 +1726,6 @@ def _report_zero_references(
         )
 
 
-def _report_unlisted_captions(
-    root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
-) -> None:
-    """Report each caption that a table of figures leaves out, or numbers otherwise than the
-    caption does, as Word shows it until its author updates the table of figures."""
-    found = _ooxml.unlisted_captions(root)
-
-    def where(paragraph: ET.Element) -> str:
-        return f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
-
-    for table, caption, entry in found:
-        if entry is None:
-            report.warn(
-                f"fields: {where(caption.paragraph)}: Word caption {caption.number!r} is missing "
-                f"from the table of figures at {where(table.paragraph)}; update the table of "
-                "figures in Word",
-                kind=UNLISTED_CAPTION,
-            )
-        else:
-            report.warn(
-                f"fields: {where(entry.paragraph)}: Word table of figures numbers caption "
-                f"{caption.number!r}, at {where(caption.paragraph)}, as {entry.text!r}; update "
-                "the table of figures in Word",
-                kind=RENUMBERED_CAPTION,
-            )
-
-
 def _report_imported_documents(
     texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
@@ -1974,8 +1941,6 @@ def prepare_document(
     with transform(report, "fields"):
         for text in texts:
             report.applied("fields", "simple field(s) kept", _ooxml.expand_simple_fields(text))
-        # Before the repairs unwrap the tables of figures, which span paragraphs.
-        _report_unlisted_captions(root, numbers, report)
         kept: list[ET.Element] = []
         for text in texts:
             repairs, found = _ooxml.repair_fields(text)
