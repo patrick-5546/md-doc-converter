@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import datetime
 import ntpath
+import operator
 import re
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import override
 from unittest import mock
+from urllib.parse import unquote
 
 import openpyxl
 import pytest
@@ -26,13 +28,14 @@ from hypothesis import strategies as st
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Font
 from openpyxl.worksheet._reader import WorkSheetParser
+from openpyxl.worksheet.hyperlink import Hyperlink
 
 from md_doc_converter.__main__ import main
 from md_doc_converter.converters import csv as csv_to_md
 from md_doc_converter.converters import excel as excel_to_csv
 from md_doc_converter.converters import packages
 from md_doc_converter.markdown.document import READER
-from md_doc_converter.markdown.tables import literal_cell, table_row
+from md_doc_converter.markdown.tables import LinkedText, literal_cell, table_page, table_row
 from tests.support.packages import damage, encrypt
 
 # The tables must read the same with a GFM reader and with the renderer's.
@@ -40,7 +43,8 @@ READERS = [pytest.param("gfm+raw_html", id="gfm"), pytest.param(READER, id="rend
 
 
 class TableContents(HTMLParser):
-    """The text of each cell, and the markup in cells other than line breaks and autolinks.
+    """The text of each cell, the markup in cells other than line breaks and autolinks, and the
+    targets of all links in cells.
 
     GFM links a web or e-mail address written as text, as GitHub does in prose; the cell still
     shows the text as written.
@@ -52,6 +56,7 @@ class TableContents(HTMLParser):
         self.cells: list[str] = []
         self.current: list[str] | None = None
         self.markup: list[str] = []
+        self.targets: list[str] = []
         self.link: tuple[str, int] | None = None
 
     @override
@@ -63,6 +68,7 @@ class TableContents(HTMLParser):
                 self.current.append("\n")
             elif tag == "a" and self.link is None:
                 self.link = (dict(attrs).get("href") or "", len(self.current))
+                self.targets.append(self.link[0])
             else:
                 self.markup.append(tag)
 
@@ -174,6 +180,44 @@ def test_any_cell_text_reads_back_literally(reader: str, pandoc: str, values: li
     table = rendered_table(markdown, pandoc, reader)
     assert [shown(cell) for cell in table.cells] == [shown(value) for value in values]
     assert table.markup == []
+
+
+# GitHub makes no link of an address in a link's text, as Pandoc's GFM reader does.
+@pytest.mark.parametrize("reader", ["gfm-autolink_bare_uris", READER], ids=["gfm", "renderer"])
+@given(
+    links=st.lists(
+        st.tuples(
+            # A link's text can be an address too, such as one typed in a cell.
+            st.builds(
+                operator.add,
+                st.sampled_from(
+                    ["", "@", "a@example.com", "www.example.com", "https://example.com/"]
+                ),
+                CELL_TEXT,
+            ),
+            # Pandoc's Markdown reader takes two $ in a table for math, also in addresses.
+            st.builds(
+                operator.add,
+                st.sampled_from(["https://example.com/", "https://example.com/$"]),
+                CELL_TEXT,
+            ),
+        ),
+        min_size=1,
+        max_size=8,
+    )
+)
+def test_any_linked_cell_reads_back_as_its_text_and_address(
+    reader: str, pandoc: str, links: list[tuple[str, str]]
+) -> None:
+    rows: list[list[str]] = [["Value"]]
+    rows.extend([LinkedText(text, address)] for text, address in links)
+    page = table_page(rows, title="Links", source="a workbook", command="excel-to-md")
+    table = rendered_table(page, pandoc, reader)
+    assert [shown(cell) for cell in table.cells] == [shown(text) for text, _address in links]
+    assert [unquote(target) for target in table.targets] == [
+        unquote(address) for text, address in links if shown(text)
+    ]
+    assert set(table.markup) <= {"a"}
 
 
 # CSV cells may also hold tabs and carriage returns, which a CSV file quotes.
@@ -368,6 +412,50 @@ def test_excel_to_md_writes_the_pages_csv_to_md_writes_from_excel_to_csv(
         assert direct[0].replace("-", " ") == two_steps[0]
         # Pages have LF line endings on every system.
         assert b"\r" not in (pages / name).read_bytes() + (tmp_path / "csv" / name).read_bytes()
+
+
+def test_a_cell_keeps_its_link_to_a_web_or_mail_address_in_markdown(tmp_path: Path) -> None:
+    web = "https://example.com/pins"
+    # The text of each cell, its link, if any, and its Markdown.
+    cells: list[tuple[str, Hyperlink | None, str]] = [
+        ("Pin list", Hyperlink("A2", target=web), f"[Pin list]({web})"),
+        (web, Hyperlink("A3", target=web), f"[{web}]({web})"),
+        ("Clocks", Hyperlink("A4", target=web, location="clk"), f"[Clocks]({web}#clk)"),
+        (
+            "a|b",
+            Hyperlink("A5", target=f"{web}?a|b&(c%20d)"),
+            f"[a\\|b]({web}?a%7Cb&amp;\\(c%20d\\))",
+        ),
+        ("Team", Hyperlink("A6", target="mailto:a@example.com"), "[Team](mailto:a@example.com)"),
+        ("A cell", Hyperlink("A7", location="Links!A1"), "A cell"),
+        ("A file", Hyperlink("A8", target="pins.xlsx"), "A file"),
+        ("A script", Hyperlink("A9", target="javascript:alert(1)"), "A script"),
+        # A link can cover several cells, also empty ones past the table.
+        ("First", Hyperlink("A10:C99", target=web), f"[First]({web})"),
+        ("Second", None, f"[Second]({web})"),
+    ]
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Links"
+    sheet["A1"] = "Link"
+    for row, (text, link, _markdown) in enumerate(cells, 2):
+        sheet[f"A{row}"] = text
+        if link is not None:
+            covered = link.ref
+            sheet[f"A{row}"].hyperlink = link
+            link.ref = covered  # openpyxl gave the link its cell's reference.
+    source = tmp_path / "links.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-md", str(source)]) == 0
+    page = (tmp_path / "Links.md").read_text(encoding="utf-8")
+    assert page.splitlines()[6:] == [f"| {markdown} |" for _text, _link, markdown in cells]
+
+    assert main(["excel-to-csv", str(source)]) == 0
+    with (tmp_path / "Links.csv").open(encoding="utf-8", newline="") as file:
+        assert [row for (row,) in csv.reader(file)] == ["Link", *(text for text, *_ in cells)]
 
 
 def test_a_header_with_semicolons_and_tabs_keeps_its_columns_through_csv(tmp_path: Path) -> None:

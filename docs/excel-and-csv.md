@@ -14,8 +14,8 @@ writing.
 ## Workbooks
 
 `excel-to-md` writes a page for each worksheet, and `excel-to-csv` a CSV file,
-from which `csv-to-md` writes the same table. Empty worksheets and chart sheets
-are skipped.
+from which `csv-to-md` writes the same table without its links. Empty worksheets
+and chart sheets are skipped.
 
 - A page's title is its worksheet's name, and its file's name comes from it: a
   worksheet `Pin Assignments` becomes `Pin-Assignments.md`, titled "Pin
@@ -90,6 +90,10 @@ a citation, and an emoji code such as `:smile:`, which GitHub shows as an emoji.
 Identifiers such as `_ctl_s_ready` and e-mail addresses stay readable. Cell
 newlines become `<br>`, surrounding whitespace is trimmed, and tabs become
 spaces.
+
+`excel-to-md` writes a cell's link to a web or e-mail address as a Markdown link.
+Other links, such as those to a cell or a file, and those of `HYPERLINK` formulas
+keep only the cell's text.
 
 ## After converting
 

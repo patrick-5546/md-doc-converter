@@ -3,6 +3,19 @@
 import html
 import re
 import unicodedata
+from typing import Self
+from urllib.parse import quote
+
+
+class LinkedText(str):  # noqa: FURB189 - it stands for its text wherever a cell's text does
+    """The text of a cell that links to the URL *address*."""
+
+    address: str
+
+    def __new__(cls, text: str, address: str) -> Self:
+        linked = super().__new__(cls, text)
+        linked.address = address
+        return linked
 
 
 def _letter_or_digit(character: str) -> bool:
@@ -83,6 +96,17 @@ def literal_cell(text: str) -> str:
     return text.replace("\n", "<br>")
 
 
+def _cell(text: str) -> str:
+    """*text* as the Markdown of a cell: literal, and a link if it is LinkedText."""
+    literal = literal_cell(text)
+    if not literal or not isinstance(text, LinkedText):
+        return literal
+    # What a URL cannot hold, such as a space or a pipe, is percent-encoded. A parenthesis could
+    # end the address, and two $ in a table are math to Pandoc's Markdown reader.
+    address = quote(text.address, safe="/:?#[]@!$&'()*+,;=%").replace("&", "&amp;")
+    return f"[{literal}]({re.sub(r'[()$]', r'\\\g<0>', address)})"
+
+
 def table_row(cells: list[str]) -> str:
     """Render escaped cells with one space on either side of nonempty values."""
     return "|" + "|".join(f" {cell} " if cell else " " for cell in cells) + "|"
@@ -118,7 +142,7 @@ def table_page(rows: list[list[str]], *, title: str, source: str, command: str) 
             "— do not manually modify"
         ),
         "",
-        table_row([literal_cell(cell) for cell in header]),
+        table_row([_cell(cell) for cell in header]),
         table_row(["---"] * len(header)),
     ]
     for number, row in enumerate(data, 2):
@@ -128,5 +152,5 @@ def table_page(rows: list[list[str]], *, title: str, source: str, command: str) 
                 "refusing to discard data"
             )
         cells = row + [""] * (len(header) - len(row))
-        lines.append(table_row([literal_cell(cell) for cell in cells]))
+        lines.append(table_row([_cell(cell) for cell in cells]))
     return "\n".join(lines) + "\n"
