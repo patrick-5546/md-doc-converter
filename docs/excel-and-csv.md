@@ -73,8 +73,11 @@ them, as Excel's own CSV export writes them:
   the currency symbol of `[$€-2] #,##0.00`;
 - a number in a format whose sections have conditions, such as `[<1]0.00;0`,
   in the section that Excel chooses;
-- a number in any other format, such as the fraction format `# ?/?`, as General
-  shows it, with a warning that names the format and the first cell it affects;
+- text with what its format adds, as `"Rev "@` adds `Rev`, unless the format would
+  hide the text;
+- a number or text in any other format, such as the fraction format `# ?/?`, as
+  General shows it, with a warning that names the format and the first cell it
+  affects;
 - a negative number in a section for negative numbers without a minus sign of
   its own, such as `0.00;(0.00)`, and zero in a section for zero without digits,
   such as `0.00;-0.00;"-"`, as General shows them, without a warning;

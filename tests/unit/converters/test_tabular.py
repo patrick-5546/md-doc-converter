@@ -639,6 +639,31 @@ def test_a_semicolon_in_the_text_of_a_format_ends_no_section(tmp_path: Path) -> 
     assert values_csv(tmp_path, values) == [text for *_, text in values]
 
 
+def test_the_text_of_a_format_is_written_with_a_cells_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = [
+        ("abc", '"Rev "@', "Rev abc"),
+        ("abc", '0.0;-0.0;0;@\\ "(typed)"', "abc (typed)"),
+        ("abc", '0;[Red]"<"@">"', "<abc>"),
+        ("abc", '@"/"@', "abc/abc"),
+        # The spaces that line a column up are left out, but not the text's own.
+        (" abc", "0_);_(@_)", " abc"),
+        ("abc", BUILTIN_FORMATS[44], "abc"),
+        # Excel would show "text", and nothing.
+        ("abc", '0;-0;0;"text"', "abc"),
+        ("abc", ";;;", "abc"),
+        ("abc", '0" @"', "abc"),
+        ("#N/A", '"Rev "@', "#N/A"),
+        (True, '"Rev "@', "TRUE"),
+    ]
+    assert values_csv(tmp_path, texts) == [text for *_, text in texts]
+    assert capsys.readouterr().err == ""
+
+    assert values_csv(tmp_path, [("abc", "Rev @", "abc")]) == ["abc"]
+    assert "unsupported number format 'Rev @' (1 cell" in capsys.readouterr().err
+
+
 def test_a_formats_leading_zeros_are_written(tmp_path: Path) -> None:
     zeros = [
         (7, "0000", "0007"),
@@ -776,7 +801,7 @@ def test_times_keep_the_decimals_of_a_second_that_their_format_shows(tmp_path: P
 def values_csv(
     folder: Path,
     values: Sequence[
-        tuple[bool | float | datetime.datetime | datetime.time | datetime.timedelta, str, str]
+        tuple[bool | float | str | datetime.datetime | datetime.time | datetime.timedelta, str, str]
     ],
 ) -> list[str]:
     """The cells that excel-to-csv writes of a column of *values*, each in its number format."""

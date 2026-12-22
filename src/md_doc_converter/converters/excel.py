@@ -252,6 +252,22 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
     return f"-{shown}" if value < 0 and signed else shown
 
 
+def _formatted_text(value: str, number_format: str) -> str | None:
+    """*value* as Excel shows text in the number format *number_format*: with what is around each
+    @ of its last section, less the spaces at the ends; or None when that cannot be read. A last
+    section without an @ is for numbers, or would hide the text, which stays as it is."""
+    section = _sections(number_format)[-1]
+    pieces = re.findall(rf"@|{_AROUND}", section)
+    if "@" not in pieces:
+        return value
+    if "".join(pieces) != section:
+        return None
+    shown = [value if piece == "@" else _text_around(piece) for piece in pieces]
+    first, last = pieces.index("@"), len(pieces) - pieces[::-1].index("@")
+    before, after = "".join(shown[:first]).lstrip(), "".join(shown[last:]).rstrip()
+    return f"{before}{''.join(shown[first:last])}{after}"
+
+
 def _text_around(text: str) -> str:
     """What *text*, around a number in its format, shows."""
     shown = ""
@@ -337,6 +353,14 @@ def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
     return text[: len(text) - 3 + decimals] if decimals else text
 
 
+def _unread(cell: Cell | MergedCell, text: str, unread: dict[str, list[str]]) -> str:
+    """*text*, which *cell* shows in the General format, noting in *unread* that its own cannot be
+    read."""
+    name = f"'{cell.parent.title}'!{cell.coordinate}"
+    unread.setdefault(cell.number_format, []).append(name)
+    return text
+
+
 def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
     """The text of *cell*, as docs/excel-and-csv.md's "Cell contents" describes. When its number
     format cannot be read, its name, such as 'Pins'!B2, is added to *unread*, by format."""
@@ -349,18 +373,19 @@ def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
         # The shortest decimal that is the float, which is what Excel rounds.
         number = Decimal(repr(value))
         text = _formatted(number, cell.number_format)
-        if text is None:
-            name = f"'{cell.parent.title}'!{cell.coordinate}"
-            unread.setdefault(cell.number_format, []).append(name)
-            text = _general(number)
-        return text
+        return _unread(cell, _general(number), unread) if text is None else text
     if isinstance(value, datetime.timedelta):
         return _duration(value, cell.number_format)
     if isinstance(value, datetime.datetime | datetime.time):
         return _time(value, cell.number_format)
     if isinstance(value, datetime.date):
         return value.isoformat()
-    return str(value)
+    text = str(value)
+    # An error, such as #N/A, is shown as it is in any format.
+    if "@" not in cell.number_format or cell.data_type == "e":
+        return text
+    formatted = _formatted_text(text, cell.number_format)
+    return _unread(cell, text, unread) if formatted is None else formatted
 
 
 def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[str]]:
