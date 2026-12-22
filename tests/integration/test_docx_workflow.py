@@ -2176,6 +2176,28 @@ def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
     assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec) and $`x + 1`$\n"
 
 
+def test_typed_dollar_signs_in_an_html_table_are_not_math(convert: Converter) -> None:
+    priced = paragraph("$5 for ")
+    formula = ET.SubElement(priced, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x"
+    code = ET.Element(W + "p")
+    code.append(code_run("$x$"))
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Merged", colspan=2), header=True),
+                row(cell("$x$ costs"), cell("$5 and $10")),
+                row(cell(priced), cell(code)),
+            )
+        ]
+    )
+    assert "<td><span>&#36;</span>x<span>&#36;</span> costs</td>" in result
+    # GitHub reads no math in prices, or in code.
+    assert "<td>$5 and $10</td>" in result
+    assert "<td><span>&#36;</span>5 for $`x`$</td>" in result
+    assert "<code>$x$</code>" in result
+
+
 @pytest.mark.parametrize(
     ("math", "inline", "display"),
     [
