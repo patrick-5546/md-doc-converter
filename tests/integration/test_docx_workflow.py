@@ -2086,6 +2086,21 @@ def test_horizontal_lines_are_rules(convert: Converter) -> None:
     assert "horizontal line at paragraph 4: no embedded image; omitted" in warnings
 
 
+def test_a_horizontal_line_in_a_note_of_a_table_cell_is_a_rule(convert: Converter) -> None:
+    line = ET.Element(W + "p")
+    picture = ET.SubElement(ET.SubElement(line, W + "r"), W + "pict")
+    ET.SubElement(picture, _ooxml.VML + "rect").set(_ooxml.OFFICE + "hr", "t")
+    notes = ET.Element(W + "footnotes")
+    note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
+    note.extend([paragraph("Above"), line, paragraph("Below")])
+    noted = _noted(paragraph("Cell"), 1)
+    result, _stats = convert(
+        [table(row(cell("Header"), header=True), row(cell(noted)), columns=1)],
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == "| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Above\n\n    ---\n\n    Below\n"
+
+
 def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
     # Only the note part declares the prefixes of the link's r:id and of the equation.
     noted = paragraph("Text")

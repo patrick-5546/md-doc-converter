@@ -330,14 +330,10 @@ def tidy_line_breaks(blocks: list[JSONValue]) -> None:
 
 def short_rules(blocks: list[JSONValue]) -> None:
     """Write horizontal lines as ---, rather than Pandoc's line of 72 dashes; a table writes
-    its own."""
-
-    def block(element: Element) -> list[Element]:
+    its own, but not those of the notes that it refers to."""
+    for element in _outside_tables(blocks):
         if element["t"] == "HorizontalRule":
-            return [_tree.raw_block("gfm", "---")]
-        return [element]
-
-    _tree.rewrite(blocks, block=block, skip=frozenset({"Table"}))
+            element.update(_tree.raw_block("gfm", "---"))
 
 
 def merge_code(blocks: list[JSONValue]) -> None:
