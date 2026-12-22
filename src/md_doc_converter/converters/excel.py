@@ -501,6 +501,8 @@ def _read_durations(workbook: Workbook) -> None:
 def worksheets(excel_path: str) -> list[Worksheet]:
     """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
     workbook that conversion cannot read, and reporting each number format that it cannot."""
+    from xml.etree.ElementTree import ParseError
+
     import openpyxl
     from openpyxl.chartsheet import Chartsheet
     from openpyxl.utils.exceptions import InvalidFileException
@@ -543,6 +545,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
     # openpyxl rejects other file types by name, and zipfile a damaged workbook as it is copied.
     except (
         InvalidFileException,
+        ParseError,
         zipfile.BadZipFile,
         KeyError,
         zlib.error,

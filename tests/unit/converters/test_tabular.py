@@ -1098,6 +1098,22 @@ def test_an_unreadable_workbook_is_reported(
     assert not (tmp_path / "out").exists()
 
 
+@pytest.mark.parametrize("part", ["xl/workbook.xml", "xl/styles.xml", "xl/worksheets/sheet1.xml"])
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+def test_a_workbook_with_invalid_xml_is_reported(tmp_path: Path, command: str, part: str) -> None:
+    source, damaged = save_workbook(tmp_path / "pins.xlsx"), tmp_path / "damaged.xlsx"
+    with zipfile.ZipFile(source) as package, zipfile.ZipFile(damaged, "w") as copy:
+        for name in package.namelist():
+            data = package.read(name)
+            copy.writestr(name, data[:-5] if name == part else data)
+    with pytest.raises(
+        SystemExit,
+        match=rf"^{command}: error: not an Excel workbook: .*damaged\.xlsx \(.+: line \d+, .+\)$",
+    ):
+        main([command, str(damaged), "-o", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
 # zlib's error is reported as it is; the others name the part.
 @pytest.mark.parametrize(
     ("compression", "reason"),
