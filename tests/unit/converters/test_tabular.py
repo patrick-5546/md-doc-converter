@@ -489,6 +489,17 @@ def test_the_padding_of_a_format_is_at_most_a_space(tmp_path: Path) -> None:
     assert values_csv(tmp_path, padded) == [text for *_, text in padded]
 
 
+def test_zero_is_written_with_the_digits_of_its_own_section(tmp_path: Path) -> None:
+    zeros = [
+        (0, "+0.0%;-0.0%;0.0%", "0.0%"),
+        (0, '0.0" V";-0.0" V";0" V"', "0 V"),
+        # Excel shows "-", and nothing.
+        (0, '0.00;-0.00;"-"', "0"),
+        (0, "0.00;-0.00;", "0"),
+    ]
+    assert values_csv(tmp_path, zeros) == [text for *_, text in zeros]
+
+
 def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path) -> None:
     currencies = [
         (1234.5, "[$€-2] #,##0.00", "€ 1,234.50"),

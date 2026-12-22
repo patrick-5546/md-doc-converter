@@ -151,8 +151,8 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
 
     Without conditions, a format's first section is for every number when it is alone, else for
     positive numbers, and for zero unless a third section is. Excel shows a negative number with
-    the second section, without its minus sign, and zero with the third, which is written as
-    General.
+    the second section, without its minus sign, and zero with the third. One without digits, such
+    as the "-" of an accounting format, would hide the zero, which is written as General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
     the first of the first three sections whose condition it meets. A first section without a
@@ -163,7 +163,7 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
         if value == 0 and len(sections) > 2:
-            return None
+            return (sections[2], True) if "0" in _LITERALS.sub("", sections[2]) else None
         if value < 0 and len(sections) > 1:
             return sections[1], False
         return sections[0], True
