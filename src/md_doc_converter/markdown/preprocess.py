@@ -15,6 +15,7 @@ import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote, unquote, urldefrag, urlsplit, urlunsplit
 
@@ -131,7 +132,7 @@ def resolve_relative_paths(
     # reserved URL delimiters.
     directory = file_paths.url_path(source_dir)
 
-    def _resolve(target: str, _image: bool) -> str:
+    def _resolve(target: str, image: bool) -> str:
         url = urlsplit(target)
         if url.scheme or url.netloc or not url.path:
             return target
@@ -146,6 +147,8 @@ def resolve_relative_paths(
         result = urlunsplit(("", "", resolved, url.query, url.fragment))
         if result != target:
             stats["paths resolved"] += 1
+        if image:
+            document.image_paths.setdefault(result, target)
         return result
 
     document.transform_targets(_resolve)
@@ -969,7 +972,7 @@ class ImageEmbedder:
         self._prefix = f"MdcImage{secrets.token_hex(8)}"
 
     def __call__(self, document: MarkdownDocument) -> None:
-        document.transform_targets(self._embed)
+        document.transform_targets(partial(self._embed, document.image_paths))
 
     def _data_uri(self, kind: str, data: bytes) -> str:
         """A data URI of type *kind* whose placeholder stands for *data*."""
@@ -988,7 +991,7 @@ class ImageEmbedder:
         self.unembedded.add(target)
         return target
 
-    def _embed(self, target: str, image: bool) -> str:
+    def _embed(self, written: Mapping[str, str], target: str, image: bool) -> str:
         url = urlsplit(target)
         scheme = url.scheme.casefold()
         if not image or scheme == "data" or not (url.path or url.netloc):
@@ -1006,7 +1009,9 @@ class ImageEmbedder:
         try:
             path = Path(local).resolve(strict=True)
         except OSError, RuntimeError:
-            return self._left(target, None)  # warn_broken_images names a missing image.
+            # warn_broken_images names a missing image. Its absolute path would only show readers
+            # the folders of this computer.
+            return self._left(written.get(target, target), None)
         if not any(path.is_relative_to(root) for root in self.roots):
             return self._left(target, f"it is outside {self.root}")
         if not path.is_file():

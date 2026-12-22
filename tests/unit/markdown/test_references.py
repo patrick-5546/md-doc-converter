@@ -352,7 +352,7 @@ def test_links_to_local_files_keep_only_their_text(
         "mailto:team@example.test",
         "file://server/share/a.txt",
     ]
-    assert output.images == [(url_path(str(page.with_name("chart.png"))), "")]
+    assert output.images == [("chart.png", "")]
     local = [line for line in capsys.readouterr().err.splitlines() if "image" not in line]
     assert local == [
         (
