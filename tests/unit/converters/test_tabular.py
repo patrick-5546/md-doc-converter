@@ -847,7 +847,7 @@ def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     workbook = openpyxl.Workbook()
-    titles = ["Notes ", "Inputs->", "notes", "Q#1 <draft>.", 'a|b "c"', "CON", "nul.old"]
+    titles = ["Notes ", "Inputs->", "notes", "Q#1 <draft>.", 'a|b "c"', "CON", "nul.old", "Pin #"]
     for index, title in enumerate(titles):
         sheet = workbook.active if index == 0 else workbook.create_sheet()
         assert sheet is not None
@@ -860,7 +860,7 @@ def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(
     assert main(["excel-to-md", str(source), "-o", str(tmp_path / "md")]) == 0
     assert main(["excel-to-csv", str(source), "-o", str(tmp_path / "csv")]) == 0
 
-    names = ["Notes", "Inputs-_", "notes-2", "Q_1-_draft_", "a_b-_c_", "CON_", "nul_.old"]
+    names = ["Notes", "Inputs-_", "notes-2", "Q_1-_draft_", "a_b-_c_", "CON_", "nul_.old", "Pin-_"]
     assert capsys.readouterr().out.splitlines()[: len(names)] == [
         f"Written: {tmp_path / 'md' / name}.md" for name in names
     ]
@@ -879,6 +879,8 @@ def test_worksheet_names_become_file_names_that_windows_and_wikis_accept(
         .read_text(encoding="utf-8")
         .startswith("# Q#1 &lt;draft&gt;.\n")
     )
+    # Without the backslash, the heading would be "Pin".
+    assert (tmp_path / "md" / "Pin-_.md").read_text(encoding="utf-8").startswith("# Pin \\#\n")
 
 
 def test_worksheet_names_that_differ_only_in_normalization_become_two_files(

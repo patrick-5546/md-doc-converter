@@ -134,8 +134,10 @@ def table_page(rows: list[list[str]], *, title: str, source: str, command: str) 
     ValueError, naming the row by its number, rather than losing cells.
     """
     header, *data = rows
+    # A # at the end, after a space, would close the heading.
+    heading = re.sub(r"(?<!\S)#+$", r"\\\g<0>", literal_cell(title))
     lines = [
-        f"# {literal_cell(title)}",
+        f"# {heading}",
         "",
         (
             f"> Generated from {literal_cell(source)} using md-doc-converter ({command}) "
