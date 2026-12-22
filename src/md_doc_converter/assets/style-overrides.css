@@ -94,6 +94,11 @@ em em em em {
   }
 }
 
+/* github-markdown-css draws a line above the footnotes, as GitHub does; Pandoc adds another. */
+.markdown-body .footnotes > hr {
+  display: none;
+}
+
 /* --- Overflow protection --- */
 
 /* Images: scale down to fit page width, never exceed content area */
