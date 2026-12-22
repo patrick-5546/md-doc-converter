@@ -45,8 +45,10 @@ md-doc-converter md-to-pdf docs/spec.md --keep-intermediates spec-render
 The HTML is self-contained: it embeds its images, the GitHub Markdown
 stylesheet and, for a document with math, KaTeX's stylesheet and fonts. It
 opens anywhere without a network, and printing it to PDF needs none either.
-Links to other local files point to their absolute paths on the machine that
-rendered them, on Windows as `/C:/...`, as a `file:` URL names them.
+
+A link to a local file that is not part of the output, such as a spreadsheet
+or, for a file input, another page, keeps only its text, since other readers do
+not have the file. A warning names each such link.
 
 The title of the HTML, and of the PDF, is the text of the level-1 heading that
 the document opens with, such as `# Cache controller`; without one, it is the

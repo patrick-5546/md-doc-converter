@@ -179,8 +179,8 @@ def test_a_page_in_a_repository_reads_paths_that_start_with_a_slash_from_its_roo
     # The linked page is found, though only a folder's render leads the link to its heading.
     assert capsys.readouterr().err.splitlines() == [
         (
-            f"md-doc-converter: warning: {page}: cross-file link to '/docs/design.md' will not "
-            "resolve in single-file output; render the containing folder instead"
+            f"md-doc-converter: warning: {page}: cross-file link to '/docs/design.md' is plain "
+            "text in single-file output; render the containing folder instead"
         )
     ]
 
@@ -345,6 +345,11 @@ def test_on_windows_a_document_cannot_make_rendering_look_at_another_computers_s
     refused = [*elsewhere[:5], "////host/share/e.png", "\\\\host\\share\\f.png"]
     assert embed.unembedded == set(refused)
     assert capsys.readouterr().err.splitlines() == [
+        *(
+            rf"md-doc-converter: warning: {SHARE}\docs\spec.md: link to local file '{link}' "
+            "(not in the output); kept as plain text"
+            for link in ("/\\host\\share\\g.md", "////./C:/../UNC/host/share/notes.md")
+        ),
         rf"md-doc-converter: warning: {SHARE}\docs\spec.md: missing image '{elsewhere[-1]}'",
         *(
             rf"md-doc-converter: warning: image {image} is not embedded: it is outside {SHARE}\docs"

@@ -273,7 +273,7 @@ def test_directory_links_remap_to_combined_renderer_ids(
     assert '<a href="#r%C3%A9sum%C3%A9-1">HTML target</a>' in result
     assert '<a href="#same-1">HTML self</a>' in result
     assert '`[Literal](#same)` and `<a href="#same">Literal HTML</a>`' in result
-    assert re.search(r"\[old id\]\([^)]*b%20page\.md#overview\)", result)
+    assert " old id\n" in result
     assert "heading or anchor not found in target file" in stderr
     assert "broken anchor" not in stderr
     assert "target not found" not in stderr
@@ -310,7 +310,7 @@ def test_directory_links_lead_to_html_anchors_in_other_files(
     assert "[spec](#ref-spec)" in result
     assert "[span](#span-id)" in result
     assert "[self](#ref-spec)" in result
-    assert re.search(r"\[gone\]\([^)]*b\.md#gone\)", result)
+    assert " gone\n" in result
     assert "/b.md#gone' (heading or anchor not found in target file)" in stderr
     assert "ref-spec" not in stderr
     assert "span-id" not in stderr

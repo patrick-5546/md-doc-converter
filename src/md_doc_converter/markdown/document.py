@@ -51,7 +51,9 @@ class _HTMLTargets(HTMLParser):
             value = match.group(2)
             target = html.unescape(value[1:-1] if value.startswith(("'", '"')) else value)
             replacement = self.transform(target, tag == "img")
-            if replacement != target:
+            if tag == "a" and not replacement:
+                self.edits.append((start + match.start(), start + match.end(), ""))
+            elif replacement != target:
                 self.edits.append(
                     (
                         start + match.start(2),
@@ -192,6 +194,9 @@ def _transform_targets(value: object, transform: TargetTransform) -> None:
             content[1] = _HTMLTargets(content[1], transform).rewritten()
         for child in value.values():
             _transform_targets(child, transform)
+        if tag == "Link" and isinstance(content, list) and not content[2][0]:
+            # A span keeps the link's text and attributes, such as its id.
+            value.update(t="Span", c=content[:2])
 
 
 def _report(stderr: str, source: str | None) -> None:
@@ -248,6 +253,8 @@ class MarkdownDocument:
         return {heading.identifier for heading in self.headings} | self.element_ids
 
     def transform_targets(self, transform: TargetTransform) -> None:
+        """Give each link and image the target that *transform* returns for the one it has, and
+        whether it is an image's. A link given no target, "", keeps only its text."""
         _transform_targets(self.ast, transform)
 
     def remove_comments(self) -> int:
