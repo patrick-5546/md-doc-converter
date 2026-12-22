@@ -36,17 +36,19 @@ if TYPE_CHECKING:
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
-# Text around a number in its format: brackets, spaces and minus signs, also after a backslash.
-_AROUND = r"(?:\[[^\]]*\]|\\?[ -])*"
-# The number formats written as Excel shows them: digits with or without a thousands
-# separator, decimals, and a percent sign or an exponent, with that text around them. Others
-# are written as General.
-_DIGITS = re.compile(
-    rf"(?P<before>{_AROUND})(?P<group>#,##)?0(?:\.(?P<decimals>0+))?"
-    rf"(?:(?P<percent>%)|(?P<exponent>E\+00))?(?P<after>{_AROUND})"
+# A piece of the text around a number in its format: quoted text, the character after a
+# backslash, a bracket, such as a currency's, a space as wide as the character after _, the
+# character after *, which fills the cell, or a character that needs no quotes.
+_AROUND = r"""(?s:"[^"]*"|\\.|\[[^\]]*\]|[_*].|[-$+/():!^&'`~{}<>=%\s]|[^\x00-\x7f])"""
+# The number formats written as Excel shows them: General, digits with an exponent, or digits
+# with or without a thousands separator, leading zeros and decimals, with that text around them.
+# Others are written as General.
+_NUMBER = re.compile(
+    rf"(?P<before>{_AROUND}*)"
+    r"(?:(?P<general>General)|0(?:\.(?P<places>0+))?(?P<exponent>E\+00)"
+    r"|(?P<group>[#,]*)(?P<zeros>0+(?:\.(?P<decimals>0+))?))"
+    rf"(?P<after>{_AROUND}*)"
 )
-# A bracket in a number format, which shows at most a currency's symbol, such as the € of [$€-2].
-_SYMBOL = re.compile(r"\[(?:\$(?P<symbol>[^\]-]*)(?:-[^\]]*)?|[^\]]*)\]")
 # The condition of a format section, such as [<1], which chooses the numbers that it shows.
 _CONDITION = re.compile(
     r"\[(?P<comparison><>|<=|>=|<|>|=)(?P<limit>-?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?)\]",
@@ -126,8 +128,9 @@ def _general(value: Decimal) -> str:
 
 
 def _condition(section: str) -> tuple[str, Decimal] | None:
-    """The comparison and limit of *section*'s condition, such as [<1], if it has one."""
-    match = _CONDITION.search(section)
+    """The comparison and limit of *section*'s condition, such as [<1], if it has one outside
+    quotes."""
+    match = _CONDITION.search(re.sub(r'"[^"]*"', "", section))
     return (match["comparison"], Decimal(match["limit"])) if match else None
 
 
@@ -190,42 +193,62 @@ def _formatted(value: Decimal, number_format: str) -> str:
     A negative number that its section shows without its minus sign is written as General,
     unless the section has a minus sign of its own, as the second section of 0.00;-0.00 does.
     """
-    chosen = _section(value, number_format.split(";"))
-    match = None if chosen is None else _DIGITS.fullmatch(chosen[0])
+    # The section @ is for text, and a format of it alone shows a number as General does.
+    # openpyxl gives the built-in accounting format, 44, without its semicolons.
+    numeric = re.sub(r"(^|;)@$", "", number_format) or "General"
+    chosen = _section(value, numeric.replace(")_(", ");_(").split(";"))
+    match = None if chosen is None else _NUMBER.fullmatch(chosen[0])
     if chosen is None or match is None:
         return _general(value)
     signed = chosen[1]
     before, after = _text_around(match["before"]), _text_around(match["after"])
-    if value < 0 and not signed and "-" not in before + after:
+    # A hyphen that joins words, as in "-bit" after a number, is not a minus sign.
+    if value < 0 and not signed and "-" not in re.sub(r"\b-\b", "", f"{before} 0{after}"):
         return _general(value)
-    decimals = len(match["decimals"] or "")
-    group = "," if match["group"] else ""
+    # Each percent sign outside quotes multiplies the number by 100.
+    size = abs(value) * 100 ** re.findall(_AROUND, match["before"] + match["after"]).count("%")
+    decimals = len(match["decimals"] or match["places"] or "")
     with localcontext() as context:
         context.rounding = ROUND_HALF_UP
-        if match["percent"]:
-            number = format(abs(value) * 100, f"{group}.{decimals}f") + "%"
+        if match["general"]:
+            number = _general(size)
         elif match["exponent"]:
             # Decimal writes zero with the exponent that it keeps, as 0.00E+2 for 0.
             if not value:
                 number = format(0, f".{decimals}f") + "E+00"
             else:
-                mantissa, power = format(abs(value), f".{decimals}E").split("E")
+                mantissa, power = format(size, f".{decimals}E").split("E")
                 number = f"{mantissa}E{int(power):+03d}"
         else:
-            number = format(abs(value), f"{group}.{decimals}f")
+            # The shortest number has a digit for each of the format's zeros, as 10,000 has for
+            # #,##00000. Python's width counts the separator too.
+            group = "," if "," in match["group"] else ""
+            shortest = format(Decimal(f"1{match['zeros'][1:]}"), f"{group}f")
+            number = format(size, f"0{len(shortest)}{group}.{decimals}f")
     # Excel shows the minus sign before the text around the number, as in -€ 1.50.
     shown = f"{before}{number}{after}".strip()
     return f"-{shown}" if value < 0 and signed else shown
 
 
 def _text_around(text: str) -> str:
-    """What *text*, around a number in its format, shows: its currency symbols, spaces and
-    minus signs."""
-    return (
-        _SYMBOL.sub(lambda match: match["symbol"] or "", text)
-        .replace("\\ ", " ")
-        .replace("\\-", "-")
-    )
+    """What *text*, around a number in its format, shows."""
+    shown = ""
+    for piece in re.findall(_AROUND, text):
+        match piece[0]:
+            case '"':
+                shown += piece[1:-1]
+            case "\\":
+                shown += piece[1]
+            case "[" if piece[1] == "$":
+                # A currency's symbol, such as the € of [$€-2]; a locale, as in [$-409], has none.
+                shown += piece[2:-1].partition("-")[0]
+            case "_":
+                shown += " "
+            case "[" | "*":
+                pass
+            case _:
+                shown += piece
+    return shown
 
 
 def _rounded(value: datetime.timedelta, decimals: int) -> datetime.timedelta:

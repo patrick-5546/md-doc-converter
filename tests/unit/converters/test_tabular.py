@@ -25,6 +25,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Font
+from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.worksheet._reader import WorkSheetParser
 
 from md_doc_converter.__main__ import main
@@ -423,10 +424,69 @@ def test_cells_are_written_as_excel_shows_them(tmp_path: Path) -> None:
 
 
 def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
-    # Excel shows these as "(0)", from the section for negative numbers, and "Width: 0.7", whose
-    # section has text; both are written as General rounds them.
-    general = [(-1 / 3, "#,##0;(#,##0)", "-0.333333333"), (2 / 3, '"Width: "0.0', "0.666666667")]
-    assert values_csv(tmp_path, general) == ["-0.333333333", "0.666666667"]
+    general = [
+        # Excel shows these without their minus sign, as "(0)" and "0-bit".
+        (-1 / 3, "#,##0;(#,##0)", "-0.333333333"),
+        (-1 / 3, '0;0"-bit"', "-0.333333333"),
+        # Excel shows "2/3", and "67E-02", since two leading digits take an even exponent.
+        (2 / 3, "# ?/?", "0.666666667"),
+        (2 / 3, "00E+00", "0.666666667"),
+        # The format for text.
+        (2 / 3, "@", "0.666666667"),
+    ]
+    assert values_csv(tmp_path, general) == [text for *_, text in general]
+
+
+def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None:
+    texts = [
+        (3.3, '0.0" V"', "3.3 V"),
+        (-3.3, r"0.0\ \V", "-3.3 V"),
+        (3, '"Rev "0', "Rev 3"),
+        (-3, '"Rev "0', "-Rev 3"),
+        (2.5, 'General" samples"', "2.5 samples"),
+        (1234.5, "$#,##0.00", "$1,234.50"),
+        (25, "0°", "25°"),
+        (0.05, "+0.0%;-0.0%", "+5.0%"),
+        (0.256, r"0\ %", "26 %"),
+        # A line break, as typed with Ctrl+J.
+        (0.256, "0.0\n%", "25.6\n%"),
+        (0.256, "0.0\\\n%", "25.6\n%"),
+        # In quotes, a percent sign does not multiply the number, and [<200] is no condition.
+        (5, '"±"0.0"%"', "±5.0%"),
+        (250, '0" MHz [<200]"', "250 MHz [<200]"),
+        # The last section, @, is for text, but a quoted @ is text itself.
+        (-3.3, '0.0" V";@', "-3.3 V"),
+        (250, '0" MHz @ 1.8 V"', "250 MHz @ 1.8 V"),
+    ]
+    assert values_csv(tmp_path, texts) == [text for *_, text in texts]
+
+
+def test_a_formats_leading_zeros_are_written(tmp_path: Path) -> None:
+    zeros = [
+        (7, "0000", "0007"),
+        (-7, "0000", "-0007"),
+        (12345, "0000", "12345"),
+        (7.25, "000.0", "007.3"),
+        (7, "#,#00", "07"),
+        (7, "#,##00000", "00,007"),
+        (1234.5, "##0.00", "1234.50"),
+        (10, '"0x"00', "0x10"),
+    ]
+    assert values_csv(tmp_path, zeros) == [text for *_, text in zeros]
+
+
+def test_the_padding_of_a_format_is_at_most_a_space(tmp_path: Path) -> None:
+    dollars = '_("$"* #,##0.00_);_("$"* \\(#,##0.00\\);_("$"* "-"??_);_(@_)'
+    pounds = '_-"£"* #,##0.00_-;\\-"£"* #,##0.00_-;_-"£"* "-"??_-;_-@_-'
+    padded = [
+        (1234.5, "#,##0_);(#,##0)", "1,235"),
+        (3, '0_-"V"', "3 V"),
+        (1234.5, dollars, "$1,234.50"),
+        # The same format, stored only by its number, 44, as some programs do.
+        (1234.5, BUILTIN_FORMATS[44], "$1,234.50"),
+        (-1234.5, pounds, "-£1,234.50"),
+    ]
+    assert values_csv(tmp_path, padded) == [text for *_, text in padded]
 
 
 def test_a_currency_symbol_in_brackets_is_written_with_its_number(tmp_path: Path) -> None:
@@ -448,6 +508,8 @@ def test_a_minus_sign_in_a_format_is_written_with_its_number(tmp_path: Path) -> 
         (-1234.5, "[$€-2]\\ #,##0.00;[Red]\\-[$€-2]\\ #,##0.00", "-€ 1,234.50"),
         (-1234.5, "#,##0.00 [$€-1];[Red]-#,##0.00 [$€-1]", "-1,234.50 €"),
         (-1.5, "0.00;0.00-", "1.50-"),
+        (-1.5, '0.00;"-$"0.00', "-$1.50"),
+        (-1.5, '0.00;"CHF"-0.00', "CHF-1.50"),
         (-1.5, "[<0]-0.00;0.00", "-1.50"),
         # A section that shows a number's own minus sign shows its own as well.
         (1.5, "-0.00", "-1.50"),

@@ -66,12 +66,15 @@ them, as Excel's own CSV export writes them:
 - a number in the General format in at most 11 characters besides a minus
   sign, so `0.1+0.2` shows as `0.3`, `31/3` as `10.33333333`, and
   `123456789012` as `1.23457E+11`;
-- a number in a format of digits, with decimals, a thousands separator, a
-  percent sign, an exponent or a currency symbol, such as `#,##0.00`, `0%`,
-  `0.00E+00` and `[$€-2] #,##0.00`, as Excel shows it;
+- a number in a format of digits, with decimals, leading zeros, a thousands
+  separator, a percent sign or an exponent, such as `#,##0.00`, `0000`, `0%` and
+  `0.00E+00`, as Excel shows it;
+- the text around a number in either format, such as the unit of `0.0" V"` or
+  the currency symbol of `[$€-2] #,##0.00`;
 - a number in a format whose sections have conditions, such as `[<1]0.00;0`,
   in the section that Excel chooses;
-- a number in any other format, such as one with text, as General shows it;
+- a number in any other format, such as the fraction format `# ?/?`, as General
+  shows it;
 - a negative number in a section for negative numbers without a minus sign of
   its own, such as `0.00;(0.00)`, and zero in a format with a section for zero,
   as General shows them too;
