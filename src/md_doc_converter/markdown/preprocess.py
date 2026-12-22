@@ -24,8 +24,7 @@ from md_doc_converter.console import active, shown
 from md_doc_converter.download import DownloadError, download
 from md_doc_converter.gitignore import git_ignored
 from md_doc_converter.markdown import file_paths
-from md_doc_converter.markdown.document import READER as _RENDERER_READER
-from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
+from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.headings import combined_identifiers, header_blocks
 from md_doc_converter.markdown.syntax import separate_tables, transform_outside_code
 from md_doc_converter.media_types import IMAGE_TYPES, MEDIA_TYPE
@@ -667,7 +666,7 @@ def collect_directory(
     headers = [header_blocks(_blocks(item.document)) for item in pages]
     combined = combined_identifiers(
         headers,
-        reader=_RENDERER_READER,
+        reader=READER,
         api=pages[0].document.ast["pandoc-api-version"],
     )
 
@@ -847,10 +846,8 @@ class PreparedDocument:
         return embed_images(text, self.images)
 
 
-# Stands for an embedded image's data in the document that Pandoc reads; see ImageEmbedder.
-# Pandoc's Markdown reader, which reads a folder's headings again (heading-ids.lua), reads no
-# image whose base64 data URI holds other characters, so a placeholder is 32 base64 letters
-# and digits.
+# Stands for an embedded image's data in the document that Pandoc reads; see ImageEmbedder. It is
+# 32 base64 letters and digits, so that the image's URI is still a data URI.
 IMAGE_PLACEHOLDER = re.compile(r"MdcImage[0-9a-f]{16}[0-9]{8}")
 
 

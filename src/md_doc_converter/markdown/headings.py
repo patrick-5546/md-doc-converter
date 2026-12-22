@@ -162,12 +162,9 @@ def _inline_text(value: object) -> str:
     if tag in {"Code", "Math"} and isinstance(content, list) and len(content) >= 2:
         text = content[1]
         return text if isinstance(text, str) else ""
-    if tag in {"Emph", "Strong", "Underline", "Strikeout", "Superscript", "Subscript", "SmallCaps"}:
+    if tag in {"Emph", "Strong", "Strikeout"}:
         return _inline_text(content)
-    if tag in {"Quoted", "Cite"} and isinstance(content, list) and len(content) >= 2:
-        return _inline_text(content[1])
-    if tag == "Span" and isinstance(content, list) and len(content) >= 2:
-        return _inline_text(content[1])
-    if tag in {"Link", "Image"} and isinstance(content, list) and len(content) >= 2:
+    # Pandoc reads an emoji code, such as :smile:, as a Span.
+    if tag in {"Link", "Image", "Span"} and isinstance(content, list) and len(content) >= 2:
         return _inline_text(content[1])
     return ""
