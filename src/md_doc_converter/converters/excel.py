@@ -78,6 +78,9 @@ _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 # quoted text, escaped characters and brackets of a format.
 _SUBSECONDS = re.compile(r"\.(0{1,3})")
 _LITERALS = re.compile(r'"[^"]*"|\\.|\[[^\]]*\]')
+# The semicolon that ends a section of a number format, or what can hold another: quoted text,
+# the character after a backslash, _ or *, and a bracket.
+_SEPARATOR = re.compile(r';|"[^"]*"|[\\_*].|\[[^\]]*\]', re.DOTALL)
 # What Windows and Azure DevOps wikis do not allow in a file name.
 _UNSAFE = re.compile(r'[<>:"/\\|?*#\x00-\x1f\x7f-\x9f]')
 # openpyxl warns, as it reads a worksheet, that it would leave out an extension that it cannot
@@ -131,6 +134,15 @@ def _general(value: Decimal) -> str:
     if "." in mantissa:
         mantissa = mantissa.rstrip("0").rstrip(".")
     return f"{sign}{mantissa}E{int(power):+03d}"
+
+
+def _sections(number_format: str) -> list[str]:
+    """The sections of *number_format*, which semicolons separate."""
+    # openpyxl gives the built-in accounting format, 44, without its semicolons.
+    number_format = number_format.replace(")_(", ");_(")
+    ends = [match.start() for match in _SEPARATOR.finditer(number_format) if match[0] == ";"]
+    starts = [0, *(end + 1 for end in ends)]
+    return [number_format[start:end] for start, end in zip(starts, [*ends, None], strict=True)]
 
 
 def _condition(section: str) -> tuple[str, Decimal] | None:
@@ -200,10 +212,11 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
     A negative number that its section shows without its minus sign is written as General,
     unless the section has a minus sign of its own, as the second section of 0.00;-0.00 does.
     """
-    # The section @ is for text, and a format of it alone shows a number as General does.
-    # openpyxl gives the built-in accounting format, 44, without its semicolons.
-    numeric = re.sub(r"(^|;)@$", "", number_format) or "General"
-    chosen = _section(value, numeric.replace(")_(", ");_(").split(";"))
+    # A last section with an @ is for text; a format of it alone shows a number as General does.
+    *numeric, last = _sections(number_format)
+    if "@" not in _LITERALS.sub("", last):
+        numeric.append(last)
+    chosen = _section(value, numeric or ["General"])
     if chosen is None:
         return _general(value)
     section, signed = chosen
@@ -274,7 +287,7 @@ def _duration(value: datetime.timedelta, number_format: str) -> str:
     A negative duration has a minus sign, as in Excel's 1904 date system; the 1900 one, which
     Excel uses by default, shows ##### instead.
     """
-    match = _DURATION.fullmatch(_BRACKETS.sub("", number_format.partition(";")[0]).strip())
+    match = _DURATION.fullmatch(_BRACKETS.sub("", _sections(number_format)[0]).strip())
     fields = [match[1], *match[2].split(":")[1:]] if match else []
     units = "".join(field[0].lower() for field in fields)
     decimals = len(match[3] or "") if match else 0
@@ -296,7 +309,7 @@ def _duration(value: datetime.timedelta, number_format: str) -> str:
 def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
     """*value*, a date and time or a time of day, as ISO 8601 writes it, rounded as Excel rounds
     it to the decimals of a second that *number_format* shows, and written with them."""
-    section = _LITERALS.sub("", number_format.partition(";")[0])
+    section = _LITERALS.sub("", _sections(number_format)[0])
     decimals = max(map(len, _SUBSECONDS.findall(section)), default=0)
     moment = (
         value
@@ -478,9 +491,10 @@ class _StyleTables(Protocol):
     _timedelta_formats: set[int]
 
 
-def _read_durations(workbook: Workbook) -> None:
+def _read_times(workbook: Workbook) -> None:
     """Have openpyxl read the cells of *workbook* in each elapsed-time format as durations,
-    including those in a format such as [hhh]:mm, which it would read as dates or numbers."""
+    including those in a format such as [hhh]:mm, which it would read as dates or numbers, and
+    not take for a date a number whose format has a semicolon in its text, such as 0" ms;avg"."""
     tables = cast("_StyleTables", workbook)
     try:
         styles, custom = tables._cell_styles, tables._number_formats
@@ -488,14 +502,23 @@ def _read_durations(workbook: Workbook) -> None:
     except AttributeError:
         # An openpyxl that keeps them otherwise is left to read such formats itself.
         return
-    from openpyxl.styles.numbers import BUILTIN_FORMATS, BUILTIN_FORMATS_MAX_SIZE
+    from openpyxl.styles.numbers import (
+        BUILTIN_FORMATS,
+        BUILTIN_FORMATS_MAX_SIZE,
+        is_date_format,
+    )
 
     # As openpyxl gives a cell's number_format.
     formats = BUILTIN_FORMATS | dict(enumerate(custom, BUILTIN_FORMATS_MAX_SIZE))
     for style, cell_style in enumerate(styles):
-        if _ELAPSED.search(formats.get(cell_style.numFmtId, "General").partition(";")[0]):
+        section = _sections(formats.get(cell_style.numFmtId, "General"))[0]
+        if _ELAPSED.search(section):
             dates.add(style)
             durations.add(style)
+        elif is_date_format(_LITERALS.sub("", section)):
+            dates.add(style)
+        else:
+            dates.discard(style)
 
 
 def worksheets(excel_path: str) -> list[Worksheet]:
@@ -531,7 +554,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
                 _without_empty_cells(path), read_only=True, data_only=True
             )
             try:
-                _read_durations(workbook)
+                _read_times(workbook)
                 sheets = [
                     Worksheet(sheet.title, [], sheet.sheet_state, chart=True)
                     if isinstance(sheet, Chartsheet)

@@ -541,8 +541,9 @@ def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
         # Excel shows "2/3", and "67E-02", since two leading digits take an even exponent.
         (2 / 3, "# ?/?", "0.666666667"),
         (2 / 3, "00E+00", "0.666666667"),
-        # The format for text.
+        # Formats for text.
         (2 / 3, "@", "0.666666667"),
+        (2 / 3, '"Rev "@', "0.666666667"),
     ]
     assert values_csv(tmp_path, general) == [text for *_, text in general]
 
@@ -625,6 +626,17 @@ def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None
         (250, '0" MHz @ 1.8 V"', "250 MHz @ 1.8 V"),
     ]
     assert values_csv(tmp_path, texts) == [text for *_, text in texts]
+
+
+def test_a_semicolon_in_the_text_of_a_format_ends_no_section(tmp_path: Path) -> None:
+    values = [
+        # openpyxl takes the ms, h and d before the semicolon for parts of a date.
+        (5, '0" ms;avg"', "5 ms;avg"),
+        (-5, '0" h;m";-0"d;"', "-5d;"),
+        (datetime.datetime(2026, 11, 10), '"on;"yyyy-mm-dd', "2026-11-10"),
+        (datetime.timedelta(hours=36), '"for;"[h]:mm', "36:00"),
+    ]
+    assert values_csv(tmp_path, values) == [text for *_, text in values]
 
 
 def test_a_formats_leading_zeros_are_written(tmp_path: Path) -> None:
