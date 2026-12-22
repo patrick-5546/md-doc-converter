@@ -503,7 +503,35 @@ def test_a_numbered_heading_style_makes_headings(convert: Converter) -> None:
     )
     assert result.startswith("# Purpose\n\nText one\n\n## Signals\n\nText two\n")
     assert not any("outline-level heading" in line for line in report.summary())
-    assert "headings:" not in warnings
+    # Word numbers both headings, which is reported once.
+    assert warnings == f"docx-to-md: warning: headings: {_prepare.HEADING_NUMBERS}\n"
+    assert report.issues()[0] == "docx-to-md: expected in Markdown:"
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "shown"),
+    [
+        pytest.param("lowerRoman", "Part %1", True, id="number"),
+        pytest.param("decimal", "", False, id="empty-level-text"),
+        pytest.param("none", "%1", False, id="number-format-none"),
+        pytest.param("bullet", "\u2022", False, id="bullet"),
+    ],
+)
+def test_heading_numbers_are_reported_only_when_word_shows_them(
+    kind: str, text: str, shown: bool, convert: Converter
+) -> None:
+    numbering = ET.fromstring(numbering_xml())
+    for name, value in (("numFmt", kind), ("lvlText", text)):
+        node = numbering.find(f"./{W}abstractNum/{W}lvl/{W}{name}")
+        assert node is not None
+        node.set(W + "val", value)
+    result, report, _warnings = convert.reported(
+        [paragraph("Purpose", "OutlineNumbered1")],
+        styles=numbered_heading_styles(),
+        extras={"word/numbering.xml": _ooxml.word_xml_bytes(numbering)},
+    )
+    assert result == "# Purpose\n"
+    assert report.kinds[_prepare.HEADING_NUMBERS] == shown
 
 
 def test_a_paragraph_numbered_in_a_numbered_heading_style_stays_a_list_item(
