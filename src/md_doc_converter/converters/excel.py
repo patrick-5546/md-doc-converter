@@ -25,6 +25,7 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
+from md_doc_converter.console import Console, activated, active, plural
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import table_page
 
@@ -42,10 +43,10 @@ _GENERAL_WIDTH = 11
 _AROUND = r"""(?s:"[^"]*"|\\.|\[[^\]]*\]|[_*].|[-$+/():!^&'`~{}<>=%\s]|[^\x00-\x7f])"""
 # The number formats written as Excel shows them: General, digits with an exponent, or digits
 # with or without a thousands separator, leading zeros and decimals, with that text around them.
-# Others are written as General.
+# Others are written as General, and reported.
 _NUMBER = re.compile(
     rf"(?P<before>{_AROUND}*)"
-    r"(?:(?P<general>General)|0(?:\.(?P<places>0+))?(?P<exponent>E\+00)"
+    r"(?:(?P<general>(?i:General))|0(?:\.(?P<places>0+))?(?P<exponent>E\+00)"
     r"|(?P<group>[#,]*)(?P<zeros>0+(?:\.(?P<decimals>0+))?))"
     rf"(?P<after>{_AROUND}*)"
 )
@@ -187,8 +188,9 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
     return sections[index], signed
 
 
-def _formatted(value: Decimal, number_format: str) -> str:
-    """*value* as Excel shows it in the number format *number_format*.
+def _formatted(value: Decimal, number_format: str) -> str | None:
+    """*value* as Excel shows it in the number format *number_format*, or None when the format's
+    section for it cannot be read.
 
     A negative number that its section shows without its minus sign is written as General,
     unless the section has a minus sign of its own, as the second section of 0.00;-0.00 does.
@@ -197,10 +199,12 @@ def _formatted(value: Decimal, number_format: str) -> str:
     # openpyxl gives the built-in accounting format, 44, without its semicolons.
     numeric = re.sub(r"(^|;)@$", "", number_format) or "General"
     chosen = _section(value, numeric.replace(")_(", ");_(").split(";"))
-    match = None if chosen is None else _NUMBER.fullmatch(chosen[0])
-    if chosen is None or match is None:
+    if chosen is None:
         return _general(value)
-    signed = chosen[1]
+    section, signed = chosen
+    match = _NUMBER.fullmatch(section)
+    if match is None:
+        return None
     before, after = _text_around(match["before"]), _text_around(match["after"])
     # A hyphen that joins words, as in "-bit" after a number, is not a minus sign.
     if value < 0 and not signed and "-" not in re.sub(r"\b-\b", "", f"{before} 0{after}"):
@@ -315,8 +319,9 @@ def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
     return text[: len(text) - 3 + decimals] if decimals else text
 
 
-def _shown(cell: Cell | MergedCell) -> str:
-    """The text of *cell*, as docs/excel-and-csv.md's "Cell contents" describes."""
+def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
+    """The text of *cell*, as docs/excel-and-csv.md's "Cell contents" describes. When its number
+    format cannot be read, its name, such as 'Pins'!B2, is added to *unread*, by format."""
     value = cell.value
     if value is None:
         return ""
@@ -324,7 +329,13 @@ def _shown(cell: Cell | MergedCell) -> str:
         return "TRUE" if value else "FALSE"
     if isinstance(value, int | float):
         # The shortest decimal that is the float, which is what Excel rounds.
-        return _formatted(Decimal(repr(value)), cell.number_format)
+        number = Decimal(repr(value))
+        text = _formatted(number, cell.number_format)
+        if text is None:
+            name = f"'{cell.parent.title}'!{cell.coordinate}"
+            unread.setdefault(cell.number_format, []).append(name)
+            text = _general(number)
+        return text
     if isinstance(value, datetime.timedelta):
         return _duration(value, cell.number_format)
     if isinstance(value, datetime.datetime | datetime.time):
@@ -334,9 +345,10 @@ def _shown(cell: Cell | MergedCell) -> str:
     return str(value)
 
 
-def _cells(sheet: ReadOnlyWorksheet) -> list[list[str]]:
+def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[str]]:
     """The text of *sheet*'s cells, row by row, as csv.writer writes them: an empty cell is "".
-    The empty rows and columns around the cells that hold text are left out.
+    The empty rows and columns around the cells that hold text are left out. `_shown` adds to
+    *unread*.
 
     Only the cells that the workbook stores are read, not every cell of the worksheet's extent,
     which a formatted cell far from the others extends, and which Excel can save larger still.
@@ -346,7 +358,7 @@ def _cells(sheet: ReadOnlyWorksheet) -> list[list[str]]:
     # openpyxl's type stubs give a read-only worksheet's rows the cells of a full one.
     for row in sheet.rows:
         for cell in row:
-            if cell.value is not None and (text := _shown(cell)):
+            if cell.value is not None and (text := _shown(cell, unread)):
                 shown[cell.row, cell.column] = text
     if not shown:
         return []
@@ -441,7 +453,7 @@ def _read_durations(workbook: Workbook) -> None:
 
 def worksheets(excel_path: str) -> list[Worksheet]:
     """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
-    workbook that conversion cannot read."""
+    workbook that conversion cannot read, and reporting each number format that it cannot."""
     import openpyxl
     from openpyxl.chartsheet import Chartsheet
     from openpyxl.utils.exceptions import InvalidFileException
@@ -462,6 +474,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
     if problem is not None:
         raise ValueError(f"{excel_path} {problem}")
 
+    unread: dict[str, list[str]] = {}
     try:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", _UNSAVED_EXTENSION, UserWarning)
@@ -470,10 +483,10 @@ def worksheets(excel_path: str) -> list[Worksheet]:
             )
             try:
                 _read_durations(workbook)
-                return [
+                sheets = [
                     Worksheet(sheet.title, [], sheet.sheet_state, chart=True)
                     if isinstance(sheet, Chartsheet)
-                    else Worksheet(sheet.title, _cells(sheet), sheet.sheet_state)
+                    else Worksheet(sheet.title, _cells(sheet, unread), sheet.sheet_state)
                     for sheet in (workbook[name] for name in workbook.sheetnames)
                 ]
             finally:
@@ -490,6 +503,13 @@ def worksheets(excel_path: str) -> list[Worksheet]:
         NotImplementedError,
     ) as error:
         raise ValueError(f"not an Excel workbook: {excel_path} ({error})") from error
+    for number_format, cells in unread.items():
+        active().warning(
+            f"unsupported number format '{number_format}' "
+            f"({plural(len(cells), 'cell')} written in the General format)",
+            where=cells[0],
+        )
+    return sheets
 
 
 def _file_name(title: str, used: set[str]) -> str:
@@ -582,16 +602,18 @@ def markdown_main(argv: list[str] | None = None) -> None:
         help="Show what would be written without creating files",
     )
     args = parser.parse_args(argv)
-    try:
-        excel_to_md(args.excel_file, args.output_dir, args.dry_run)
-    except (OSError, ValueError) as error:
-        sys.exit(f"excel-to-md: error: {error}")
+    with activated(Console("excel-to-md")):
+        try:
+            excel_to_md(args.excel_file, args.output_dir, args.dry_run)
+        except (OSError, ValueError) as error:
+            sys.exit(f"excel-to-md: error: {error}")
 
 
 def csv_main(argv: list[str] | None = None) -> None:
     parser = _parser("excel-to-csv", "Write each worksheet of an Excel workbook as a CSV file")
     args = parser.parse_args(argv)
-    try:
-        excel_to_csv(args.excel_file, args.output_dir)
-    except (OSError, ValueError) as error:
-        sys.exit(f"excel-to-csv: error: {error}")
+    with activated(Console("excel-to-csv")):
+        try:
+            excel_to_csv(args.excel_file, args.output_dir)
+        except (OSError, ValueError) as error:
+            sys.exit(f"excel-to-csv: error: {error}")

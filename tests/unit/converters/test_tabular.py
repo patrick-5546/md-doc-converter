@@ -437,6 +437,62 @@ def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
     assert values_csv(tmp_path, general) == [text for *_, text in general]
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param(["excel-to-md"], id="excel-to-md"),
+        pytest.param(["excel-to-md", "--dry-run"], id="dry-run"),
+        pytest.param(["excel-to-csv"], id="excel-to-csv"),
+    ],
+)
+def test_each_number_format_that_cannot_be_read_is_reported_once(
+    options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workbook = openpyxl.Workbook()
+    rails = workbook.active
+    assert rails is not None
+    rails.title = "Power Rails"
+    rails.append(["Ratio", "Load"])
+    rails.append([0.5, 1_500_000])
+    rails.append([0.25, 2.5])
+    loads = workbook.create_sheet("Loads")
+    loads.append([0.75])
+    for cell in (rails["A2"], rails["A3"], loads["A1"]):
+        cell.number_format = "# ?/?"
+    rails["B2"].number_format = '0.0,," M"'
+    source = tmp_path / "power.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main([*options, str(source)]) == 0
+
+    assert capsys.readouterr().err == (
+        f"{options[0]}: warning: 'Power Rails'!A2: unsupported number format '# ?/?' "
+        "(3 cells written in the General format)\n"
+        f"{options[0]}: warning: 'Power Rails'!B2: unsupported number format '0.0,,\" M\"' "
+        "(1 cell written in the General format)\n"
+    )
+
+
+def test_a_number_written_as_general_on_purpose_is_not_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pounds = '_-[$£-809]* #,##0.00_-;\\-[$£-809]* #,##0.00_-;_-[$£-809]* "-"??_-;_-@_-'
+    values = [
+        (2.5, "General", "2.5"),
+        # As a program can write it.
+        (2.5, "GENERAL", "2.5"),
+        (2.5, "@", "2.5"),
+        # Excel shows "(2.50)", and "£ -".
+        (-2.5, "0.00;(0.00)", "-2.5"),
+        (0, pounds, "0"),
+        (datetime.datetime(2026, 11, 10), "d mmmm yyyy", "2026-11-10"),
+        (datetime.timedelta(hours=36), '[h]" hours"', "36:00"),
+    ]
+    assert values_csv(tmp_path, values) == [text for *_, text in values]
+    assert capsys.readouterr().err == ""
+
+
 def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None:
     texts = [
         (3.3, '0.0" V"', "3.3 V"),

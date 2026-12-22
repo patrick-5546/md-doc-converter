@@ -74,10 +74,10 @@ them, as Excel's own CSV export writes them:
 - a number in a format whose sections have conditions, such as `[<1]0.00;0`,
   in the section that Excel chooses;
 - a number in any other format, such as the fraction format `# ?/?`, as General
-  shows it;
+  shows it, with a warning that names the format and the first cell it affects;
 - a negative number in a section for negative numbers without a minus sign of
   its own, such as `0.00;(0.00)`, and zero in a section for zero without digits,
-  such as `0.00;-0.00;"-"`, as General shows them too;
+  such as `0.00;-0.00;"-"`, as General shows them, without a warning;
 - a negative number in a section for negative numbers with a minus sign of its
   own, as Excel shows it, such as `-€ 1,234.50` in
   `[$€-2] #,##0.00;[Red]-[$€-2] #,##0.00`;
