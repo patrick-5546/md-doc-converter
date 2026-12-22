@@ -2620,6 +2620,25 @@ def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
     )
 
 
+def test_backslashes_in_a_screen_tip_in_a_table_cell_stay(convert: Converter, pandoc: str) -> None:
+    tip = "C:\\_new\\a\\|b\\"
+    tipped = hyperlink("Folder", relation="site")
+    link = tipped.find(W + "hyperlink")
+    assert link is not None
+    link.set(W + "tooltip", tip)
+    result, _stats = convert(
+        [table(row(cell("Header"), header=True), row(cell(tipped)), columns=1)],
+        relations=(("site", "hyperlink", "https://example.test/spec", "External"),),
+    )
+    assert result == (
+        "| Header |\n| --- |\n"
+        '| [Folder](https://example.test/spec "C:\\\\_new\\\\a\\\\\\|b\\\\") |\n'
+    )
+    shown = _reference.pandoc_html(result, pandoc).find(".//td/a")
+    assert shown is not None
+    assert (shown.text, shown.get("title")) == ("Folder", tip)
+
+
 def test_an_empty_hyperlink_relationship_does_not_link_to_document_top(convert: Converter) -> None:
     empty = hyperlink("Read ", relation="empty")
     empty[0].append(formatted(_ooxml.word_run("this"), "b"))

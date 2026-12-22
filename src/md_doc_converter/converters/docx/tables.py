@@ -425,7 +425,8 @@ def table_inline(
         return f"{marker}{content}{marker}"
     if node.tag == "a":
         target = html.escape(_reference.encoded_uri(node.get("href", "")), quote=False)
-        title = html.escape(node.get("title") or "", quote=True)
+        # In a title, a backslash escapes the character after it, even the closing quote.
+        title = html.escape(node.get("title") or "", quote=True).replace("\\", r"\\")
         if table_cell:
             # A pipe-table cell ends at any pipe without a backslash before it, even in a title.
             title = title.replace("|", r"\|")
