@@ -92,7 +92,7 @@ def compact_markdown_tables(markdown: str) -> str:
     lines = markdown.splitlines(keepends=True)
     previous_row = table_start = -2
     for index in sorted(_syntax.markdown_prose_lines(markdown)):
-        quote, line = _syntax.container_line(lines[index])
+        quote, line = _split_quote(lines[index])
         cells = _tables.split_table_row(line)
         if cells is None:
             continue

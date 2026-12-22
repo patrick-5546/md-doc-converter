@@ -92,14 +92,14 @@ error.
 
 ## How Markdown is read
 
-Rendering reads Markdown with Pandoc, and prepares it so that Pandoc reads it
-as GitHub shows it:
+Rendering reads Markdown with Pandoc's reader for GitHub Flavored Markdown, so a
+page renders as GitHub shows it. Pandoc's own syntax, such as `{#id}` after a
+heading, is text. A page is also prepared, so that:
 
-- Text shows as typed: `--`, `...` and straight quotes stay as they are.
 - Heading IDs are GitHub's, the same that Word conversion writes. In a folder,
   links between files lead to the right heading of the combined document, even
   among repeated headings. A link can also lead to an HTML anchor, such as
-  `<a id="ref-spec"></a>`, or another element's ID; a link to a heading or
+  `<a id="ref-spec"></a>`, or another HTML element's ID; a link to a heading or
   anchor that does not exist is reported.
 - In a Git repository, a link or image path that starts with `/`, such as
   `/.attachments/chart.png`, is read from the repository's root, as GitHub and
@@ -110,14 +110,8 @@ as GitHub shows it:
   is reported, since GitHub does not find it.
 - Each file's link references, footnotes and lists are its own: a label used in
   two files keeps each file's definition, and a list that ends one file does not
-  continue into the next.
-- A code block's language is the first word of its info string, so
-  `` ```python title="x.py" `` opens a Python code block.
-- GitHub's math syntax works; see [Math](#math).
-- In a table cell, an escaped pipe in code or math, such as `` `a\|b` `` or
-  `$\|e\|$`, is a pipe. A block-level HTML tag such as `<ul>` in a cell is
-  reported with its line, because Pandoc drops the rest of the cell; write the
-  cell's lines with `<br>`, or make the table HTML.
+  continue into the next. A label that one file defines twice, and a footnote
+  that nothing refers to, are reported.
 - Azure DevOps Wiki's `[[_TOC_]]` and `[[_TOSP_]]` macro lines are dropped.
 - HTML comments are left out of the HTML, as GitHub and Azure DevOps leave them
   out of their pages.
@@ -194,11 +188,11 @@ flowchart LR
 ## Math
 
 TeX math between `$` signs, or between `$$` for display math, is rendered with
-[KaTeX](https://katex.org/). GitHub's forms work too: `` $`...`$ `` for inline
-math, a code block whose language is `math` for display math, and `\\{` and
-`\\}` for braces in inline math. Math that KaTeX cannot parse is shown as its
-TeX source in red, with KaTeX's message as its tooltip, rather than stopping the
-render.
+[KaTeX](https://katex.org/), also in HTML, such as a table's cell. GitHub's
+other forms work too: `` $`...`$ `` for inline math, and a code block whose
+language is `math` for display math. Math that KaTeX cannot parse is shown as
+its TeX source in red, with KaTeX's message as its tooltip, rather than stopping
+the render.
 
 ## Page header and footer
 

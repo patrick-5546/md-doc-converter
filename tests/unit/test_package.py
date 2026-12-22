@@ -30,7 +30,6 @@ SHARED_LAYERS = (
 FEATURES = ("md_doc_converter.converters", "md_doc_converter.rendering")
 ASSETS = (
     "pandoc-defaults.yaml",
-    "gfm-math.lua",
     "mermaid-config.json",
     "puppeteer-config.json",
     "mermaid.lua",
@@ -40,7 +39,6 @@ ASSETS = (
     "markdown-body-open.html",
     "markdown-body-close.html",
     "strip-colwidths.lua",
-    "table-code-pipes.lua",
     "heading-ids.lua",
 )
 DOCX_ORCHESTRATION = {

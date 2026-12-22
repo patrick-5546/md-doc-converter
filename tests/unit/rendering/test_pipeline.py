@@ -22,12 +22,11 @@ import pytest
 
 from md_doc_converter import console as _console
 from md_doc_converter.markdown import preprocess
-from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
+from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.file_paths import url_path
 from md_doc_converter.markdown.headings import HeadingError
 from md_doc_converter.pandoc import JSONValue
 from md_doc_converter.rendering import pipeline as render
-from md_doc_converter.resources import asset_path
 from md_doc_converter.toolchain.environment import Toolchain
 from tests.support.fake_tools import write_packages
 from tests.support.links import FOLDER_LINKS, link_folder
@@ -469,15 +468,9 @@ def test_the_title_is_the_level_1_heading_that_the_document_opens_with(
     ]
 
 
-@pytest.mark.parametrize(
-    "heading",
-    [
-        pytest.param("# The [main]{.underline} unit", id="underline-class"),
-        pytest.param('# The <span class="underline">main</span> unit', id="underline-span"),
-    ],
-)
-def test_the_title_keeps_underlined_words(heading: str, pandoc: str) -> None:
-    document = MarkdownDocument(f"{heading}\n", pandoc=pandoc).ast
+def test_the_title_keeps_words_in_html(pandoc: str) -> None:
+    heading = '# The <span class="underline">main</span> unit\n'
+    document = MarkdownDocument(heading, pandoc=pandoc).ast
 
     assert render.titled(document)["meta"] == {
         "pagetitle": {"t": "MetaString", "c": "The main unit"}
@@ -1059,109 +1052,6 @@ def test_katex_stylesheet_without_woff2_fonts_is_rejected(tmp_path: Path) -> Non
     )
     with pytest.raises(render.RenderError, match=r"no fonts in its stylesheet.*setup --force"):
         render.katex_stylesheet(tools)
-
-
-def pandoc_defaults() -> tuple[str, str]:
-    """The renderer's Pandoc defaults file, and READER, which prepared the document that Pandoc
-    reads with it."""
-    defaults = asset_path("pandoc-defaults.yaml").read_text(encoding="utf-8")
-    assert re.search(r"^from: json$", defaults, re.MULTILINE)
-    assert READER in defaults
-    return defaults, READER
-
-
-def test_an_escaped_pipe_in_table_code_renders_as_gfm_shows_it(pandoc: str) -> None:
-    defaults, reader = pandoc_defaults()
-    assert "table-code-pipes.lua" in defaults
-    result = subprocess.run(
-        [
-            pandoc,
-            f"--from={reader}",
-            "--to=html",
-            f"--lua-filter={asset_path('table-code-pipes.lua')}",
-        ],
-        input="| A | B |\n| --- | --- |\n| `a\\|b` | x |\n\nOutside `c\\|d`.\n",
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert "<code>a|b</code>" in result.stdout
-    assert "<code>c\\|d</code>" in result.stdout
-
-
-def test_an_escaped_pipe_in_table_math_reads_as_pandocs_gfm_reader_reads_it(pandoc: str) -> None:
-    defaults, reader = pandoc_defaults()
-    source = (
-        "| Error | Bound |\n| --- | --- |\n| e | $\\|e\\| < 1$, $`\\|x\\|`$ and $$\\|d\\|$$ |\n\n"
-        "Outside a table, $\\|v\\|$ is a norm.\n"
-    )
-
-    def read(*options: str) -> object:
-        result = subprocess.run(
-            [pandoc, *options, "--to=json"],
-            input=source,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return json.loads(result.stdout)
-
-    ours = read(
-        f"--from={reader}",
-        f"--lua-filter={asset_path('table-code-pipes.lua')}",
-        f"--lua-filter={asset_path('gfm-math.lua')}",
-    )
-    assert elements(ours, "Math") == elements(read("--from=gfm"), "Math")
-    # Before gfm-math.lua reads math code.
-    assert defaults.index("table-code-pipes.lua") < defaults.index("gfm-math.lua")
-
-
-def elements(node: object, tag: str) -> list[object]:
-    """The contents of each *tag* element in Pandoc JSON *node*, in document order."""
-    if isinstance(node, list):
-        return [found for item in node for found in elements(item, tag)]
-    if not isinstance(node, dict):
-        return []
-    found: list[object] = [node["c"]] if node.get("t") == tag else []
-    return found + [item for value in node.values() for item in elements(value, tag)]
-
-
-GITHUB_MATH = (
-    "Inline $`a^2`$, $``c`d``$, $`` e ``$, $`f``$, $`ab$, $b$, `$g$`, $\\\\{h\\\\}$ "
-    "and $`\\\\{i\\\\}`$.\n\n"
-    "```math\n\\sum_{i=1}^n i\n```\n\n"
-    "~~~ math\nx\n~~~\n\n"
-    "- ```math\n  y\n  ```\n\n"
-    "$$`z`$$\n\n"
-    "```{.math #eq}\nkept\n```\n\n"
-    "```{.math .numbered}\nkept\n```\n\n"
-    "```{.math label=sum}\nkept\n```\n"
-)
-
-
-def test_githubs_math_syntax_reads_as_pandocs_gfm_reader_reads_it(pandoc: str) -> None:
-    defaults, reader = pandoc_defaults()
-    assert defaults.index("gfm-math.lua") < defaults.index("katex.lua")
-
-    def read(*options: str) -> object:
-        result = subprocess.run(
-            [pandoc, *options, "--to=json"],
-            input=GITHUB_MATH,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return json.loads(result.stdout)
-
-    ours = read(f"--from={reader}", f"--lua-filter={asset_path('gfm-math.lua')}")
-    github = read("--from=gfm")
-    assert elements(ours, "Math") == elements(github, "Math")
-    # A math block with other attributes is not GitHub's, and stays code.
-    assert elements(ours, "CodeBlock") == [
-        [["eq", ["math"], []], "kept"],
-        [["", ["math", "numbered"], []], "kept"],
-        [["", ["math"], [["label", "sum"]]], "kept"],
-    ]
 
 
 def test_pandoc_does_not_repeat_the_warnings_for_images_left_as_references() -> None:

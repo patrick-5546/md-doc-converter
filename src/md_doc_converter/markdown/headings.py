@@ -1,9 +1,8 @@
-"""Headings in Pandoc's document tree, and the identifiers that Pandoc gives them.
+"""Headings in Pandoc's document tree, and the identifiers that GitHub gives them.
 
-`collect_headings` lists a document's headings, leaving out those in tables. A folder render
-prepares each page on its own; `header_blocks` finds each page's Header blocks, and
-`combined_identifiers` gives them the identifiers that Pandoc gives them when it reads the pages
-as one document, with assets/heading-ids.lua.
+`collect_headings` lists a document's headings. A folder render prepares each page on its own;
+`header_blocks` finds each page's Header blocks, and `combined_identifiers` gives them the
+identifiers that they have in one document of all the pages.
 """
 
 from __future__ import annotations
@@ -30,10 +29,9 @@ class HeadingError(RuntimeError):
 
 @dataclass(frozen=True)
 class HeaderBlock:
-    """A Header block of Pandoc JSON, and whether it is in a table."""
+    """A Header block of Pandoc JSON."""
 
     node: dict[str, JSONValue]
-    in_table: bool
 
     @property
     def identifier(self) -> str:
@@ -50,23 +48,20 @@ class HeaderBlock:
 
 
 def header_blocks(blocks: Sequence[JSONValue]) -> list[HeaderBlock]:
-    """Each Header block in *blocks*, in document order.
-
-    collect_headings() reads those that are not in a table.
-    """
+    """Each Header block in *blocks*, in document order."""
     found: list[HeaderBlock] = []
 
-    def visit(value: JSONValue, in_table: bool) -> None:
+    def visit(value: JSONValue) -> None:
         if isinstance(value, list):
             for item in value:
-                visit(item, in_table)
+                visit(item)
         elif isinstance(value, dict):
             if value.get("t") == "Header":
-                found.append(HeaderBlock(value, in_table))
+                found.append(HeaderBlock(value))
             else:
-                visit(value.get("c"), in_table or value.get("t") == "Table")
+                visit(value.get("c"))
 
-    visit(list(blocks), False)
+    visit(list(blocks))
     return found
 
 
@@ -77,22 +72,20 @@ def combined_identifiers(
     api: JSONValue,
     pandoc: str = "pandoc",
 ) -> list[str]:
-    """The identifiers that Pandoc's *reader* gives the Header blocks of *pages*, each page's
-    in document order, when the pages are read as one document.
+    """The identifiers that GitHub would give the Header blocks of *pages*, each page's in
+    document order, in one document of all the pages.
 
-    Each page's identifiers are its own, made unique across the pages, as Pandoc makes them:
-    one Pandoc run writes each page's headings as Markdown on their own, and reads them all back
-    as one document (assets/heading-ids.lua). *api* is the pages' pandoc-api-version.
+    Each is the one that Pandoc's *reader* gives the heading alone, numbered if an earlier
+    heading has it. One Pandoc run reads the headings (assets/heading-ids.lua). *api* is the
+    pages' pandoc-api-version.
     """
-    count = sum(len(page) for page in pages)
-    if not count:
+    headers = [header.node for page in pages for header in page]
+    if not headers:
         return []
     document: dict[str, JSONValue] = {
         "pandoc-api-version": api,
         "meta": {"md-doc-converter-reader": {"t": "MetaString", "c": reader}},
-        "blocks": [
-            {"t": "Div", "c": [["", [], []], [header.node for header in page]]} for page in pages
-        ],
+        "blocks": [*headers],
     }
     try:
         payload = _pandoc.run(
@@ -107,45 +100,24 @@ def combined_identifiers(
         blocks = _pandoc.decode_document(payload, pandoc=pandoc)["blocks"]
     except _pandoc.PandocError as error:
         raise HeadingError(str(error)) from error
-    if not isinstance(blocks, list) or len(blocks) != count:
-        raise HeadingError(f"Pandoc read {count} headings as something else")
-    identifiers: list[str] = []
+    if not isinstance(blocks, list) or len(blocks) != len(headers):
+        raise HeadingError(f"Pandoc read {len(headers)} headings as something else")
+    # How many times each identifier has been repeated.
+    repeated: dict[str, int] = {}
     for block in blocks:
         if _tag(block) != "Header":
             raise HeadingError(f"Pandoc read a heading as {_tag(block)}")
-        identifiers.append(_parse_header(block).identifier)
-    return identifiers
+        alone = identifier = _parse_header(block).identifier
+        while identifier in repeated:
+            repeated[alone] += 1
+            identifier = f"{alone}-{repeated[alone]}"
+        repeated[identifier] = 0
+    return list(repeated)
 
 
-def collect_headings(blocks: Sequence[object]) -> list[Heading]:
+def collect_headings(blocks: Sequence[JSONValue]) -> list[Heading]:
     """Collect heading identities from already-parsed Pandoc blocks."""
-    found: list[Heading] = []
-    for block in blocks:
-        found.extend(_collect_from_block(block))
-    return found
-
-
-def _collect_from_block(block: object) -> list[Heading]:
-    tag = _tag(block)
-    if tag == "Header":
-        return [_parse_header(block)]
-    if tag == "Table":
-        return []
-
-    content = _content(block)
-    if content is None:
-        return []
-    return _collect_from_value(content)
-
-
-def _collect_from_value(value: object) -> list[Heading]:
-    found: list[Heading] = []
-    if isinstance(value, dict):
-        found.extend(_collect_from_block(value))
-    elif isinstance(value, list):
-        for item in value:
-            found.extend(_collect_from_value(item))
-    return found
+    return [_parse_header(header.node) for header in header_blocks(blocks)]
 
 
 def _parse_header(block: object) -> Heading:

@@ -219,13 +219,15 @@ def test_reference_folder_renders_linked_html_and_pdf_with_images(tmp_path: Path
 
 def test_githubs_math_syntax_is_drawn_with_katex(tmp_path: Path) -> None:
     (tmp_path / "page.md").write_text(
-        "Inline $`a^2`$.\n\n```math\n\\sum_{i=1}^n i\n```\n", encoding="utf-8"
+        "Inline $`a^2`$.\n\n```math\n\\sum_{i=1}^n i\n```\n\n"
+        "<table>\n<tr>\n<td>$`b < c`$</td>\n</tr>\n</table>\n",
+        encoding="utf-8",
     )
     command(tmp_path, *CLI, "md-to-html", "page.md")
     html = (tmp_path / "page.html").read_text(encoding="utf-8")
     # KaTeX keeps each formula's TeX in its MathML.
     tex = re.findall(r'<annotation encoding="application/x-tex">(.*?)</annotation>', html)
-    assert tex == ["a^2", "\\sum_{i=1}^n i"]
+    assert tex == ["a^2", "\\sum_{i=1}^n i", "b &lt; c"]
     assert html.count('class="katex-display"') == 1
 
 

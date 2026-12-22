@@ -358,20 +358,19 @@ def test_brackets_markdownlint_could_read_as_links_stay_escaped(pandoc: str) -> 
 
 
 def test_only_the_brackets_that_change_a_block_stay_escaped(pandoc: str) -> None:
-    # md-to-html's reader links "[Overview]" to the heading.
     text = (
-        "# Overview\n\n"
         r"See \[Overview\] for \[3:0\]." + "\n\n"
         "| Name | Bits |\n| --- | --- |\n"
         r"| \[Overview\] | \[3:0\] |" + "\n"
-        r"| x\[1\] | 7\) |" + "\n"
+        r"| x\[1\] | 7\) |" + "\n\n"
+        "[Overview]: #overview\n"
     )
     assert _normalization.drop_unneeded_escapes(text, pandoc) == (
-        "# Overview\n\n"
         r"See \[Overview\] for [3:0]." + "\n\n"
         "| Name | Bits |\n| --- | --- |\n"
         r"| \[Overview\] | [3:0] |" + "\n"
-        "| x[1] | 7) |\n",
+        "| x[1] | 7) |\n\n"
+        "[Overview]: #overview\n",
         7,
     )
 

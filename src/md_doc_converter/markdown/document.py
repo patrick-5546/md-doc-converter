@@ -1,23 +1,42 @@
-"""Parsed link handling for private renderer inputs, using the renderer's reader."""
+"""Markdown parsed as GitHub reads it, whose links, HTML and heading IDs rendering edits."""
 
 from __future__ import annotations
 
 import html
 import re
 from collections.abc import Callable
+from functools import partial
 from html.parser import HTMLParser
 from typing import override
+from urllib.parse import urlsplit
 
 from md_doc_converter import pandoc as _pandoc
-from md_doc_converter.console import active, shown
-from md_doc_converter.markdown.headings import Heading, collect_headings
+from md_doc_converter.markdown.headings import (
+    Heading,
+    collect_headings,
+    combined_identifiers,
+    header_blocks,
+)
+from md_doc_converter.pandoc import JSONValue
 
-READER = "markdown-implicit_figures-yaml_metadata_block-smart+gfm_auto_identifiers"
+# GitHub Flavored Markdown, without the metadata that Pandoc reads in a page that opens with ---, or
+# its links of bare web addresses, which take in a tag such as <br> after an address and a period.
+READER = "gfm-autolink_bare_uris-yaml_metadata_block"
 TargetTransform = Callable[[str, bool], str]
 
 
 class MarkdownError(RuntimeError):
     pass
+
+
+def _transformed(target: str, image: bool, transform: TargetTransform) -> str:
+    """What *transform* makes of *target*, but *target* itself if it is not a valid URL, such as
+    https://[x, which no transform could split."""
+    try:
+        urlsplit(target)
+    except ValueError:
+        return target
+    return transform(target, image)
 
 
 class _HTMLTargets(HTMLParser):
@@ -88,64 +107,104 @@ class _HTMLAnchors(HTMLParser):
                 self.found.add(value)
 
 
-# The elements other than headings that have an id, which their content starts with.
-_IDENTIFIED = frozenset({"Code", "CodeBlock", "Div", "Figure", "Image", "Link", "Span", "Table"})
+def _raw_html(value: object) -> list[JSONValue] | None:
+    """The format and the text of *value*, if it is an element of raw HTML."""
+    if isinstance(value, dict) and value.get("t") in {"RawInline", "RawBlock"}:
+        content = value.get("c")
+        if isinstance(content, list) and content[:1] == ["html"]:
+            return content
+    return None
 
 
 def _element_ids(value: object, found: set[str]) -> None:
-    if isinstance(value, list):
+    if (raw := _raw_html(value)) is not None:
+        parser = _HTMLAnchors()
+        parser.feed(str(raw[1]))
+        parser.close()
+        found.update(parser.found)
+    elif isinstance(value, list):
         for item in value:
             _element_ids(item, found)
     elif isinstance(value, dict):
-        tag, content = value.get("t"), value.get("c")
-        if tag in _IDENTIFIED and isinstance(content, list) and content:
-            attributes = content[0]
-            if isinstance(attributes, list) and attributes and isinstance(attributes[0], str):
-                found.add(attributes[0])
-        elif tag in {"RawInline", "RawBlock"} and (
-            isinstance(content, list)
-            and len(content) == 2
-            and content[0] == "html"
-            and isinstance(content[1], str)
-        ):
-            parser = _HTMLAnchors()
-            parser.feed(content[1])
-            parser.close()
-            found.update(parser.found)
         for child in value.values():
             _element_ids(child, found)
 
 
-# Raw HTML that is only comments. Pandoc reads each comment as raw HTML of its own, except in the
-# text of an element such as <pre> or <style>, where `<!--` may not start one.
-_COMMENTS = re.compile(r"\s*(?:<!--.*?-->\s*)+", re.DOTALL)
-
-
-def _is_comment(value: object) -> bool:
-    if not isinstance(value, dict) or value.get("t") not in {"RawInline", "RawBlock"}:
-        return False
-    content = value.get("c")
-    return (
-        isinstance(content, list)
-        and len(content) == 2
-        and content[0] == "html"
-        and isinstance(content[1], str)
-        and _COMMENTS.fullmatch(content[1]) is not None
-    )
+# In raw HTML, what a comment or math can't be in: a tag, or an element whose text is not HTML. A
+# tag, an element or a comment without its end goes on to the end of the text, as in a browser.
+_TAG = r"""</?[a-z](?:"[^"]*"|'[^']*'|[^"'>])*+(?:>|\Z)"""
+_COMMENT = re.compile(
+    rf"(<(script|style|textarea)\b.*?(?:</\2\s*>|\Z)|{_TAG})|<!--.*?(?:-->|\Z)",
+    re.DOTALL | re.IGNORECASE,
+)
+# Math is between dollar signs that hold no tag and touch no word on their outside.
+_TEX = r"(?:\\.|[^\\$<]|<(?![a-z/!?]))++"
+_MATH = re.compile(
+    rf"<(code|pre|script|style|textarea)\b.*?(?:</\1\s*>|\Z)|{_TAG}"
+    rf"|(?<![\w\\$`])(?:\$\$(?P<display>{_TEX})\$\$|\$(?!\s)(?P<inline>{_TEX})(?<!\s)\$)(?![\w$`])",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def _remove_comments(value: object) -> int:
     removed = 0
+
+    def kept(match: re.Match[str]) -> str:
+        nonlocal removed
+        removed += match[1] is None
+        return match[1] or ""
+
     if isinstance(value, list):
-        kept = [item for item in value if not _is_comment(item)]
-        removed = len(value) - len(kept)
-        value[:] = kept
         for item in value:
-            removed += _remove_comments(item)
+            if (raw := _raw_html(item)) is None:
+                removed += _remove_comments(item)
+            else:
+                raw[1] = _COMMENT.sub(kept, str(raw[1]))
+        # Raw HTML that was only comments goes, so that a heading after it can open the page.
+        value[:] = [
+            item for item in value if (raw := _raw_html(item)) is None or str(raw[1]).strip()
+        ]
     elif isinstance(value, dict):
         for child in value.values():
             removed += _remove_comments(child)
     return removed
+
+
+def _html_math(text: str) -> list[JSONValue]:
+    """The raw HTML *text* as raw HTML and Math elements, or none if it has no math."""
+    inlines: list[JSONValue] = []
+    start = 0
+    for match in _MATH.finditer(text):
+        tex = match["display"] or match["inline"]
+        if tex is None:
+            continue
+        kind = "DisplayMath" if match["display"] else "InlineMath"
+        if kind == "InlineMath" and (
+            code := re.fullmatch(r"(`+)(?!`)(.+)(?<!`)\1", tex, re.DOTALL)
+        ):
+            tex = code[2]
+        inlines += [
+            {"t": "RawInline", "c": ["html", text[start : match.start()]]},
+            {"t": "Math", "c": [{"t": kind}, html.unescape(tex)]},
+        ]
+        start = match.end()
+    return [*inlines, {"t": "RawInline", "c": ["html", text[start:]]}] if inlines else []
+
+
+def _read_html_math(value: object) -> int:
+    formulas = 0
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            # In a paragraph, Pandoc reads what is between the tags, so only blocks hold math.
+            if (raw := _raw_html(item)) is None:
+                formulas += _read_html_math(item)
+            elif item["t"] == "RawBlock" and (inlines := _html_math(str(raw[1]))):
+                value[index] = {"t": "Plain", "c": inlines}
+                formulas += len(inlines) // 2
+    elif isinstance(value, dict):
+        for child in value.values():
+            formulas += _read_html_math(child)
+    return formulas
 
 
 def strip_column_widths(value: object) -> None:
@@ -182,48 +241,33 @@ def _transform_targets(value: object, transform: TargetTransform) -> None:
             target = content[2]
             if not isinstance(target, list) or len(target) != 2 or not isinstance(target[0], str):
                 raise MarkdownError(f"pandoc JSON contained a malformed {tag} target")
-            target[0] = transform(target[0], tag == "Image")
-        elif tag in {"RawInline", "RawBlock"} and (
-            isinstance(content, list)
-            and len(content) == 2
-            and content[0] == "html"
-            and isinstance(content[1], str)
-        ):
-            content[1] = _HTMLTargets(content[1], transform).rewritten()
+            target[0] = _transformed(target[0], tag == "Image", transform)
+        elif (raw := _raw_html(value)) is not None:
+            each = partial(_transformed, transform=transform)
+            raw[1] = _HTMLTargets(str(raw[1]), each).rewritten()
         for child in value.values():
             _transform_targets(child, transform)
 
 
-def _report(stderr: str, source: str | None) -> None:
-    """Report Pandoc's messages about the Markdown of *source*, at the lines that they name."""
-    console = active()
-    for message in _pandoc.messages(stderr):
-        where = "" if source is None else shown(source)
-        location = _pandoc.LOCATION.search(message)
-        if where and location:
-            where += f":{location[1]}"
-            message = message[: location.start()] + message[location.end() :]
-        console.warning(message, kind=_pandoc.message_kind(message), where=where)
-
-
 class MarkdownDocument:
-    """Markdown parsed once by the renderer's reader; transforms edit its typed targets.
+    """Markdown parsed once, as GitHub reads it, whose typed targets the transforms edit."""
 
-    Pandoc's warnings about the Markdown name *source*, the file it is from, when given.
-    """
-
-    def __init__(self, markdown: str, *, pandoc: str = "pandoc", source: str | None = None) -> None:
+    def __init__(self, markdown: str, *, pandoc: str = "pandoc") -> None:
         try:
             parsed = _pandoc.parse_markdown(
-                markdown,
-                reader=READER,
-                pandoc=pandoc,
-                description="preparing Markdown",
-                warnings=lambda stderr: _report(stderr, source),
+                markdown, reader=READER, pandoc=pandoc, description="preparing Markdown"
             )
+            headers = header_blocks(parsed.blocks)
         except _pandoc.PandocError as error:
             raise MarkdownError(str(error)) from error
         self.ast = parsed.ast
+        # Pandoc can give two headings one identifier, as in A, A and A-1.
+        if len({header.identifier for header in headers}) < len(headers):
+            identifiers = combined_identifiers(
+                [headers], reader=READER, api=self.ast["pandoc-api-version"], pandoc=pandoc
+            )
+            for header, identifier in zip(headers, identifiers, strict=True):
+                header.set_identifier(identifier)
 
     @property
     def headings(self) -> list[Heading]:
@@ -234,12 +278,10 @@ class MarkdownDocument:
 
     @property
     def element_ids(self) -> set[str]:
-        """The ids of elements other than headings, which links can lead to too: those that
-        Pandoc attributes give, such as `[text]{#id}`, and those of HTML, such as
-        `<a id="id"></a>`, but not of HTML in a comment."""
+        """The ids of the page's HTML, such as `<a id="id"></a>`, which links can lead to too, but
+        not of HTML in a comment."""
         found: set[str] = set()
         _element_ids(self.ast["blocks"], found)
-        found.discard("")
         return found
 
     @property
@@ -251,5 +293,9 @@ class MarkdownDocument:
         _transform_targets(self.ast, transform)
 
     def remove_comments(self) -> int:
-        """Remove the raw HTML that is only comments; return how many elements were removed."""
+        """Remove the comments of the page's HTML; return how many there were."""
         return _remove_comments(self.ast["blocks"])
+
+    def read_html_math(self) -> int:
+        """Read the math in the page's HTML; return how many formulas there were."""
+        return _read_html_math(self.ast["blocks"])
