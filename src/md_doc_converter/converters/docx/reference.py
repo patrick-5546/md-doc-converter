@@ -323,6 +323,9 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")
+        if kind == "Note":
+            # Its text is written after the table.
+            table_cell = False
         if (
             table_cell
             and kind in {"Code", "Math"}

@@ -2176,6 +2176,29 @@ def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
     assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec) and $`x + 1`$\n"
 
 
+def test_pipes_in_the_note_of_a_table_cell_are_not_escaped(convert: Converter) -> None:
+    notes = ET.Element(W + "footnotes")
+    note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
+    content = paragraph("Use ")
+    content.append(code_run("a|b"))
+    content.append(_ooxml.word_run(" for "))
+    formula = ET.SubElement(content, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x|y"
+    note.append(content)
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Header"), header=True),
+                row(cell(_noted(paragraph("Cell"), 1))),
+                columns=1,
+            )
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == ("| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Use `a|b` for $`x|y`$\n")
+
+
 def test_typed_dollar_signs_in_an_html_table_are_not_math(convert: Converter) -> None:
     priced = paragraph("$5 for ")
     formula = ET.SubElement(priced, M + "oMath")
