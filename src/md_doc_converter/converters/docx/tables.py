@@ -412,7 +412,7 @@ def table_inline(
         right = edges[1] if following is None else following
         delimiter = marker[0]
         tilde, nested = delimiter == "~", delimiter in open_delimiters
-        beside = {previous, following} | ({left, right} if tilde else set())
+        beside = {previous, following} | ({left, right, inner[0], inner[-1]} if tilde else set())
         if (
             delimiter in beside
             or (tilde and nested)
