@@ -1706,7 +1706,7 @@ def _prepare_tables(
     A table that shows nothing goes first, so that nothing else reports on it."""
     with transform(report, "tables"):
         _omit_empty_tables(root, numbers, report)
-    for problem in _tables.canonicalize_horizontal_merges(root, strict=False):
+    for problem in _tables.canonicalize_horizontal_merges(root):
         report.warn(
             f"Legacy horizontal table merge kept as written: {problem}",
             kind="legacy horizontal table merge kept as written",

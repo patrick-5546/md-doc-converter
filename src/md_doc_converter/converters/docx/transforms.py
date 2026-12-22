@@ -18,11 +18,11 @@ from md_doc_converter.converters.docx import tree as _tree
 from md_doc_converter.converters.docx.diagnostics import TransformReport
 from md_doc_converter.converters.docx.models import ConversionError, ConversionPaths
 from md_doc_converter.converters.docx.prepare import PreparedDocument
+from md_doc_converter.converters.docx.tables import EMPTY_ITEMS
 from md_doc_converter.converters.docx.tree import Element, JSONValue, MathSyntax
 from md_doc_converter.markdown import syntax as _syntax
 from md_doc_converter.pandoc import decode_document
 
-EMPTY_ITEMS = "empty Word list item(s) omitted"
 _CAPTIONED = "image(s) described by their caption"
 _LISTS = frozenset({"BulletList", "OrderedList"})
 _IN_LIST_ITEMS = "table(s) and paragraph(s) indented into a Word list item kept in it"
