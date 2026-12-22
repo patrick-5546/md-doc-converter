@@ -85,11 +85,9 @@ them, as Excel's own CSV export writes them:
 
 Cell contents and page titles stay literal: backslashes, pipes, HTML-like text,
 entity names, code delimiters, and Markdown punctuation remain text, not
-formatting, and so do a citation-like `@name`, which Pandoc's Markdown reads as
-a citation, and an emoji code such as `:smile:`, which GitHub shows as an emoji.
-Identifiers such as `_ctl_s_ready` and e-mail addresses stay readable. Cell
-newlines become `<br>`, surrounding whitespace is trimmed, and tabs become
-spaces.
+formatting. Only GitHub still shows an emoji code such as `:smile:` as an emoji.
+Identifiers such as `_ctl_s_ready` stay readable. Cell newlines become `<br>`,
+surrounding whitespace is trimmed, and tabs become spaces.
 
 ## After converting
 
