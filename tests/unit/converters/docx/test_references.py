@@ -12,6 +12,7 @@ import unicodedata
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from typing import Self
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -101,20 +102,25 @@ def test_pipes_in_table_code_spans_stay_escaped_through_the_gfm_writer(pandoc: s
     [_reference.DOCX_READER, "markdown-implicit_figures-yaml_metadata_block+gfm_auto_identifiers"],
     ids=["docx-to-md", "md-to-html"],
 )
-def test_an_address_with_a_pipe_in_a_table_cell_is_one_link_for_each_reader(
-    reader: str, pandoc: str, tmp_path: Path
+@pytest.mark.parametrize(
+    "place",
+    [pytest.param("{}\n", id="paragraph"), pytest.param("| A |\n| --- |\n| {} |\n", id="cell")],
+)
+@pytest.mark.parametrize(
+    "address", ["https://example.test/q?fields=a|b", "https://example.test/{id}"]
+)
+def test_an_address_that_is_no_valid_uri_is_one_link_for_each_reader(
+    address: str, place: str, reader: str, pandoc: str, tmp_path: Path
 ) -> None:
-    address = "https://example.test/q?fields=a|b"
-    cell = address.replace("|", "\\|")
-    markdown = _navigation.rewrite_references(
-        f"| A |\n| --- |\n| {cell} |\n", tmp_path / "page.md", {}, pandoc
-    )
+    source = place.format(address.replace("|", "\\|"))
+    markdown = _navigation.rewrite_references(source, tmp_path / "page.md", {}, pandoc)
+    # GitHub links an address again inside an HTML link, which leaves the outer link empty.
+    assert "<a " not in markdown
     html = _reference.run_command(
         [pandoc, f"--from={reader}", "--to=html5"], "Address test", input_text=markdown
     )
-    link = _reference.parse_html(html).find(".//td/a")
-    assert link is not None
-    assert (link.get("href"), link.text) == ("https://example.test/q?fields=a%7Cb", address)
+    links = list(_reference.parse_html(html).iter("a"))
+    assert [(unquote(link.get("href", "")), link.text) for link in links] == [(address, address)]
 
 
 def test_run_command_reports_warnings_on_the_console_after_success_unless_quiet() -> None:
