@@ -93,12 +93,14 @@ def _file_anchors(destination: Path, target: str, pandoc: str) -> set[str]:
 
 def validate_outputs(
     markdown: str,
+    root: ET.Element,
     paths: ConversionPaths,
     staged_images: Path,
     pandoc: str,
     source: DocumentNavigation | None = None,
 ) -> list[Issue]:
-    """Return every problem found in *markdown*; *source* gives the Word bookmarks to check."""
+    """Return every problem found in *markdown*, whose HTML is *root*; *source* gives the Word
+    bookmarks to check."""
     issues: list[Issue] = []
 
     def issue(reason: str, detail: str) -> None:
@@ -106,7 +108,7 @@ def validate_outputs(
 
     page = paths.output.name
     output = paths.output.resolve()
-    information = collect_references(_reference.pandoc_html(markdown, pandoc))
+    information = collect_references(root)
     duplicates = [anchor for anchor, count in Counter(information.anchors).items() if count > 1]
     if duplicates:
         issue(

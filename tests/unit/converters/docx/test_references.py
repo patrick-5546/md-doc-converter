@@ -370,7 +370,8 @@ def test_on_windows_the_check_reports_a_link_to_another_computers_share_without_
     image = _reference.encoded_uri("\\\\host\\share\\chart.png")
     links = " ".join(f"[x]({target})" for target in IN_MARKDOWN)
     markdown = f"![Chart]({image}) {links} [Notes]({notes}#nowhere)\n"
-    issues = _validation.validate_outputs(markdown, conversion(folder), tmp_path, pandoc)
+    page = _reference.pandoc_html(markdown, pandoc)
+    issues = _validation.validate_outputs(markdown, page, conversion(folder), tmp_path, pandoc)
     reason = "a link to another computer's share is not checked"
     assert [issue for issue in issues if issue[0] == reason] == [
         (reason, f"Image on another computer's share in spec.md: {image}"),

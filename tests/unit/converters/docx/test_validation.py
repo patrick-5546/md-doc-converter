@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from md_doc_converter.converters.docx import publication as _publication
+from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import validation as _validation
 from md_doc_converter.converters.docx.models import DocumentNavigation
 from md_doc_converter.markdown import file_paths
@@ -27,7 +28,10 @@ class Validator:
 
     def __call__(self, markdown: str, source: DocumentNavigation | None = None) -> list[str]:
         paths = _publication.validate_paths(self.root / "input.docx", self.root / "guide.md")
-        issues = _validation.validate_outputs(markdown, paths, self.staged, self.pandoc, source)
+        page = _reference.pandoc_html(markdown, self.pandoc)
+        issues = _validation.validate_outputs(
+            markdown, page, paths, self.staged, self.pandoc, source
+        )
         return [reason for reason, _detail in issues]
 
     def stage(self, name: str, content: str) -> None:

@@ -17,6 +17,7 @@ from md_doc_converter.converters.docx import normalization as _normalization
 from md_doc_converter.converters.docx import package as _package
 from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import publication as _publication
+from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx import transforms as _transforms
@@ -169,8 +170,10 @@ def _convert_in_work(
             report.applied("cleanup", "tilde run(s) escaped", escaped)
         _phase(report, "checking the Markdown")
         with _diagnostics.transform(report, "checks"):
+            page = _reference.pandoc_html(markdown, pandoc)
             issues = _validation.validate_outputs(
                 markdown,
+                page,
                 paths,
                 stager.root,
                 pandoc,
@@ -178,6 +181,7 @@ def _convert_in_work(
             )
             for reason, detail in issues:
                 report.skipped("checks", reason, detail)
+            _navigation.report_azure_devops_links(markdown, page, report)
             report.complete("checks")
         stats.update(
             {
