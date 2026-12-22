@@ -1234,6 +1234,15 @@ def _prepare_images(
             )
         if unit.tag != WORD + "drawing":
             _separate_vml_images(unit, shown[1:], parents)
+    return images
+
+
+def _keep_horizontal_lines(
+    root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
+) -> None:
+    """Give each horizontal line of *root* the form that Pandoc reads, and report the other
+    drawings without an image, which are omitted."""
+    parents = {child: parent for parent in root.iter() for child in parent}
     for container in _ooxml.image_containers_without_images(root):
         owner = parents.get(container)
         while owner is not None and owner.tag != WORD + "p":
@@ -1251,7 +1260,6 @@ def _prepare_images(
             f"{kind}: no embedded image; omitted",
             f"{kind} at {where}: no embedded image; omitted",
         )
-    return images
 
 
 def _join_split_lists(
@@ -2063,6 +2071,8 @@ def prepare_document(
         images = _prepare_images(root, relationships, package, modified, numbers, report)
         for part in notes:
             _choose_note_pictures(part, package, numbers, report)
+        for text in texts:
+            _keep_horizontal_lines(text, numbers, report)
     with transform(report, "lists"):
         report.applied(
             "lists", _LIST_GAPS, sum(_join_split_lists(text, list_of, listed) for text in texts)
