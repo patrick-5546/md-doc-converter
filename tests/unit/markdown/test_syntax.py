@@ -19,12 +19,20 @@ def test_fenced_code_is_not_prose() -> None:
     assert "* literal" not in lines
 
 
-@pytest.mark.parametrize("tag", ["pre", "script", "style", "div", "table", "details"])
-def test_raw_html_blocks_are_not_prose(tag: str) -> None:
-    lines = prose(f"<{tag}>\n\n* literal\n+ literal\n</{tag}>\n\n* item\n")
-    assert "* literal" not in lines
-    assert "+ literal" not in lines
-    assert "* item" in lines
+@pytest.mark.parametrize("tag", ["pre", "script", "style", "textarea"])
+def test_elements_with_literal_text_are_not_prose_to_their_end(tag: str) -> None:
+    assert prose(f"<{tag}>\n\n* literal\n</{tag}>\n* item\n") == ["* item"]
+
+
+@pytest.mark.parametrize("tag", ["div", "table", "details", "widget"])
+def test_other_html_is_not_prose_to_the_next_blank_line(tag: str) -> None:
+    lines = prose(f"<{tag}>\n* literal\n\n* item\n\n</{tag}>\n* literal\n\n+ item\n")
+    assert lines == ["* item", "+ item"]
+
+
+def test_only_a_block_tag_starts_html_after_paragraph_text() -> None:
+    assert prose("Text\n<widget>\n* item\n") == ["Text", "<widget>", "* item"]
+    assert prose("Text\n<div>\n* literal\n") == ["Text"]
 
 
 def test_html_in_a_tilde_fence_opens_no_raw_html() -> None:
@@ -92,6 +100,20 @@ def test_a_fence_or_a_comment_at_the_margin_ends_a_list(line: str, html: bool) -
 
 
 @pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        pytest.param("Text\n>     code\n", ["Text"], id="block-quote"),
+        pytest.param("Text\n- Item\n\n    more\n", ["Text", "- Item", "    more"], id="list-item"),
+        # Of numbered items, only one with the number 1 can follow text.
+        pytest.param("Text in\n2019. Then\n\n    code\n", ["Text in", "2019. Then"], id="number"),
+        pytest.param("[^1]: Note\n\n    more\n", ["[^1]: Note", "    more"], id="footnote"),
+    ],
+)
+def test_text_is_read_in_what_holds_it(markdown: str, expected: list[str]) -> None:
+    assert prose(markdown) == expected
+
+
+@pytest.mark.parametrize(
     ("markdown", "github", "pandoc"),
     [
         pytest.param("Text\n>     code\n", ["Text"], ["Text", ">     code"], id="block-quote"),
@@ -138,9 +160,9 @@ def test_comments_and_quoted_code_are_not_prose() -> None:
 @pytest.mark.parametrize(
     "html",
     [
-        pytest.param('<widget\n class="literal">\n\n* literal\n</widget>', id="multiline-tag"),
+        pytest.param('<div\n class="literal">\n* literal\n</div>', id="multiline-tag"),
         pytest.param('<script>\nconst example = "<script>";\n</script>', id="script-text"),
-        pytest.param('<widget\n value="x" />', id="self-closing"),
+        pytest.param('<widget value="x" />', id="self-closing"),
         pytest.param("A literal `", id="unclosed-backtick"),
         pytest.param("Code:\n\n    <?php\n    * literal", id="indented-code-opening-html"),
     ],

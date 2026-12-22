@@ -120,7 +120,7 @@ def test_an_items_other_paragraphs_stay_paragraphs_for_both_readers(
 
 
 def test_ordered_list_spacing_leaves_literal_regions_and_code_items() -> None:
-    text = "```\n1.  literal\n```\n\n<div>\n\n2.  literal\n</div>\n\n    3.  code\n\n4.     code\n"
+    text = "```\n1.  literal\n```\n\n<div>\n2.  literal\n</div>\n\n    3.  code\n\n4.     code\n"
     assert _normalization.normalize_ordered_list_spacing(text) == (text, 0)
 
 

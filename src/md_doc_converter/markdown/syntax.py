@@ -66,7 +66,7 @@ def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
     """Apply *transform* to the Markdown of *text* outside code, as Pandoc's Markdown reader
     reads it: to each run of prose lines, outside its inline code spans. A run also ends before
     each further item of a list, since Pandoc ends a code span there."""
-    prose, items = _scan(text, html=True)
+    prose, items = _scan_as_pandoc(text)
     parts: list[str] = []
     run: list[str] = []
     for index, line in enumerate(text.splitlines(keepends=True)):
@@ -188,21 +188,169 @@ def _add_list_items(
     return text, depth, False
 
 
+_FENCE = re.compile(r"(`{3,})[^`]*|(~{3,}).*")
+_LIST_MARKER = re.compile(r"(?:[-+*]|(\d{1,9})[.)])(?=[ \t]|$)")
+_NOTE_MARKER = re.compile(r"\[\^[^\]\s]+\]:[ \t]*")
+# The pipes that end a cell, but not a row.
+_CELL_END = re.compile(r"(?<!\\)\|(?=.*\S)")
+
+# What starts raw HTML that goes on to an end of its own, and that end.
+_ENDED_HTML = tuple(
+    (re.compile(start, re.IGNORECASE), re.compile(end, re.IGNORECASE))
+    for start, end in (
+        (r"<(?:pre|script|style|textarea)(?=[ \t>]|$)", r"</(?:pre|script|style|textarea)>"),
+        (r"<!--", r"-->"),
+        (r"<\?", r"\?>"),
+        (r"<![a-z]", r">"),
+        (r"<!\[CDATA\[", r"\]\]>"),
+    )
+)
+# What starts raw HTML that goes on to a blank line: one of these tags, or any tag that is alone
+# on its line and does not follow paragraph text.
+_BLOCK_TAG = re.compile(
+    r"</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|"
+    r"details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|"
+    r"head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|"
+    r"option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)"
+    r"(?=[ \t]|/?>|$)",
+    re.IGNORECASE,
+)
+_LONE_TAG = re.compile(
+    r"""</?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*"""
+    r"""\s*/?>\s*""",
+    re.IGNORECASE,
+)
+_BLANK_LINE = re.compile(r"^\s*$")
+
+
+def _container(rest: str, *, follows_text: bool) -> tuple[int, str] | None:
+    """The container that *rest*, what a line has left, opens, after paragraph text if
+    *follows_text*, and what is then left: how far a list item or a footnote indents its content,
+    or 0 for a block quote."""
+    text = rest.lstrip(" ")
+    indentation = len(rest) - len(text)
+    if indentation > 3 or _THEMATIC_BREAK.fullmatch(text):
+        return None
+    if text.startswith(">"):
+        return 0, text[1:].removeprefix(" ")
+    if note := _NOTE_MARKER.match(text):
+        return 4, text[note.end() :]
+    marker = _LIST_MARKER.match(text)
+    if marker is None:
+        return None
+    content = text[marker.end() :]
+    # Only an item with text, whose number is 1 if it has one, can follow paragraph text.
+    if follows_text and (marker[1] not in {None, "1"} or not content.strip()):
+        return None
+    spaces = len(content) - len(content.lstrip(" "))
+    # Text after five or more spaces is indented code, which its item indents by one.
+    spaces = spaces if spaces < 5 and content.strip() else 1
+    return indentation + marker.end() + spaces, content[spaces:]
+
+
+def _literal_end(text: str, *, follows_text: bool) -> re.Pattern[str] | None:
+    """What ends the code block or the raw HTML that *text*, a line's, opens, if it opens one."""
+    if fence := _FENCE.fullmatch(text):
+        run = fence[1] or fence[2]
+        return re.compile(rf"^ {{0,3}}{run[0]}{{{len(run)},}}\s*$")
+    for start, end in _ENDED_HTML:
+        if start.match(text):
+            return end
+    if _BLOCK_TAG.match(text) or (not follows_text and _LONE_TAG.fullmatch(text)):
+        return _BLANK_LINE
+    return None
+
+
+def _cells(row: str) -> int:
+    """How many cells a row of a pipe table has."""
+    return len(_CELL_END.findall(row.strip().removeprefix("|"))) + 1
+
+
 def markdown_prose_lines(markdown: str, *, html: bool = False) -> set[int]:
     """The indices of the lines of *markdown* that are prose: those that are not blank, code or
-    raw HTML. Code is fenced or indented, also in a list item or a block quote, as GitHub reads
-    it.
+    raw HTML, as GitHub reads them.
 
     With *html*, the lines are read as Pandoc's Markdown reader reads them. It reads the
     Markdown in raw HTML, so raw HTML is prose too, except for comments and the elements whose
     text it keeps as written, such as <pre>. It also reads a block quote, or a list outside
     another list, as more of the paragraph text that it follows.
     """
-    return _scan(markdown, html=html)[0]
+    return _scan_as_pandoc(markdown)[0] if html else _scan(markdown)[0]
 
 
-def _scan(markdown: str, *, html: bool) -> tuple[set[int], set[int]]:
-    """markdown_prose_lines(markdown, html=html), and those of its lines that start a further
+def _scan(markdown: str) -> tuple[set[int], set[int]]:
+    """markdown_prose_lines(markdown), and those of its lines that start a block, rather than go
+    on with a paragraph.
+
+    Each line is read as in CommonMark's parsing strategy
+    (https://spec.commonmark.org/0.31.2/#phase-1-block-structure): it goes on with the containers
+    that are open, or ends them, then opens others, and what is left of it is text, code or HTML.
+    """
+    prose: set[int] = set()
+    starts: set[int] = set()
+    containers: list[int] = []  # The open ones, outermost first, as _container gives them.
+    literal: re.Pattern[str] | None = None  # What ends the open code block or raw HTML.
+    paragraph = ""  # The last line's text, if it is a paragraph's, which the next can go on with.
+    table = False  # Whether the last line is a row of a pipe table.
+    for index, line in enumerate(markdown.splitlines()):
+        rest = line.expandtabs(4)
+        held = 0
+        for width in containers:
+            text = rest.lstrip(" ")
+            indentation = len(rest) - len(text)
+            if width and (indentation >= width or not text):
+                rest = rest[width:]
+            elif not width and indentation < 4 and text.startswith(">"):
+                rest = text[1:].removeprefix(" ")
+            else:
+                break
+            held += 1
+        if literal is not None and held == len(containers):
+            if literal.search(rest):
+                literal = None
+            continue
+        literal = None
+        before, paragraph = paragraph, ""
+        in_table, table = table and held == len(containers), False
+        while opened := _container(rest, follows_text=bool(before) and held == len(containers)):
+            containers[held:] = [opened[0]]
+            held += 1
+            rest = opened[1]
+            before, in_table = "", False
+        text = rest.lstrip(" ")
+        indented = len(rest) - len(text) > 3
+        if not text or (indented and not before):
+            del containers[held:]
+            if not text and line.strip(" \t>"):  # An empty list item.
+                prose.add(index)
+            continue
+        inside = held == len(containers)
+        end = None if indented else _literal_end(text, follows_text=bool(before) and inside)
+        if end is not None:
+            del containers[held:]
+            # Raw HTML can end on the line that opens it.
+            literal = None if text.startswith("<") and end.search(text) else end
+            continue
+        prose.add(index)
+        underline = bool(before) and inside and not indented and _SETEXT_UNDERLINE.fullmatch(text)
+        alone = not indented and (_HEADING.match(text) or _THEMATIC_BREAK.fullmatch(text))
+        if not before or (alone and not underline):
+            del containers[held:]
+            starts.add(index)
+        table = in_table or bool(
+            before
+            and inside
+            and "|" in text
+            and _TABLE_DELIMITER.fullmatch(text)
+            and _cells(before) == _cells(text)
+        )
+        if not (alone or underline or table):
+            paragraph = text
+    return prose, starts
+
+
+def _scan_as_pandoc(markdown: str, *, html: bool = True) -> tuple[set[int], set[int]]:
+    """markdown_prose_lines(markdown, html=True), and those of its lines that start a further
     item of a list."""
     eligible: set[int] = set()
     items: set[int] = set()
