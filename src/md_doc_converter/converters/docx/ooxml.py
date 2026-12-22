@@ -10,7 +10,7 @@ import unicodedata
 import urllib.parse
 import uuid
 from collections import Counter
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
@@ -241,6 +241,46 @@ _SHOWN_RUN_CONTENT = frozenset(
 )
 
 
+def paragraph_of(node: ET.Element, parents: Mapping[ET.Element, ET.Element]) -> ET.Element | None:
+    """The paragraph that holds *node*; *parents* has the parent of each element."""
+    holder = parents.get(node)
+    while holder is not None and holder.tag != WORD + "p":
+        holder = parents.get(holder)
+    return holder
+
+
+def style_of(paragraph: ET.Element) -> str | None:
+    """The id of the style that *paragraph* names."""
+    style = paragraph.find(f"./{WORD}pPr/{WORD}pStyle")
+    return None if style is None else style.get(WORD + "val")
+
+
+def style_chain(
+    identity: str | None, styles: Mapping[str, ET.Element]
+) -> Iterator[tuple[str, ET.Element]]:
+    """The style *identity* and each that it is based on, nearest first, with its id. A style that
+    *styles* does not have, which ends the chain, is empty."""
+    seen: set[str] = set()
+    while identity is not None and identity not in seen:
+        seen.add(identity)
+        style = styles.get(identity, ET.Element(WORD + "style"))
+        yield identity, style
+        parent = style.find(WORD + "basedOn")
+        identity = None if parent is None else parent.get(WORD + "val")
+
+
+def style_names(paragraph: ET.Element, styles: Mapping[str, ET.Element]) -> list[str]:
+    """The names, in lowercase, of the style of *paragraph* and of those that it is based on, but
+    not of one that *styles* does not have; a style without a name goes by its id."""
+    names: list[str] = []
+    for identity, style in style_chain(style_of(paragraph), styles):
+        if identity in styles:
+            label = style.find(WORD + "name")
+            name = None if label is None else label.get(WORD + "val")
+            names.append((identity if name is None else name).casefold())
+    return names
+
+
 class RunProperties:
     """Run properties as Word resolves them.
 
@@ -264,14 +304,10 @@ class RunProperties:
         self.defaults = styles.find(f"./{WORD}docDefaults/{WORD}rPrDefault/{WORD}rPr")
 
     def _chain(self, identity: str | None) -> Iterator[ET.Element]:
-        seen: set[str] = set()
-        while identity and identity not in seen and identity in self.styles:
-            seen.add(identity)
-            properties = self.styles[identity].find(WORD + "rPr")
+        for _identity, style in style_chain(identity, self.styles):
+            properties = style.find(WORD + "rPr")
             if properties is not None:
                 yield properties
-            based_on = self.styles[identity].find(WORD + "basedOn")
-            identity = based_on.get(WORD + "val") if based_on is not None else None
 
     def settings(
         self, own: ET.Element | None, paragraph: ET.Element | None
@@ -283,8 +319,8 @@ class RunProperties:
             character = own.find(WORD + "rStyle")
             if character is not None:
                 yield from self._chain(character.get(WORD + "val"))
-        style = paragraph.find(f"./{WORD}pPr/{WORD}pStyle") if paragraph is not None else None
-        yield from self._chain(style.get(WORD + "val") if style is not None else self.default_style)
+        style = None if paragraph is None else style_of(paragraph)
+        yield from self._chain(self.default_style if style is None else style)
         if self.defaults is not None:
             yield self.defaults
 
@@ -545,9 +581,7 @@ def drop_hidden_text(root: ET.Element, styles: ET.Element) -> int:
     parents = {child: owner for owner in root.iter() for child in owner}
     dropped = 0
     for run in list(root.iter(WORD + "r")):
-        paragraph = parents.get(run)
-        while paragraph is not None and paragraph.tag != WORD + "p":
-            paragraph = parents.get(paragraph)
+        paragraph = paragraph_of(run, parents)
         shown = [child for child in run if child.tag in _SHOWN_RUN_CONTENT]
         if not shown or not properties.hidden(run, paragraph):
             continue
@@ -1117,11 +1151,20 @@ def expand_simple_fields(root: ET.Element) -> int:
 
 
 @dataclass
-class _OpenField:
+class _Field:
+    """A field: its begin, whether that is in another field's code, the nodes of its own code and
+    of its result, other fields' marks aside, and its separator and end, if it has them."""
+
     begin: ET.Element
     nested: bool
     instructions: list[ET.Element]
+    result: list[ET.Element]
     separate: ET.Element | None = None
+    end: ET.Element | None = None
+
+    @property
+    def code(self) -> str:
+        return "".join(node.text or "" for node in self.instructions)
 
 
 def _remove_field_mark(mark: ET.Element, parents: dict[ET.Element, ET.Element]) -> None:
@@ -1150,6 +1193,35 @@ def _shown(root: ET.Element) -> list[ET.Element]:
         result.append(node)
         pending.extend(child for child in reversed(list(node)) if child.tag not in skipped)
     return result
+
+
+def _fields(root: ET.Element) -> tuple[list[_Field], list[ET.Element]]:
+    """The fields that Word shows, in the order they end, so that a field in another one comes
+    first, and then those that never end; and the separators and ends outside any field."""
+    ended: list[_Field] = []
+    open_fields: list[_Field] = []
+    stray: list[ET.Element] = []
+    for node in _shown(root):
+        kind = node.get(WORD + "fldCharType") if node.tag == WORD + "fldChar" else None
+        current = open_fields[-1] if open_fields else None
+        in_code = current is not None and current.separate is None
+        if kind == "begin":
+            open_fields.append(_Field(node, in_code, [], []))
+        elif node.tag == WORD + "instrText":
+            if current is not None and in_code:
+                current.instructions.append(node)
+        elif kind == "separate" and current is not None and in_code:
+            current.separate = node
+        elif kind == "end" and current is not None:
+            current.end = node
+            ended.append(open_fields.pop())
+        elif kind in {"separate", "end"}:
+            stray.append(node)
+        else:
+            for holder in open_fields:
+                if holder.separate is not None:
+                    holder.result.append(node)
+    return ended + open_fields, stray
 
 
 def _keywordless(instruction: str) -> bool:
@@ -1205,90 +1277,67 @@ def repair_fields(root: ET.Element) -> tuple[Counter[str], list[ET.Element]]:
     something.
     """
     parents = {child: parent for parent in root.iter() for child in parent}
-    shown = _shown(root)
-
-    def paragraph(node: ET.Element) -> ET.Element | None:
-        current = parents.get(node)
-        while current is not None and current.tag != WORD + "p":
-            current = parents.get(current)
-        return current
-
-    counts: Counter[str] = Counter()
-    marks: list[ET.Element] = []
-    nested: list[tuple[_OpenField, ET.Element]] = []
-    hidden: list[tuple[_OpenField, ET.Element]] = []
+    fields, stray = _fields(root)
+    # Word and Pandoc ignore these.
+    marks = list(stray)
+    counts = Counter({"stray field mark(s) removed": len(stray)} if stray else {})
+    nested: list[tuple[_Field, ET.Element]] = []
+    hidden: list[tuple[_Field, ET.Element]] = []
     kept: list[ET.Element] = []
-    stack: list[_OpenField] = []
 
-    def unwrap(current: _OpenField, end: ET.Element | None) -> None:
+    def unwrap(current: _Field) -> None:
         marks.extend([current.begin, *current.instructions])
-        marks.extend(node for node in (current.separate, end) if node is not None)
+        marks.extend(node for node in (current.separate, current.end) if node is not None)
         counts["field(s) unwrapped"] += 1
 
-    def keep(current: _OpenField, end: ET.Element) -> None:
+    def keep(current: _Field) -> None:
         """List where the result of a field that Word does not show starts, if it shows
         something, and unwrap the field."""
-        separate = current.separate
-        if separate is not None:
-            start = paragraph(separate)
-            result = shown[shown.index(separate) + 1 : shown.index(end)]
-            if start is not None and any(_shows(node) for node in result):
+        if current.separate is not None:
+            start = paragraph_of(current.separate, parents)
+            if start is not None and any(map(_shows, current.result)):
                 kept.append(start)
-        unwrap(current, end)
+        unwrap(current)
 
-    for node in shown:
-        if node.tag == WORD + "instrText":
-            if stack and stack[-1].separate is None:
-                stack[-1].instructions.append(node)
+    for current in fields:
+        end = current.end
+        if end is None:
             continue
-        if node.tag != WORD + "fldChar":
-            continue
-        kind = node.get(WORD + "fldCharType")
-        if kind == "begin":
-            stack.append(_OpenField(node, bool(stack) and stack[-1].separate is None, []))
-        elif kind == "separate" and stack and stack[-1].separate is None:
-            stack[-1].separate = node
-        elif kind == "end" and stack:
-            current = stack.pop()
-            instruction = "".join(item.text or "" for item in current.instructions)
-            if current.nested:
-                nested.append((current, node))
-            elif (
-                _keywordless(instruction)
-                and current.separate is not None
-                and paragraph(current.separate) is paragraph(node)
-            ):
-                hidden.append((current, node))
-            elif not instruction.strip() or (
-                paragraph(current.begin) is not paragraph(node)
-                and not re.match(r"\s*HYPERLINK\b", instruction, re.IGNORECASE)
-            ):
-                if _keywordless(instruction):
-                    keep(current, node)
-                else:
-                    unwrap(current, node)
-        elif kind in {"separate", "end"}:
-            # Word and Pandoc ignore these.
-            marks.append(node)
-            counts["stray field mark(s) removed"] += 1
-    for current in stack:
-        unwrap(current, None)
+        if current.nested:
+            nested.append((current, end))
+        elif (
+            _keywordless(current.code)
+            and current.separate is not None
+            and paragraph_of(current.separate, parents) is paragraph_of(end, parents)
+        ):
+            hidden.append((current, end))
+        elif not current.code.strip() or (
+            paragraph_of(current.begin, parents) is not paragraph_of(end, parents)
+            and not re.match(r"\s*HYPERLINK\b", current.code, re.IGNORECASE)
+        ):
+            if _keywordless(current.code):
+                keep(current)
+            else:
+                unwrap(current)
+    for current in fields:
+        if current.end is None:
+            unwrap(current)
     # Inner fields end first; removing them keeps an outer field's first and last runs.
     for current, end in nested:
         first, last = parents[current.begin], parents[end]
         container = parents.get(first)
         if container is None or container is not parents.get(last):
-            unwrap(current, end)
+            unwrap(current)
             continue
         children = list(container)
         if first not in children or last not in children:
-            unwrap(current, end)
+            unwrap(current)
             continue
         del container[children.index(first) : children.index(last) + 1]
         counts["field(s) in an instruction removed"] += 1
     for current, end in hidden:
         if current.separate is None or not _drop_field_result(current.separate, end, parents):
-            keep(current, end)
+            keep(current)
             continue
         marks.extend([current.begin, *current.instructions, current.separate, end])
         counts["field result(s) that Word does not show removed"] += 1
@@ -1302,18 +1351,6 @@ def split_drawing_runs(root: ET.Element) -> None:
         _split_run_children(parent, IMAGE_CONTAINERS)
 
 
-@dataclass
-class _Result:
-    """A field whose result is open: its begin, its code so far, and whether its separator
-    has come, and then anything that shows, and the text of its result."""
-
-    begin: ET.Element
-    code: list[str]
-    text: list[str]
-    separated: bool = False
-    shows: bool = False
-
-
 _SEQUENCE = re.compile(r"\s*SEQ\b", re.IGNORECASE)
 # A cross-reference to a paragraph's number: a REF field with the \n, \r or \w switch.
 _PARAGRAPH_NUMBER = re.compile(
@@ -1321,76 +1358,48 @@ _PARAGRAPH_NUMBER = re.compile(
 )
 
 
-def _fields(root: ET.Element) -> Iterator[_Result]:
-    """Each field as Word shows it, as it ends: a field nested in another one comes first."""
-    open_fields: list[_Result] = []
-    for node in _shown(root):
-        if node.tag == WORD + "instrText":
-            if open_fields and not open_fields[-1].separated:
-                open_fields[-1].code.append(node.text or "")
-        elif node.tag == WORD + "fldChar":
-            kind = node.get(WORD + "fldCharType")
-            if kind == "begin":
-                open_fields.append(_Result(node, [], []))
-            elif kind == "separate" and open_fields:
-                open_fields[-1].separated = True
-            elif kind == "end" and open_fields:
-                yield open_fields.pop()
-        else:
-            shows = _shows(node)
-            for field in open_fields:
-                if field.separated and node.tag in _TEXT_TAGS:
-                    field.text.append(node.text or "")
-                field.shows = field.shows or (shows and field.separated)
-
-
-def _paragraph_of(node: ET.Element, parents: dict[ET.Element, ET.Element]) -> ET.Element | None:
-    paragraph = parents.get(node)
-    while paragraph is not None and paragraph.tag != WORD + "p":
-        paragraph = parents.get(paragraph)
-    return paragraph
+def _paragraphs_with(root: ET.Element, chosen: Callable[[_Field], bool]) -> list[ET.Element]:
+    """The paragraph where each field that is *chosen* begins."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    fields, _stray = _fields(root)
+    begins = (paragraph_of(current.begin, parents) for current in fields if chosen(current))
+    return [paragraph for paragraph in begins if paragraph is not None]
 
 
 def empty_sequences(root: ET.Element) -> list[ET.Element]:
     r"""The paragraph of each SEQ field, such as the number of a caption, whose cached result
-    shows nothing, in document order.
+    shows nothing.
 
     Word shows a field's cached result, which Word fills in when it updates the field. Until
     then, a caption's number can show nothing, as in "Figure 3-: Clock tree". A field with the
     \h switch, which hides its result, as to restart a numbering, shows nothing by design.
     """
-    parents = {child: parent for parent in root.iter() for child in parent}
-    found: list[ET.Element] = []
-    for field in _fields(root):
-        code = "".join(field.code)
-        if _SEQUENCE.match(code) and not re.search(r"\\h\b", code) and not field.shows:
-            paragraph = _paragraph_of(field.begin, parents)
-            if paragraph is not None:
-                found.append(paragraph)
-    return found
+
+    def shows_nothing(current: _Field) -> bool:
+        return (
+            _SEQUENCE.match(current.code) is not None
+            and re.search(r"\\h\b", current.code) is None
+            and not any(map(_shows, current.result))
+        )
+
+    return _paragraphs_with(root, shows_nothing)
 
 
 def zero_paragraph_references(root: ET.Element) -> list[ET.Element]:
     r"""The paragraph of each cross-reference to a paragraph's number, a REF field with the \n,
-    \r or \w switch, whose cached result is 0, in document order.
+    \r or \w switch, whose cached result is 0.
 
     Word gives 0 as the number of a paragraph that has none, as when the heading that a
     cross-reference refers to has lost its number.
     """
-    parents = {child: parent for parent in root.iter() for child in parent}
-    found: list[ET.Element] = []
-    for field in _fields(root):
+
+    def shows_zero(current: _Field) -> bool:
+        text = "".join(node.text or "" for node in current.result if node.tag in _TEXT_TAGS)
         # Word can put a left-to-right mark, which shows nothing, before the number.
-        shown = "".join(
-            character
-            for character in "".join(field.text)
-            if unicodedata.category(character) != "Cf"
-        )
-        if shown.strip() == "0" and _PARAGRAPH_NUMBER.match("".join(field.code)):
-            paragraph = _paragraph_of(field.begin, parents)
-            if paragraph is not None:
-                found.append(paragraph)
-    return found
+        text = "".join(letter for letter in text if unicodedata.category(letter) != "Cf")
+        return text.strip() == "0" and _PARAGRAPH_NUMBER.match(current.code) is not None
+
+    return _paragraphs_with(root, shows_zero)
 
 
 def scoped_iter(node: ET.Element, tag: str | None = None) -> Iterator[ET.Element]:
@@ -1457,50 +1466,35 @@ def container_kind(node: ET.Element) -> str:
     return "shape" if any(item.tag.startswith(VML) for item in node) else "empty picture"
 
 
-def heading_level(paragraph: ET.Element, styles: dict[str, ET.Element]) -> int | None:
-    properties = paragraph.find(WORD + "pPr")
-    seen: set[str] = set()
-    while properties is not None:
-        outline = properties.find(WORD + "outlineLvl")
+def heading_level(paragraph: ET.Element, styles: Mapping[str, ET.Element]) -> int | None:
+    """The heading level of *paragraph*, None for body text: its own outline level; or that of the
+    nearest style in its chain with one, or with an id such as Heading2; or Pandoc's."""
+    level: int | None = None
+    for identity, holder in [("", paragraph), *style_chain(style_of(paragraph), styles)]:
+        named = re.fullmatch(r"heading\s*([1-9])", identity, re.IGNORECASE)
+        outline = holder.find(f"./{WORD}pPr/{WORD}outlineLvl")
+        if named is not None:
+            level = int(named[1])
+            break
         if outline is not None:
             value = outline.get(WORD + "val", "")
             if not value.isdigit() or int(value) > 9:
                 raise ConversionError(f"Invalid Word outline level: {value!r}")
-            level = int(value) + 1
-            if level == 10:
-                return None
-            if level > 6:
-                raise ConversionError(
-                    f"Cannot faithfully express Word heading level {level} in Markdown"
-                )
-            return level
-        style = properties.find(WORD + "pStyle")
-        if style is None:
-            return None
-        name = style.get(WORD + "val", "")
-        if name in seen:
-            raise ConversionError(f"Cyclic Word style inheritance: {name}")
-        seen.add(name)
-        direct = re.fullmatch(r"heading\s*([1-9])", name, re.IGNORECASE)
-        if direct:
-            level = int(direct.group(1))
-            if level > 6:
-                raise ConversionError(
-                    f"Cannot faithfully express Word heading level {level} in Markdown"
-                )
-            return level
-        definition = styles.get(name)
-        if definition is None:
-            return None
-        properties = copy.deepcopy(definition.find(WORD + "pPr"))
-        based_on = definition.find(WORD + "basedOn")
-        if based_on is not None:
-            if properties is None:
-                properties = ET.Element(WORD + "pPr")
-            ET.SubElement(
-                properties, WORD + "pStyle", {WORD + "val": based_on.get(WORD + "val", "")}
-            )
-    return None
+            # Word's outline level 9 is body text.
+            level = None if value == "9" else int(value) + 1
+            break
+    if level is None:
+        level = pandoc_heading(paragraph, styles)
+    if level is not None and level > 6:
+        raise ConversionError(f"Cannot faithfully express Word heading level {level} in Markdown")
+    return level
+
+
+def _abstract_lists(numbering: ET.Element) -> dict[str, ET.Element]:
+    return {
+        node.get(WORD + "abstractNumId", ""): node
+        for node in numbering.findall(WORD + "abstractNum")
+    }
 
 
 def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) -> bool:
@@ -1510,10 +1504,7 @@ def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) 
     w:numStyleLink, but not one that leads to another, so a list defined through a chain of
     list styles would lose its levels.
     """
-    abstracts = {
-        node.get(WORD + "abstractNumId", ""): node
-        for node in numbering.findall(WORD + "abstractNum")
-    }
+    abstracts = _abstract_lists(numbering)
     instances = {node.get(WORD + "numId", ""): node for node in numbering.findall(WORD + "num")}
 
     def definition(identity: str) -> str | None:
@@ -1548,34 +1539,14 @@ def link_numbering_styles(numbering: ET.Element, styles: dict[str, ET.Element]) 
     return changed
 
 
-def numbered_lists(numbering: ET.Element) -> frozenset[str]:
-    """The numIds whose list definition has levels; Word numbers only their paragraphs."""
-    abstracts = {
-        node.get(WORD + "abstractNumId", ""): node
-        for node in numbering.findall(WORD + "abstractNum")
-    }
-    result: set[str] = set()
+def _lists(numbering: ET.Element) -> Iterator[tuple[str, str | None, dict[str, ET.Element]]]:
+    """Each Word list: its numId, its abstract list, if that is defined, and its levels by ilvl,
+    as Pandoc looks them up: those that the list overrides, else its abstract list's."""
+    abstracts = _abstract_lists(numbering)
     for instance in numbering.findall(WORD + "num"):
         reference = instance.find(WORD + "abstractNumId")
-        abstract = None if reference is None else abstracts.get(reference.get(WORD + "val", ""))
-        if (abstract is not None and abstract.find(WORD + "lvl") is not None) or instance.find(
-            f"./{WORD}lvlOverride/{WORD}lvl"
-        ) is not None:
-            result.add(instance.get(WORD + "numId", ""))
-    return frozenset(result)
-
-
-def unlabeled_lists(numbering: ET.Element) -> frozenset[str]:
-    """The numIds whose every level shows no number or bullet: an empty level text and no
-    picture bullet, as a list that Word uses only to indent its paragraphs has."""
-    abstracts = {
-        node.get(WORD + "abstractNumId", ""): node
-        for node in numbering.findall(WORD + "abstractNum")
-    }
-    result: set[str] = set()
-    for instance in numbering.findall(WORD + "num"):
-        reference = instance.find(WORD + "abstractNumId")
-        abstract = None if reference is None else abstracts.get(reference.get(WORD + "val", ""))
+        identity = "" if reference is None else reference.get(WORD + "val", "")
+        abstract = abstracts.get(identity)
         levels = {
             level.get(WORD + "ilvl", ""): level
             for level in ([] if abstract is None else abstract.findall(WORD + "lvl"))
@@ -1584,14 +1555,31 @@ def unlabeled_lists(numbering: ET.Element) -> frozenset[str]:
             level = override.find(WORD + "lvl")
             if level is not None:
                 levels[override.get(WORD + "ilvl", "")] = level
-        if levels and all(
-            (text := level.find(WORD + "lvlText")) is not None
-            and not text.get(WORD + "val")
-            and level.find(WORD + "lvlPicBulletId") is None
-            for level in levels.values()
-        ):
-            result.add(instance.get(WORD + "numId", ""))
-    return frozenset(result)
+        yield instance.get(WORD + "numId", ""), None if abstract is None else identity, levels
+
+
+def numbered_lists(numbering: ET.Element) -> frozenset[str]:
+    """The numIds whose list definition has levels; Word numbers only their paragraphs."""
+    return frozenset(number for number, _abstract, levels in _lists(numbering) if levels)
+
+
+def _unlabeled(level: ET.Element) -> bool:
+    text = level.find(WORD + "lvlText")
+    return (
+        text is not None
+        and not text.get(WORD + "val")
+        and level.find(WORD + "lvlPicBulletId") is None
+    )
+
+
+def unlabeled_lists(numbering: ET.Element) -> frozenset[str]:
+    """The numIds whose every level shows no number or bullet: an empty level text and no
+    picture bullet, as a list that Word uses only to indent its paragraphs has."""
+    return frozenset(
+        number
+        for number, _abstract, levels in _lists(numbering)
+        if levels and all(map(_unlabeled, levels.values()))
+    )
 
 
 def left_indent(properties: ET.Element | None) -> int | None:
@@ -1624,64 +1612,25 @@ def _level_shows_number(level: ET.Element) -> bool:
 
 
 def list_levels(numbering: ET.Element) -> dict[tuple[str, str], ListLevel]:
-    """Each level of each Word list, by numId and ilvl, as Pandoc looks it up: the level that
-    the list overrides, else its abstract list's."""
-    abstracts = {
-        node.get(WORD + "abstractNumId", ""): node
-        for node in numbering.findall(WORD + "abstractNum")
+    """Each level of each Word list whose abstract list is defined, by numId and ilvl."""
+    return {
+        (number, ilvl): ListLevel(
+            abstract, left_indent(level.find(WORD + "pPr")), _level_shows_number(level)
+        )
+        for number, abstract, levels in _lists(numbering)
+        if abstract is not None
+        for ilvl, level in levels.items()
     }
-    result: dict[tuple[str, str], ListLevel] = {}
-    for instance in numbering.findall(WORD + "num"):
-        reference = instance.find(WORD + "abstractNumId")
-        identity = "" if reference is None else reference.get(WORD + "val", "")
-        abstract = abstracts.get(identity)
-        if abstract is None:
-            continue
-        levels = {level.get(WORD + "ilvl", ""): level for level in abstract.findall(WORD + "lvl")}
-        for override in instance.findall(WORD + "lvlOverride"):
-            level = override.find(WORD + "lvl")
-            if level is not None:
-                levels[override.get(WORD + "ilvl", "")] = level
-        number = instance.get(WORD + "numId", "")
-        for ilvl, level in levels.items():
-            result[number, ilvl] = ListLevel(
-                identity, left_indent(level.find(WORD + "pPr")), _level_shows_number(level)
-            )
-    return result
 
 
 def _numbering_properties(
-    paragraph: ET.Element, styles: dict[str, ET.Element], child: str = "numId"
+    paragraph: ET.Element, styles: Mapping[str, ET.Element], child: str = "numId"
 ) -> ET.Element | None:
     """The w:numPr that gives *paragraph* its w:*child*: its own, or that of its style chain."""
-    properties = paragraph.find(WORD + "pPr")
-    seen: set[str] = set()
-    while properties is not None:
-        numbering = properties.find(WORD + "numPr")
+    for _identity, holder in [("", paragraph), *style_chain(style_of(paragraph), styles)]:
+        numbering = holder.find(f"./{WORD}pPr/{WORD}numPr")
         if numbering is not None and numbering.find(WORD + child) is not None:
             return numbering
-        style = properties.find(WORD + "pStyle")
-        if style is None:
-            return None
-        name = style.get(WORD + "val", "")
-        if name in seen:
-            raise ConversionError(f"Cyclic Word numbering style: {name}")
-        seen.add(name)
-        definition = styles.get(name)
-        if definition is None:
-            return None
-        properties = copy.deepcopy(definition.find(WORD + "pPr"))
-        based_on = definition.find(WORD + "basedOn")
-        if based_on is not None:
-            if properties is None:
-                properties = ET.Element(WORD + "pPr")
-            ET.SubElement(
-                properties,
-                WORD + "pStyle",
-                {
-                    WORD + "val": based_on.get(WORD + "val", ""),
-                },
-            )
     return None
 
 
@@ -1728,24 +1677,14 @@ def is_list_item(
     return value is not None and int(value) != 0 and value in numbered
 
 
-def pandoc_heading(paragraph: ET.Element, styles: dict[str, ET.Element]) -> bool:
-    """Whether Pandoc reads *paragraph* as a heading: a style in its chain is named "heading N".
+def pandoc_heading(paragraph: ET.Element, styles: Mapping[str, ET.Element]) -> int | None:
+    """The level at which Pandoc reads *paragraph* as a heading, the N of a style in its chain
+    that is named "heading N"; None if there is none.
 
     Pandoc never makes such a paragraph a list item, whatever its numbering.
     """
-    style = paragraph.find(f"./{WORD}pPr/{WORD}pStyle")
-    name = None if style is None else style.get(WORD + "val")
-    seen: set[str] = set()
-    while name is not None and name not in seen:
-        seen.add(name)
-        definition = styles.get(name)
-        if definition is None:
-            return False
-        label = definition.find(WORD + "name")
-        shown = None if label is None else label.get(WORD + "val")
-        match = re.fullmatch(r"heading ([0-9]+)", name if shown is None else shown, re.IGNORECASE)
-        if match is not None and int(match.group(1)) > 0:
-            return True
-        parent = definition.find(WORD + "basedOn")
-        name = None if parent is None else parent.get(WORD + "val")
-    return False
+    for name in style_names(paragraph, styles):
+        match = re.fullmatch(r"heading ([0-9]+)", name)
+        if match is not None and int(match[1]) > 0:
+            return int(match[1])
+    return None

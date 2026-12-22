@@ -656,19 +656,19 @@ def heading_styles() -> dict[str, ET.Element]:
 @pytest.mark.parametrize(
     ("identity", "expected"),
     [
-        pytest.param("Heading1", True, id="heading-style"),
-        pytest.param("TOCHeading", True, id="based-on-a-heading"),
-        pytest.param("Deep", True, id="any-positive-level"),
-        pytest.param("Zero", False, id="level-zero"),
-        pytest.param("Suffixed", False, id="trailing-text"),
-        pytest.param("Loop", False, id="cyclic-chain"),
-        pytest.param("Missing", False, id="unknown-style"),
+        pytest.param("Heading1", 1, id="heading-style"),
+        pytest.param("TOCHeading", 1, id="based-on-a-heading"),
+        pytest.param("Deep", 10, id="any-positive-level"),
+        pytest.param("Zero", None, id="level-zero"),
+        pytest.param("Suffixed", None, id="trailing-text"),
+        pytest.param("Loop", None, id="cyclic-chain"),
+        pytest.param("Missing", None, id="unknown-style"),
     ],
 )
 def test_pandoc_headings_are_named_heading_n_in_the_style_chain(
-    identity: str, expected: bool, heading_styles: dict[str, ET.Element]
+    identity: str, expected: int | None, heading_styles: dict[str, ET.Element]
 ) -> None:
-    assert _ooxml.pandoc_heading(paragraph("Text", identity), heading_styles) is expected
+    assert _ooxml.pandoc_heading(paragraph("Text", identity), heading_styles) == expected
 
 
 def test_a_style_without_a_name_is_a_heading_by_its_identity(
