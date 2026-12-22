@@ -433,23 +433,33 @@ _WRITTEN = {
 }
 
 
-def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
-    """The character that *inlines* are written to start, or end, with; None for none."""
-    stack = [_tree.node(value) for value in (reversed(inlines) if start else inlines)]
+def _written(inlines: list[JSONValue]) -> str:
+    """The typed text of *inlines*, with the characters in _WRITTEN around what has them: two of
+    each, so that a single tilde is always a typed one."""
+    parts: list[str] = []
+    stack = list(reversed(inlines))
     while stack:
-        element = stack.pop()
+        value = stack.pop()
+        if isinstance(value, str):
+            parts.append(value)
+            continue
+        element = _tree.node(value)
         name = _tree.text(element["t"])
         if name in {"Str", "RawInline"}:
-            text = _tree.text(element["c"] if name == "Str" else _tree.items(element["c"])[1])
-            if text:
-                return text[0] if start else text[-1]
+            stack.append(element["c"] if name == "Str" else _tree.items(element["c"])[1])
         elif name in _tree.BREAKS:
-            return " "
-        elif name in _WRITTEN:
-            return _WRITTEN[name][0 if start else 1]
+            parts.append(" ")
         else:
-            children = _tree.inline_children(element) or []
-            stack.extend(_tree.node(child) for child in (reversed(children) if start else children))
+            start, end = _WRITTEN.get(name, ("", ""))
+            stack += [end * 2, *reversed(_tree.inline_children(element) or []), start * 2]
+    return "".join(parts)
+
+
+def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
+    """The character that *inlines* are written to start, or end, with; None for none."""
+    for value in inlines if start else reversed(inlines):
+        if written := _written([value]):
+            return written[0 if start else -1]
     return None
 
 
@@ -559,6 +569,40 @@ def keep_heading_note_breaks(blocks: list[JSONValue]) -> None:
                 result.append(child)
                 after_break = False
             value[:] = result
+
+
+def escape_tildes(blocks: list[JSONValue]) -> int:
+    """Escape the typed tildes that GitHub could read as strikethrough; return how many runs.
+
+    Pandoc's GFM writer escapes only the first of two in a row
+    (https://github.com/jgm/pandoc/issues/12159), and GitHub reads single ones too. A single one
+    stays as typed, as in ~5 ms, unless GitHub would strike through text between two of them.
+    In struck text it is always escaped: GitHub does not strike through ~~old ~5 ms~~.
+    """
+    single = {
+        id(found)
+        for element in _tree.walk(blocks)
+        if element["t"] == "Strikeout"
+        or _syntax.strikes_through(_written(_tree.block_inlines(element) or []))
+        for found in _tree.walk(element, skip=frozenset({"Note"}))
+        if found["t"] == "Str"
+    }
+    count = 0
+
+    def inline(element: Element) -> list[Element]:
+        nonlocal count
+        if element["t"] != "Str":
+            return [element]
+        pieces = re.split("(~+)" if id(element) in single else "(~~+)", _tree.text(element["c"]))
+        count += len(pieces) // 2
+        return [
+            _tree.raw_inline("gfm", r"\~" * len(piece)) if index % 2 else _tree.string(piece)
+            for index, piece in enumerate(pieces)
+            if piece
+        ]
+
+    _tree.rewrite(blocks, inline=inline)
+    return count
 
 
 def unnest_emphasis(blocks: list[JSONValue]) -> None:

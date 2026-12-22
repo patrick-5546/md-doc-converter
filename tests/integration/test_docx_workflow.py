@@ -4788,18 +4788,34 @@ def test_literal_word_placeholders_entities_and_tables_keep_their_text(
     assert "".join(next(parsed.iter("h3")).itertext()) == "<Mode> &copy;."
 
 
-def test_two_tildes_typed_in_a_paragraph_or_a_cell_stay_text_on_github(
+def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
     convert: Converter,
 ) -> None:
-    # Pandoc writes ~~ as \~~, whose second tilde GitHub reads as strikethrough.
-    result, _stats = convert(
+    run = _ooxml.word_run
+    result, report, _warnings = convert.reported(
         [
+            paragraph("Set ~mode~", "Heading1"),
             paragraph("Use ~~old~~ here."),
-            table(row(cell("Header"), header=True), row(cell("~~old~~")), columns=1),
+            paragraph_of(formatted(run("Range:"), "u", "single"), run(" 1~5 or 6~10")),
+            paragraph_of(formatted(run("old ~5 ms"), "strike"), run(" new")),
+            paragraph("Takes ~5 ms (~10 ms on battery)."),
+            table(
+                row(cell("From"), cell("To"), header=True),
+                row(cell("~5"), cell("6~")),
+                row(cell("a~b~c"), cell("~~old~~")),
+                columns=2,
+            ),
         ]
     )
-    assert result.count(r"\~\~old\~\~") == 2
-    assert r"\~~" not in result
+    assert result == (
+        "# Set \\~mode\\~\n\n"
+        "Use \\~\\~old\\~\\~ here.\n\n"
+        "<u>Range:</u> 1\\~5 or 6\\~10\n\n"
+        "~~old \\~5 ms~~ new\n\n"
+        "Takes ~5 ms (~10 ms on battery).\n\n"
+        "| From | To |\n| --- | --- |\n| ~5 | 6~ |\n| a\\~b\\~c | \\~\\~old\\~\\~ |\n"
+    )
+    assert report.records["cleanup"].applied["tilde run(s) escaped"] == 11
 
 
 def test_urls_as_link_text_stay_one_link(convert: Converter, pandoc: str) -> None:
