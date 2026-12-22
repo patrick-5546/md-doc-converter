@@ -406,8 +406,8 @@ def table_inline(
         inner = parts[index][len(marker) : -len(marker)]
         if not inner:
             continue
-        previous = "".join(parts[:index])[-1:] or None
-        following = "".join(parts[index + 1 :])[:1] or None
+        ahead, behind = "".join(parts[:index]), "".join(parts[index + 1 :])
+        previous, following = ahead[-1:] or None, behind[:1] or None
         left = edges[0] if previous is None else previous
         right = edges[1] if following is None else following
         delimiter = marker[0]
@@ -417,6 +417,14 @@ def table_inline(
             delimiter in beside
             or (tilde and nested)
             or not _syntax.emphasis_delimits(left, inner[0], inner[-1], right, nested=nested)
+            # GitHub looks past the tildes beside a delimiter.
+            or not _syntax.emphasis_delimits(
+                ahead.rstrip("~")[-1:] or edges[0],
+                inner.lstrip("~")[:1] or delimiter,
+                inner.rstrip("~")[-1:] or delimiter,
+                behind.lstrip("~")[:1] or edges[1],
+                nested=nested,
+            )
         ):
             parts[index] = f"<{tag}>{inner}</{tag}>"
     content = "".join(parts)
