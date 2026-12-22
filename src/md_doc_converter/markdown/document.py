@@ -17,6 +17,7 @@ from md_doc_converter.markdown.headings import (
     combined_identifiers,
     header_blocks,
 )
+from md_doc_converter.markdown.syntax import EMPTY_COMMENT
 from md_doc_converter.pandoc import JSONValue
 
 # GitHub Flavored Markdown, without the metadata that Pandoc reads in a page that opens with ---, or
@@ -151,7 +152,7 @@ def _remove_comments(value: object) -> int:
 
     def kept(match: re.Match[str]) -> str:
         nonlocal removed
-        removed += match[1] is None
+        removed += match[1] is None and match[0] != EMPTY_COMMENT
         return match[1] or ""
 
     if isinstance(value, list):
@@ -293,7 +294,7 @@ class MarkdownDocument:
         _transform_targets(self.ast, transform)
 
     def remove_comments(self) -> int:
-        """Remove the comments of the page's HTML; return how many there were."""
+        """Remove the comments of the page's HTML; return how many said something."""
         return _remove_comments(self.ast["blocks"])
 
     def read_html_math(self) -> int:

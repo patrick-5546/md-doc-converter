@@ -27,7 +27,7 @@ from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.document import READER as _RENDERER_READER
 from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.headings import combined_identifiers, header_blocks
-from md_doc_converter.markdown.syntax import transform_outside_code
+from md_doc_converter.markdown.syntax import separate_tables, transform_outside_code
 from md_doc_converter.media_types import IMAGE_TYPES, MEDIA_TYPE
 
 # Text transforms return the text; target transforms edit a parsed MarkdownDocument. Each takes
@@ -154,6 +154,14 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
         )
 
     return transform_outside_code(text, _escape_prose)
+
+
+def separate_tables_from_text(text: str, source_path: str | None, stats: Counter[str]) -> str:
+    """Have Pandoc read each table that follows a line of text directly, as GitHub does."""
+    text, separated = separate_tables(text)
+    if separated:
+        stats["tables separated from the text before them"] += separated
+    return text
 
 
 def warn_broken_images(
@@ -407,6 +415,7 @@ TEXT_TRANSFORMS = [
     escape_bit_ranges,
     warn_definitions,
     warn_undefined_references,
+    separate_tables_from_text,
 ]
 TARGET_TRANSFORMS = [
     remove_html_comments,

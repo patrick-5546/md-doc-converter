@@ -26,6 +26,22 @@ def rendered(pandoc: str, markdown: str) -> str:
         pytest.param("Text:\n- a\n- b\n", "<p>Text:</p> <ul> <li>a</li>", id="list-after-text"),
         pytest.param("Text\n> quote\n", "<blockquote> <p>quote</p>", id="quote-after-text"),
         pytest.param("Text\n## Title\n", '<h2 id="title">Title</h2>', id="heading-after-text"),
+        pytest.param(
+            "Text:\n| A |\n| --- |\n| b |\n",
+            "<p>Text:</p> <table> <thead> <tr> <th>A</th>",
+            id="table-after-text",
+        ),
+        pytest.param(
+            "- a\n  | A |\n  | --- |\n",
+            "<ul> <li>a <table>",
+            id="table-after-text-in-a-list",
+        ),
+        pytest.param(
+            "> a\n> | A |\n> | --- |\n",
+            "<blockquote> <p>a</p> <table>",
+            id="table-after-text-in-a-quote",
+        ),
+        pytest.param("a\n| A |\n| --- | --- |\n", "<p>a | A | | --- | --- |</p>", id="not-a-table"),
         pytest.param("Since\n2019. Then\n", "<p>Since 2019. Then</p>", id="number-in-text"),
         pytest.param("(1) first\n", "<p>(1) first</p>", id="number-in-parentheses"),
         pytest.param("The delay is \\alpha\n", "<p>The delay is \\alpha</p>", id="tex-command"),

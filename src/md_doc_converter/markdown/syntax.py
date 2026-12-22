@@ -65,7 +65,7 @@ def transform_outside_inline_code(text: str, transform: Callable[[str], str]) ->
 def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
     """Apply *transform* to the Markdown of *text* outside code and raw HTML: to the prose of each
     block, outside its inline code spans, which end with the block."""
-    prose, starts = _scan(text)
+    prose, starts, _tables = _scan(text)
     parts: list[str] = []
     block: list[str] = []
     for index, line in enumerate(text.splitlines(keepends=True)):
@@ -81,6 +81,20 @@ def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
     return "".join(parts)
 
 
+def separate_tables(text: str) -> tuple[str, int]:
+    """Put a comment before each pipe table that follows a line of text directly, and count them.
+
+    GitHub reads such a table, but Pandoc reads it as more of the text. A blank line would do too,
+    but would make a list around the table loose.
+    """
+    lines = text.splitlines(keepends=True)
+    tables = _scan(text)[2]
+    for index, margin in tables.items():
+        lines[index] = f"{margin}{EMPTY_COMMENT}\n{lines[index]}"
+    return "".join(lines), len(tables)
+
+
+EMPTY_COMMENT = "<!-- -->"
 _FENCE = re.compile(r"(`{3,})[^`]*|(~{3,}).*")
 _HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
 _THEMATIC_BREAK = re.compile(r"([-*_])[ \t]*(?:\1[ \t]*){2,}")
@@ -170,9 +184,10 @@ def markdown_prose_lines(markdown: str) -> set[int]:
     return _scan(markdown)[0]
 
 
-def _scan(markdown: str) -> tuple[set[int], set[int]]:
-    """markdown_prose_lines(markdown), and those of its lines that start a block, rather than go
-    on with a paragraph.
+def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
+    """markdown_prose_lines(markdown); those of its lines that start a block, rather than go on
+    with a paragraph; and those of them that are the first row of a pipe table right after a
+    paragraph's text, each with what starts a line in the containers that hold the table.
 
     Each line is read as in CommonMark's parsing strategy
     (https://spec.commonmark.org/0.31.2/#phase-1-block-structure): it goes on with the containers
@@ -180,6 +195,7 @@ def _scan(markdown: str) -> tuple[set[int], set[int]]:
     """
     prose: set[int] = set()
     starts: set[int] = set()
+    tables: dict[int, str] = {}
     containers: list[int] = []  # The open ones, outermost first, as _container gives them.
     literal: re.Pattern[str] | None = None  # What ends the open code block or raw HTML.
     paragraph = ""  # The last line's text, if it is a paragraph's, which the next can go on with.
@@ -229,16 +245,21 @@ def _scan(markdown: str) -> tuple[set[int], set[int]]:
         if not before or (alone and not underline):
             del containers[held:]
             starts.add(index)
-        table = in_table or bool(
+        table = in_table
+        if (
             before
             and inside
             and "|" in text
             and _TABLE_DELIMITER.fullmatch(text)
             and _cells(before) == _cells(text)
-        )
+        ):
+            table = True
+            if index - 1 not in starts:
+                starts.add(index - 1)
+                tables[index - 1] = "".join(" " * width or "> " for width in containers)
         if not (alone or underline or table):
             paragraph = text
-    return prose, starts
+    return prose, starts, tables
 
 
 def _whitespace(character: str | None) -> bool:
