@@ -147,11 +147,15 @@ Convert = Callable[..., tuple[Results, FakeDrawingTools]]
 @pytest.fixture
 def convert(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Convert:
     """Convert one synthetic drawing per name in *outputs* with the native tools faked;
-    *missing* names tools that are not installed, and *failing* makes LibreOffice's run fail
-    after its exports. Return each result and the fakes."""
+    *missing* names tools that are not installed, *failing* makes LibreOffice's run fail after
+    its exports, and *suffix* is the drawings' type. Return each result and the fakes."""
 
     def run(
-        outputs: dict[str, Outputs], *, missing: Collection[str] = (), failing: bool = False
+        outputs: dict[str, Outputs],
+        *,
+        missing: Collection[str] = (),
+        failing: bool = False,
+        suffix: str = ".emf",
     ) -> tuple[Results, FakeDrawingTools]:
         tools = FakeDrawingTools(outputs, failing)
 
@@ -161,7 +165,7 @@ def convert(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monkey
         def libreoffice() -> str | None:
             return which("libreoffice") or which("soffice")
 
-        drawings = {name: (synthetic_emf(), ".emf") for name in outputs}
+        drawings = {name: (synthetic_emf(), suffix) for name in outputs}
         work = tmp_path_factory.mktemp("docx-emf") / "work"
         with monkeypatch.context() as patch:
             patch.setattr(executables, "which", which)
@@ -456,6 +460,18 @@ def test_a_rewritten_svg_keeps_the_line_endings_of_its_tool(newline: bytes, tmp_
     assert path.read_bytes() == page(cropped, LAYER.encode())
 
 
+def test_an_svg_is_drawn_as_a_png_of_its_whole_page(convert: Convert) -> None:
+    results, tools = convert({"a": {}, "b": {"pdf": False}, "c": {"png": False}}, suffix=".svg")
+    assert results == {
+        "a": (PNG, [_media._SVG_AS_PNG]),
+        "b": ("LibreOffice exported no PDF of the drawing", []),
+        "c": ("PDF-to-PNG conversion failed: synthetic crash", []),
+    }
+    assert tools.kinds() == ["pdf", "png", "png"]
+    # Nothing is cropped, since LibreOffice's page is the SVG's size.
+    assert not {"-x", "-y", "-W", "-H"} & set(tools.calls[1])
+
+
 def test_all_drawings_convert_in_one_libreoffice_run(convert: Convert) -> None:
     results, tools = convert({name: {} for name in ("a", "b", "c")})
     assert results == {name: (CROPPED_PAGE, []) for name in ("a", "b", "c")}
@@ -467,7 +483,7 @@ def test_a_failed_run_keeps_the_drawings_it_exported(convert: Convert) -> None:
     results, _tools = convert({"a": {}, "b": {"pdf": False}}, failing=True)
     assert results == {
         "a": (CROPPED_PAGE, []),
-        "b": ("EMF-to-PDF conversion failed: synthetic crash", []),
+        "b": ("Drawing-to-PDF conversion failed: synthetic crash", []),
     }
 
 
@@ -1226,3 +1242,99 @@ def test_another_fault_does_not_hide_a_script(svg: bytes) -> None:
 )
 def test_svgs_without_script_are_kept(svg: str) -> None:
     _media.validate_svg_bytes(svg.encode(), "drawing.svg")
+
+
+def test_libreoffice_draws_a_copy_of_an_svg_without_what_a_picture_does_not_show() -> None:
+    # As draw.io writes one: a plain label stands in for each HTML label, and a link at the end
+    # tells the reader of a viewer that shows no HTML why.
+    svg = (
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
+        '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'xmlns:made-up="urn:made-up" width="80" height="40" made-up:page="1">'
+        '<style>@font-face { src: url("data:font/woff2;base64,AAAA") } '
+        "rect { fill: url( '#fade' ) }</style><script>alert(1)</script>"
+        '<made-up:view/><rect width="80" height="40" stroke="url(#fade)" onclick="alert(1)"/>'
+        '<image xlink:href="data:image/png;base64,iVBORw0KGgo="/>'
+        '<switch><foreignObject><p xmlns="http://www.w3.org/1999/xhtml">Tea &amp; milk</p>'
+        '</foreignObject><text x="9" y="9">Tea &amp; ...</text></switch>'
+        '<a xlink:href="https://example.test/why" target="_blank"><text>No HTML</text></a></svg>'
+    )
+    assert _media._svg_to_draw(svg.encode()) == (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        b'width="80" height="40"><style>@font-face { src: url("data:font/woff2;base64,AAAA") } '
+        b"rect { fill: url( '#fade' ) }</style>"
+        b'<rect width="80" height="40" stroke="url(#fade)"/>'
+        b'<image xlink:href="data:image/png;base64,iVBORw0KGgo="/>'
+        b'<switch><text x="9" y="9">Tea &amp; ...</text></switch>'
+        b'<a target="_blank"><text>No HTML</text></a></svg>\n'
+    )
+
+
+# An SVG that names a file, in base64: LibreOffice reads one in a data: URL whatever its type.
+NESTED_SVG = (
+    "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxpbWFnZSBocmVmPSJhLnBuZyIvPjwvc3ZnPg=="
+)
+
+
+@pytest.mark.parametrize(
+    ("content", "reference"),
+    [
+        pytest.param('<image href="file:///a.png"/>', "file:///a.png", id="file"),
+        pytest.param('<image href="a.png"/>', "a.png", id="relative-file"),
+        pytest.param('<image href="//example.test/a.png"/>', "//example.test/a.png", id="server"),
+        pytest.param(
+            '<filter><feImage href="file:///a.png"/></filter>', "file:///a.png", id="filter"
+        ),
+        pytest.param('<use href="a.svg#part"/>', "a.svg#part", id="part-of-another-svg"),
+        pytest.param('<image href="&file;"/>', "file:///entity.png", id="entity"),
+        pytest.param(
+            f'<image href="data:image/svg+xml;base64,{NESTED_SVG}"/>',
+            f"data:image/svg+xml;base64,{NESTED_SVG}"[:60],
+            id="embedded-svg",
+        ),
+        pytest.param(
+            f'<image href="data:image/png;base64,{NESTED_SVG}"/>',
+            f"data:image/png;base64,{NESTED_SVG}"[:60],
+            id="embedded-svg-named-a-png",
+        ),
+        pytest.param('<rect style="fill:url(a.svg#x)"/>', "url(a.svg#x)", id="style-attribute"),
+        pytest.param("<rect fill=\"URL( 'a.svg#x' )\"/>", "URL( 'a.svg#x' )", id="quoted-url"),
+        pytest.param('<style>@import "a.css";</style>', '@import "a.css";', id="style-sheet"),
+    ],
+)
+def test_an_svg_that_refers_to_anything_outside_it_is_not_drawn(
+    content: str, reference: str
+) -> None:
+    dtd = '<!DOCTYPE svg [<!ENTITY file "file:///entity.png">]>'
+    svg = _svg(f"<script/>{content}", dtd)
+    assert _media._svg_to_draw(svg.encode()) == f"it refers to {reference!r}"
+
+
+HTML_LABEL = '<foreignObject><p xmlns="http://www.w3.org/1999/xhtml">Tea</p></foreignObject>'
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(f"<g>{HTML_LABEL}<text>Other</text></g>", id="no-switch"),
+        pytest.param(f"<switch>{HTML_LABEL}</switch><text>Other</text>", id="alone-in-its-switch"),
+    ],
+)
+def test_an_svg_whose_html_has_no_plain_text_is_not_drawn(content: str) -> None:
+    svg = _svg(content).encode()
+    assert _media._svg_to_draw(svg) == "it holds HTML, which LibreOffice does not draw"
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        pytest.param(_svg("<rect/>"), id="no-script"),
+        pytest.param(_svg("<script>"), id="not-readable"),
+        pytest.param("<svg><script/></svg>", id="not-in-svg-s-namespace"),
+        pytest.param(_svg("<script/>" + "<g>" * 2000 + "</g>" * 2000), id="nested-too-deeply"),
+    ],
+)
+def test_an_svg_with_nothing_to_draw_has_no_copy(svg: str) -> None:
+    assert _media._svg_to_draw(svg.encode()) is None

@@ -1,5 +1,5 @@
 """Real EMF conversion with LibreOffice and Poppler: cropping, one run, searchable text, and a
-PNG for a drawing whose SVG is too large."""
+PNG for a drawing whose SVG is too large; and a PNG for an SVG that could run a script."""
 
 from __future__ import annotations
 
@@ -87,9 +87,7 @@ def test_real_drawings_of_a_document_convert_in_one_run(
     monkeypatch.setattr(_reference, "run_command", record)
     stats = _pipeline.convert_docx(source)
     assert stats["unique_images"] == 3
-    assert [name for name in descriptions if name.startswith("EMF-to-")] == [
-        "EMF-to-PDF conversion"
-    ]
+    assert descriptions.count("Drawing-to-PDF conversion") == 1
     for name in names:
         assert_cropped_to_the_drawing(source, name)
 
@@ -174,3 +172,30 @@ def test_real_drawing_whose_svg_is_too_large_is_a_png_of_the_drawing(
         capture_output=True,
     )
     assert png != blank.with_name("blank.png").read_bytes()
+
+
+def test_real_svg_that_could_run_a_script_is_a_png_of_its_plain_label(tmp_path: Path) -> None:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">'
+        '<rect width="80" height="40" fill="none" stroke="#000"/><switch>'
+        '<foreignObject width="80" height="40"><p xmlns="http://www.w3.org/1999/xhtml">HTML</p>'
+        '</foreignObject><text x="10" y="25" font-size="12">Plain</text></switch></svg>'
+    )
+    source, work = tmp_path / SOURCE, tmp_path / "work"
+    write_docx(
+        source,
+        [image()],
+        relations=(("image", "image", "media/diagram.svg", "Internal"),),
+        media={"diagram.svg": svg.encode()},
+    )
+    _pipeline.convert_docx(source, keep_intermediates=work)
+    assert "diagram.png" in source.with_suffix(".md").read_text(encoding="utf-8")
+    png = (tmp_path / ".images" / source.stem / "diagram.png").read_bytes()
+    assert png.startswith(_media.PNG_SIGNATURE)
+    # Twice the SVG's size, which some versions of LibreOffice round up.
+    assert struct.unpack(">II", png[16:24]) == pytest.approx((160, 80), abs=2)
+    [pdf] = work.rglob("*.pdf")
+    drawn = subprocess.run(
+        [poppler("pdftotext"), str(pdf), "-"], check=True, capture_output=True, text=True
+    ).stdout
+    assert drawn.split() == ["Plain"]

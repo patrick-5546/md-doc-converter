@@ -22,8 +22,9 @@ Everything runs on your computer, and nothing is uploaded.
 - [Node.js](https://nodejs.org/) 22.13 or newer, with npm, for rendering.
 - Optional: LibreOffice 7.4 or newer (`libreoffice` or `soffice`, or where its
   installer puts it on macOS and Windows) and Poppler (`pdftocairo`, `pdfinfo`
-  and `pdftotext`) to convert EMF and WMF drawings in Word documents to SVG, and
-  Git to skip Git-ignored files when converting or rendering a folder.
+  and `pdftotext`) to convert EMF and WMF drawings and some SVG images in Word
+  documents, and Git to skip Git-ignored files when converting or rendering a
+  folder.
 - Optional, on Linux: the Carlito font (`fonts-crosextra-carlito` in Debian and
   Ubuntu), which has Calibri's metrics. Without Calibri or Carlito, text in
   Calibri, which Office documents and drawings use, is drawn in another font,
