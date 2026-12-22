@@ -91,9 +91,9 @@ Identifiers such as `_ctl_s_ready` and e-mail addresses stay readable. Cell
 newlines become `<br>`, surrounding whitespace is trimmed, and tabs become
 spaces.
 
-`excel-to-md` writes a cell's link to a web or e-mail address as a Markdown link.
-Other links, such as those to a cell or a file, and those of `HYPERLINK` formulas
-keep only the cell's text.
+A web address in a cell's text shows as typed. `excel-to-md` writes a cell's
+link to a web or e-mail address as a Markdown link. Other links, such as those to
+a cell or a file, and those of `HYPERLINK` formulas keep only the cell's text.
 
 ## After converting
 

@@ -220,6 +220,25 @@ def test_any_linked_cell_reads_back_as_its_text_and_address(
     assert set(table.markup) <= {"a"}
 
 
+@pytest.mark.parametrize("reader", ["gfm-autolink_bare_uris", READER], ids=["gfm", "renderer"])
+@given(
+    values=st.lists(
+        st.lists(st.sampled_from(["https://example.com/", " ", "_", "!"]) | CELL_TEXT, max_size=6),
+        min_size=1,
+        max_size=8,
+    )
+)
+def test_any_web_address_in_a_cell_shows_as_typed(
+    reader: str, pandoc: str, values: list[list[str]]
+) -> None:
+    cells = ["".join(["https://example.com/", *value]) for value in values]
+    rows = [["Address"], *([cell] for cell in cells)]
+    page = table_page(rows, title="Links", source="a file", command="csv-to-md")
+    table = rendered_table(page, pandoc, reader)
+    assert [shown(cell) for cell in table.cells] == [shown(cell) for cell in cells]
+    assert set(table.markup) <= {"a"}
+
+
 # CSV cells may also hold tabs and carriage returns, which a CSV file quotes.
 CSV_CELL = st.text(
     st.characters(categories=("L", "N", "P", "S")) | st.sampled_from(" \t\r\n"), max_size=20
@@ -456,6 +475,32 @@ def test_a_cell_keeps_its_link_to_a_web_or_mail_address_in_markdown(tmp_path: Pa
     assert main(["excel-to-csv", str(source)]) == 0
     with (tmp_path / "Links.csv").open(encoding="utf-8", newline="") as file:
         assert [row for (row,) in csv.reader(file)] == ["Link", *(text for text, *_ in cells)]
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        pytest.param("https://example.com/?a=1&b=2", "https://example.com/?a=1&b=2", id="plain"),
+        pytest.param("http://example.com/a|b", "http://example.com/a\\|b", id="pipe"),
+        pytest.param(
+            "[See] https://example.com/~team/__init__.py, ~or~",
+            "\\[See\\] [https://example.com/\\~team/\\__init\\_\\_.py]"
+            "(https://example.com/~team/__init__.py), \\~or\\~",
+            id="markup",
+        ),
+        pytest.param(
+            "https://example.com/&lt;",
+            "[https://example.com/&amp;lt;](https://example.com/&amp;lt;)",
+            id="entity",
+        ),
+        pytest.param("!https://example.com/*", "!https://example.com/\\*", id="after-a-mark"),
+    ],
+)
+def test_a_web_address_in_a_cell_is_written_as_a_link_only_if_it_needs_an_escape(
+    text: str, written: str
+) -> None:
+    page = table_page([["Address"], [text]], title="Links", source="a file", command="csv-to-md")
+    assert page.splitlines()[-1] == f"| {written} |"
 
 
 def test_a_header_with_semicolons_and_tabs_keeps_its_columns_through_csv(tmp_path: Path) -> None:

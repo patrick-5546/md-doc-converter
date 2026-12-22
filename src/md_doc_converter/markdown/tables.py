@@ -96,15 +96,35 @@ def literal_cell(text: str) -> str:
     return text.replace("\n", "<br>")
 
 
+def _link(text: str, address: str) -> str:
+    """A link in a cell from *text*, which is escaped, to *address*."""
+    # What a URL cannot hold, such as a space or a pipe, is percent-encoded. A parenthesis could
+    # end the address, and two $ in a table are math to Pandoc's Markdown reader.
+    address = quote(address, safe="/:?#[]@!$&'()*+,;=%").replace("&", "&amp;")
+    return f"[{text}]({re.sub(r'[()$]', r'\\\g<0>', address)})"
+
+
+# A web address in an escaped cell, without the punctuation that ends a sentence. After an _ or
+# a !, it stays escaped, since a link would end emphasis or be an image there.
+_ADDRESS = re.compile(r"(?<![_!])https?://(?:\\\S|[^\\\s<])*(?:\\\S|[^\\\s<.,:!?])", re.IGNORECASE)
+
+
+def _as_typed(address: re.Match[str]) -> str:
+    """An escaped *address* so that it shows as typed. GitHub makes a link of it and shows any
+    escape in it, but the renderer makes none and reads any markup in it. So an address that
+    needs an escape, other than a pipe's, which the table takes away, is written as a link."""
+    escaped = address[0]
+    if re.search(r"\\[^|]|&(?!amp;)|&amp;#?\w+;", escaped):
+        return _link(escaped, html.unescape(re.sub(r"\\(.)", r"\1", escaped)))
+    return escaped.replace("&amp;", "&")
+
+
 def _cell(text: str) -> str:
     """*text* as the Markdown of a cell: literal, and a link if it is LinkedText."""
     literal = literal_cell(text)
-    if not literal or not isinstance(text, LinkedText):
-        return literal
-    # What a URL cannot hold, such as a space or a pipe, is percent-encoded. A parenthesis could
-    # end the address, and two $ in a table are math to Pandoc's Markdown reader.
-    address = quote(text.address, safe="/:?#[]@!$&'()*+,;=%").replace("&", "&amp;")
-    return f"[{literal}]({re.sub(r'[()$]', r'\\\g<0>', address)})"
+    if literal and isinstance(text, LinkedText):
+        return _link(literal, text.address)
+    return _ADDRESS.sub(_as_typed, literal)
 
 
 def table_row(cells: list[str]) -> str:
