@@ -135,6 +135,9 @@ bookmark, and the figure's alt text is its caption's title.
   it, unchecked (reported).
 - A link to a Word bookmark, such as a cross-reference, leads to the heading
   the bookmark marks, or else to the section that holds it (reported).
+- Links to headings work on GitHub. On Azure DevOps Wiki, one does not work if
+  its heading has punctuation or symbols other than `-` and `_`, has formatting,
+  or repeats an earlier heading (reported).
 - For a bookmark in a footnote or endnote, that section is the one containing
   the note reference.
 - A table-of-contents entry or cross-reference whose bookmark starts before

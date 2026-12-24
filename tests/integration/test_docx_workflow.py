@@ -1565,6 +1565,26 @@ def test_links_to_repeated_headings_use_their_final_ids(convert: Converter, tmp_
     assert "[First target](#2-same--detail)" in result
 
 
+def test_links_that_only_work_on_github_are_counted_and_stay_as_github_needs_them(
+    convert: Converter,
+) -> None:
+    # Pandoc escapes the last character of rst_n_, which the finished Markdown has as typed.
+    titles = ["1. Overview", "2. Clocks & resets", "3. Limits", "4. To do: tests", "rst_n_", "End"]
+    result, report, warnings = convert.reported(
+        [
+            *(hyperlink(title, anchor=f"_Toc{index}") for index, title in enumerate(titles)),
+            *(bookmark(f"_Toc{index}", title, "Heading1") for index, title in enumerate(titles)),
+        ]
+    )
+    assert "[2. Clocks & resets](#2-clocks--resets)\n" in result
+    assert report.issues() == [
+        "docx-to-md: expected in Markdown:",
+        "  4  link that works on GitHub but not on Azure DevOps Wiki",
+    ]
+    # As of every kind, the first three are shown.
+    assert warnings.count("docx-to-md: warning: Link '") == 3
+
+
 def test_markdown_caption_does_not_change_word_section_mapping(
     convert: Converter, pandoc: str
 ) -> None:

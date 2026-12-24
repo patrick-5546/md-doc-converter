@@ -1,4 +1,5 @@
-"""Qualify headings, and lead links to the final headings and Word bookmarks to their sections."""
+"""Qualify headings, lead links to the final headings and Word bookmarks to their sections, and
+report the links that do not work on Azure DevOps Wiki."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from md_doc_converter.converters.docx import diagnostics as _diagnostics
 from md_doc_converter.converters.docx import normalization as _normalization
@@ -467,3 +469,49 @@ def resolve_links(
         )
     report.applied("links", "bare web or e-mail address(es) linked", sum(linked))
     return result
+
+
+def azure_devops_id(title: str) -> str:
+    """The ID that Azure DevOps Wiki gives a heading, from its text *title* as the Markdown has it:
+    lowercase, with a hyphen for each space, and percent-encoded as JavaScript's encodeURIComponent
+    does. Unlike GitHub, the wiki keeps punctuation and markup, and gives repeated headings one ID.
+
+    This is what the wiki's own scripts do; Microsoft's guide to its Markdown says otherwise.
+    """
+    return urllib.parse.quote(title.lower().replace(" ", "-"), safe="!*'()")
+
+
+_ONLY_ON_GITHUB = "link that works on GitHub but not on Azure DevOps Wiki"
+
+
+def report_azure_devops_links(markdown: str, page: ET.Element, report: TransformReport) -> None:
+    """Report each link to a heading of *markdown*, whose HTML is *page*, that works on GitHub but
+    not on Azure DevOps Wiki."""
+    titles = [title for _level, title in _normalization.markdown_heading_lines(markdown).values()]
+    identifiers = [
+        node.get("id", "")
+        for node in page
+        if isinstance(node.tag, str) and re.fullmatch(r"h[1-6]", node.tag)
+    ]
+    theirs = dict(zip(identifiers, map(azure_devops_id, titles), strict=True))
+    # Where each of those IDs leads: to the first heading that has it, which is set last here.
+    leads = {other: identifier for identifier, other in reversed(theirs.items())}
+    for link in page.iter("a"):
+        target = link.get("href", "")
+        identifier = urllib.parse.unquote(target[1:])
+        if not target.startswith("#") or identifier not in theirs:
+            continue
+        if leads.get(azure_devops_id(identifier)) == identifier:
+            continue
+        other = theirs[identifier]
+        if leads[other] == identifier:
+            problem = f"works on Azure DevOps Wiki only as #{other}"
+        else:
+            problem = (
+                "cannot work on Azure DevOps Wiki, where the heading shares its ID with an "
+                "earlier one"
+            )
+        text = " ".join("".join(link.itertext()).split())
+        report.warn(
+            f"Link {text!r} to {target} {problem}", kind=_ONLY_ON_GITHUB, section="markdown"
+        )
