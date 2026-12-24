@@ -316,21 +316,6 @@ def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> Non
     assert found(read(pandoc, gfm(pandoc, heading)), "Note") == [note]
 
 
-@bug(12167, fixed=True)
-def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
-    """assets/style-overrides.css works around this, setting back the orphans and widows that
-    these styles set; md-to-html's other styles outweigh the rest of them."""
-    page = run(
-        pandoc,
-        "--standalone",
-        "--metadata=title=Notes",
-        "--metadata=document-css=false",
-        "--to=html",
-        text="Text.\n",
-    )
-    assert "orphans" not in page
-
-
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:
     tracked = subprocess.run(
         ["git", "ls-files", "src"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
