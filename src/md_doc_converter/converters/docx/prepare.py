@@ -1725,7 +1725,6 @@ def _prepare_tables(
                 parents[table].remove(table)
                 omitted += 1
         report.applied("tables", "table(s) without cells omitted", omitted)
-    _tables.pad_first_body_rows(root)
 
 
 def _probe_bookmarks(root: ET.Element, names: list[str], probe: str) -> None:

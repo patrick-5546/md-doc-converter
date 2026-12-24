@@ -316,26 +316,6 @@ def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> Non
     assert found(read(pandoc, gfm(pandoc, heading)), "Note") == [note]
 
 
-@bug(12166, fixed=True)
-@pytest.mark.parametrize(
-    "header", [pytest.param(False, id="body"), pytest.param(True, id="header")]
-)
-def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
-    pandoc: str, tmp_path: Path, header: bool
-) -> None:
-    """tables.pad_first_body_rows works around this. The first row is the table's first body
-    row, or, when every row is a header row, its first row."""
-
-    def row(*values: str) -> str:
-        properties = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
-        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
-        return f"<w:tr>{properties}{cells}</w:tr>"
-
-    grid = "<w:tblGrid>" + '<w:gridCol w:w="2000"/>' * 3 + "</w:tblGrid>"
-    body = f"<w:tbl>{grid}{row('a')}{row('b1', 'b2', 'b3')}</w:tbl><w:p/>"
-    assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
-
-
 @bug(12167, fixed=True)
 def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
     """assets/style-overrides.css works around this, setting back the orphans and widows that

@@ -1200,8 +1200,6 @@ def test_rows_wider_than_the_table_grid_keep_every_cell(convert: Converter, pand
 
 
 def test_a_narrow_first_body_row_keeps_every_table_cell(convert: Converter, pandoc: str) -> None:
-    # Pandoc takes a table's columns from its first body row, or from its first row when every
-    # row is a header row, and drops the rest, and pads short rows.
     title = row(cell("Title", colspan=2))
     result, report, warnings = convert.reported(
         [
