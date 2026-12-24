@@ -655,7 +655,9 @@ def test_the_text_of_a_format_is_written_with_a_cells_text(
         ("abc", ";;;", "abc"),
         ("abc", '0" @"', "abc"),
         ("#N/A", '"Rev "@', "#N/A"),
-        (True, '"Rev "@', "TRUE"),
+        (True, '"Rev "@', "Rev TRUE"),
+        (False, '0;-0;0;@" ok"', "FALSE ok"),
+        (True, ";;;", "TRUE"),
     ]
     assert values_csv(tmp_path, texts) == [text for *_, text in texts]
     assert capsys.readouterr().err == ""

@@ -367,9 +367,7 @@ def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
     value = cell.value
     if value is None:
         return ""
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, int | float):
+    if isinstance(value, int | float) and not isinstance(value, bool):
         # The shortest decimal that is the float, which is what Excel rounds.
         number = Decimal(repr(value))
         text = _formatted(number, cell.number_format)
@@ -380,7 +378,8 @@ def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
         return _time(value, cell.number_format)
     if isinstance(value, datetime.date):
         return value.isoformat()
-    text = str(value)
+    # Excel takes TRUE and FALSE for text here.
+    text = str(value).upper() if isinstance(value, bool) else str(value)
     # An error, such as #N/A, is shown as it is in any format.
     if "@" not in cell.number_format or cell.data_type == "e":
         return text
