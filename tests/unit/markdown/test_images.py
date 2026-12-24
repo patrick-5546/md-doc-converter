@@ -89,26 +89,33 @@ def test_only_image_files_inside_the_root_are_embedded(
 
 
 @pytest.mark.parametrize("folder", [False, True], ids=["file", "folder"])
-def test_a_missing_image_keeps_the_path_that_its_page_gives(
+def test_a_local_image_that_is_not_embedded_keeps_the_path_that_its_page_gives(
     folder: bool, tmp_path: Path, pandoc: str
 ) -> None:
-    (tmp_path / ".git").mkdir()
-    page = tmp_path / "docs" / "guide" / "Page.md"
+    repository = tmp_path / "repository"
+    (repository / ".git").mkdir(parents=True)
+    (tmp_path / "outside.png").write_bytes(b"outside")
+    page = repository / "docs" / "guide" / "Page.md"
     page.parent.mkdir(parents=True)
+    (page.parent / "notes.txt").write_text("notes", encoding="utf-8")
+    outside = "../../../outside.png"
     page.write_text(
-        '![a](../art/no%20plan.png "Plan") ![b](/docs/b.png?raw=true) <img src="c.png">\n',
+        '![a](../art/no%20plan.png "Plan") ![b](/docs/b.png?raw=true) <img src="c.png">\n\n'
+        f"![d]({outside}) ![e](notes.txt)\n",
         encoding="utf-8",
     )
 
-    prepared = preprocess.prepare_markdown(tmp_path / "docs" if folder else page)
+    prepared = preprocess.prepare_markdown(repository / "docs" if folder else page)
     result = documents.markdown(pandoc, prepared.document)
 
     assert '![a](../art/no%20plan.png "Plan")' in result
     assert "![b](/docs/b.png?raw=true)" in result
     assert '<img src="c.png">' in result
+    assert f"![d]({outside}) ![e](notes.txt)" in result
     assert tmp_path.name not in result
     # Pandoc's messages about these are left out, by the path in the HTML.
-    assert prepared.unembedded == {"../art/no%20plan.png", "/docs/b.png?raw=true", "c.png"}
+    missing = {"../art/no%20plan.png", "/docs/b.png?raw=true", "c.png"}
+    assert prepared.unembedded == {*missing, outside, "notes.txt"}
 
 
 def test_placeholders_are_unique_to_each_render_and_only_its_own_are_replaced(
@@ -366,7 +373,8 @@ def test_on_windows_a_document_cannot_make_rendering_look_at_another_computers_s
 
     assert list(embed.images.values()) == ["Y2hhcnQ="]
     refused = [*elsewhere[:5], "////host/share/e.png", "\\\\host\\share\\f.png"]
-    assert embed.unembedded == set(refused)
+    # The HTML keeps the paths as written; the messages name the files.
+    assert embed.unembedded == {*elsewhere, refused[-1]}
     assert capsys.readouterr().err.splitlines() == [
         *(
             rf"md-doc-converter: warning: {SHARE}\docs\spec.md: link to local file '{link}' "

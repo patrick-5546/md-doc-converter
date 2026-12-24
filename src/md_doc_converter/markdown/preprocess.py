@@ -950,8 +950,8 @@ class ImageEmbedder:
     names, so a document from elsewhere cannot copy files from outside the roots, such as
     ~/.ssh, into the HTML or PDF, nor tell its author where it was rendered. With *download*,
     images shown by http(s) URL are downloaded and embedded too. Any other image stays a
-    reference, reported once: the HTML loads it when it is opened, and the PDF is printed
-    without it.
+    reference, as the page gives it, reported once: the HTML loads it when it is opened, and
+    the PDF is printed without it.
 
     Pandoc reads large data URIs slowly and in a lot of memory (over 5 GB for 30 MB of images),
     so each data URI holds a short placeholder instead of the image's data, one per distinct
@@ -966,6 +966,7 @@ class ImageEmbedder:
         self.roots = (self.root, *(other.resolve() for other in roots))
         self.download = download
         self.unembedded: set[str] = set()
+        self._reported: set[str] = set()
         self.images: dict[str, str] = {}
         self._downloads: dict[str, str] = {}  # Data URIs, by URL without its fragment.
         self._placeholders: dict[str, str] = {}  # By the data they stand for.
@@ -984,12 +985,15 @@ class ImageEmbedder:
             self.images[placeholder] = encoded
         return f"data:{kind};base64,{placeholder}"
 
-    def _left(self, target: str, reason: str | None) -> str:
-        """Leave *target* as it is, reporting why, once, unless another check already did."""
-        if target not in self.unembedded and reason is not None:
+    def _left(self, target: str, reason: str | None, written: str | None = None) -> str:
+        """Leave *target* as it is, or as the page has it, *written*, reporting why, once, unless
+        another check already did."""
+        if target not in self._reported and reason is not None:
             active().warning(f"image {target} is not embedded: {reason}", kind="image not embedded")
-        self.unembedded.add(target)
-        return target
+            self._reported.add(target)
+        kept = target if written is None else written
+        self.unembedded.add(kept)
+        return kept
 
     def _embed(self, written: Mapping[str, str], target: str, image: bool) -> str:
         url = urlsplit(target)
@@ -1002,23 +1006,24 @@ class ImageEmbedder:
             if not self.download:
                 return self._left(target, "rendering downloads images only with --download-images")
             return self._download(target)
+        # An absolute path would only show readers the folders of this computer.
+        left = partial(self._left, target, written=written.get(target))
         local = file_paths.file_path(url.path)
         # Windows would connect to the computer of another share just to look at a path on it.
         if all(file_paths.elsewhere(local, str(root)) for root in self.roots):
-            return self._left(target, f"it is outside {self.root}")
+            return left(f"it is outside {self.root}")
         try:
             path = Path(local).resolve(strict=True)
         except OSError, RuntimeError:
-            # warn_broken_images names a missing image. Its absolute path would only show readers
-            # the folders of this computer.
-            return self._left(written.get(target, target), None)
+            # warn_broken_images names a missing image.
+            return left(None)
         if not any(path.is_relative_to(root) for root in self.roots):
-            return self._left(target, f"it is outside {self.root}")
+            return left(f"it is outside {self.root}")
         if not path.is_file():
-            return self._left(target, "it is not a file")
+            return left("it is not a file")
         kind = IMAGE_TYPES.get(path.suffix.casefold())
         if kind is None:
-            return self._left(target, "it is not an image")
+            return left("it is not an image")
         fragment = f"#{url.fragment}" if url.fragment else ""
         return f"{self._data_uri(kind, path.read_bytes())}{fragment}"
 
