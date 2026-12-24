@@ -17,8 +17,9 @@ import re
 import urllib.parse
 import uuid
 import zipfile
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -54,12 +55,6 @@ _EMPTY_HEADING = "Word heading has no text; omitted"
 _EMPTY_TABLE = "Word table is empty; omitted"
 _HIDDEN_RESULT = "Word field without a field name holds what Word does not show; kept"
 EMPTY_SEQUENCE = "Word caption number shows nothing until the fields are updated"
-UNLISTED_CAPTION = (
-    "Word caption missing from its table of figures; update the table of figures in Word"
-)
-RENUMBERED_CAPTION = (
-    "Word table of figures numbers a caption differently; update the table of figures in Word"
-)
 ZERO_REFERENCE = (
     "Word cross-reference to a paragraph number shows 0; insert the cross-reference again in Word"
 )
@@ -265,24 +260,9 @@ class _Styles:
         }
         self._added: dict[tuple[str, str], str] = {}
 
-    def name(self, identity: str) -> str | None:
-        definition = self.definitions.get(identity)
-        label = None if definition is None else definition.find(WORD + "name")
-        return None if label is None else label.get(WORD + "val")
-
-    def chain(self, identity: str | None) -> list[str]:
-        """The names of the style *identity* and of those it is based on, in lowercase."""
-        names: list[str] = []
-        seen: set[str] = set()
-        while identity is not None and identity not in seen:
-            seen.add(identity)
-            definition = self.definitions.get(identity)
-            if definition is None:
-                break
-            names.append((self.name(identity) or identity).casefold())
-            parent = definition.find(WORD + "basedOn")
-            identity = None if parent is None else parent.get(WORD + "val")
-        return names
+    def names(self, paragraph: ET.Element) -> list[str]:
+        """The names, in lowercase, of *paragraph*'s style and of those that it is based on."""
+        return _ooxml.style_names(paragraph, self.definitions)
 
     def style(self, kind: str, name: str) -> str:
         """The id of a style of *kind* named *name* that the preparation adds."""
@@ -340,6 +320,11 @@ def rebase_link(target: str, paths: ConversionPaths) -> str:
     )
 
 
+def _place(paragraph: ET.Element | None, numbers: dict[ET.Element, int]) -> str:
+    """Where a warning says that *paragraph* is."""
+    return f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+
+
 def _shows_text(paragraph: ET.Element) -> bool:
     """Whether the paragraph shows text, other than that of the text boxes anchored to it."""
     return any(
@@ -372,11 +357,6 @@ def _set_style(paragraph: ET.Element, identity: str) -> None:
     properties.insert(0, ET.Element(WORD + "pStyle", {WORD + "val": identity}))
 
 
-def _style_of(paragraph: ET.Element) -> str | None:
-    style = paragraph.find(f"./{WORD}pPr/{WORD}pStyle")
-    return None if style is None else style.get(WORD + "val")
-
-
 def _set_indent(paragraph: ET.Element, twips: int) -> None:
     """Give *paragraph* the left indent *twips*, which says only where Word shows it: the
     preparation takes every indent out of the copy that Pandoc reads."""
@@ -391,36 +371,22 @@ def _set_indent(paragraph: ET.Element, twips: int) -> None:
 
 def _paragraph_indent(paragraph: ET.Element, styles: _Styles) -> int | None:
     """The left indent of *paragraph*, in twips: its own, else its style chain's."""
-    value = _ooxml.left_indent(paragraph.find(WORD + "pPr"))
-    identity = _style_of(paragraph)
-    seen: set[str] = set()
-    while value is None and identity is not None and identity not in seen:
-        seen.add(identity)
-        definition = styles.definitions.get(identity)
-        if definition is None:
-            break
-        value = _ooxml.left_indent(definition.find(WORD + "pPr"))
-        parent = definition.find(WORD + "basedOn")
-        identity = None if parent is None else parent.get(WORD + "val")
-    return value
+    styled = _ooxml.style_chain(_ooxml.style_of(paragraph), styles.definitions)
+    for holder in (paragraph, *(style for _identity, style in styled)):
+        if (indent := _ooxml.left_indent(holder.find(WORD + "pPr"))) is not None:
+            return indent
+    return None
 
 
 def _table_property(table: ET.Element, styles: _Styles, name: str) -> ET.Element | None:
     """The table property w:*name* of *table*: its own, else its table style chain's."""
-    properties = table.find(WORD + "tblPr")
-    found = None if properties is None else properties.find(WORD + name)
-    style = None if properties is None else properties.find(WORD + "tblStyle")
+    style = table.find(f"./{WORD}tblPr/{WORD}tblStyle")
     identity = None if style is None else style.get(WORD + "val")
-    seen: set[str] = set()
-    while found is None and identity is not None and identity not in seen:
-        seen.add(identity)
-        definition = styles.definitions.get(identity)
-        if definition is None:
-            break
-        found = definition.find(f"./{WORD}tblPr/{WORD}{name}")
-        parent = definition.find(WORD + "basedOn")
-        identity = None if parent is None else parent.get(WORD + "val")
-    return found
+    styled = _ooxml.style_chain(identity, styles.definitions)
+    for holder in (table, *(style for _identity, style in styled)):
+        if (found := holder.find(f"./{WORD}tblPr/{WORD}{name}")) is not None:
+            return found
+    return None
 
 
 def _table_indent(table: ET.Element, styles: _Styles) -> int | None:
@@ -484,9 +450,7 @@ def _text_boxes_after_paragraphs(
     for container in list(_ooxml.scoped_iter(root)):
         if container.tag not in {WORD + "pict", WORD + "drawing"}:
             continue
-        paragraph = parents.get(container)
-        while paragraph is not None and paragraph.tag != WORD + "p":
-            paragraph = parents.get(paragraph)
+        paragraph = _ooxml.paragraph_of(container, parents)
         holder = None if paragraph is None else parents.get(paragraph)
         if paragraph is None or holder is None:
             continue
@@ -506,7 +470,7 @@ def _text_boxes_after_paragraphs(
             boxes += 1
         if not content:
             continue
-        where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+        where = _place(paragraph, numbers)
         if boxes > 1 or any(node.tag in _SHAPE_GROUPS for node in container.iter()):
             # Its labels make sense only in the picture, which the author can save in Word.
             report.skipped(
@@ -552,7 +516,7 @@ def _keep_metadata_in_body(
                 return
         except ConversionError:
             return
-        if _METADATA_STYLES & set(styles.chain(_style_of(paragraph))):
+        if _METADATA_STYLES & set(styles.names(paragraph)):
             _make_plain_paragraph(paragraph)
             continue
         if _ooxml.paragraph_text(paragraph) or _has_picture(paragraph):
@@ -615,24 +579,10 @@ def _unnumber_unlabeled(
     return count
 
 
-def _style_heading_level(paragraph: ET.Element, styles: _Styles) -> int | None:
-    """The level of a heading by its style's name, as Pandoc reads it: "heading N"."""
-    for name in styles.chain(_style_of(paragraph)):
-        match = re.fullmatch(r"heading ([0-9]+)", name)
-        if match is not None and int(match.group(1)) > 0:
-            level = int(match.group(1))
-            if level > 6:
-                raise ConversionError(
-                    f"Cannot faithfully express Word heading level {level} in Markdown"
-                )
-            return level
-    return None
-
-
 def _is_title(paragraph: ET.Element, styles: _Styles) -> bool:
     """Whether *paragraph* is in Word's Title style, or in a style based on it."""
-    style = _style_of(paragraph)
-    return style is not None and (style.casefold() == "title" or "title" in styles.chain(style))
+    style = _ooxml.style_of(paragraph) or ""
+    return style.casefold() == "title" or "title" in styles.names(paragraph)
 
 
 def _numbered_by_its_style(paragraph: ET.Element) -> bool:
@@ -687,10 +637,9 @@ def _prepare_headings(
         try:
             return number, _ooxml.heading_numbering(paragraph, styles.definitions, number)
         except ConversionError as error:
-            where = (
-                f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+            report.skipped_error(
+                "lists", error, _place(paragraph, numbers), "; heading numbering omitted"
             )
-            report.skipped_error("lists", error, where, "; heading numbering omitted")
             return None
 
     def make_paragraph(paragraph: ET.Element) -> None:
@@ -699,7 +648,7 @@ def _prepare_headings(
         _make_plain_paragraph(paragraph)
 
     for paragraph in _ooxml.scoped_iter(root, WORD + "p"):
-        where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+        where = _place(paragraph, numbers)
         if not titled and _is_title(paragraph, styles) and _shows_text(paragraph):
             titled = True
             if not in_table(paragraph) and all(in_table(heading) for heading in levels):
@@ -715,8 +664,6 @@ def _prepare_headings(
             )
         try:
             level = _ooxml.heading_level(paragraph, styles.definitions)
-            if level is None:
-                level = _style_heading_level(paragraph, styles)
         except ConversionError as error:
             reason = (
                 "Word heading levels 7-9 have no Markdown equivalent"
@@ -1144,9 +1091,7 @@ def _choose_note_pictures(
     for node in list(part.root.iter(DRAWING + "blip")):
         if next(node.iter(SVG_DRAWING + "svgBlip"), None) is None:
             continue
-        paragraph = parents.get(node)
-        while paragraph is not None and paragraph.tag != WORD + "p":
-            paragraph = parents.get(paragraph)
+        paragraph = _ooxml.paragraph_of(node, parents)
         where = (
             f"image at paragraph {numbers[paragraph] + 1}"
             if paragraph in numbers
@@ -1244,10 +1189,8 @@ def _keep_horizontal_lines(
     drawings without an image, which are omitted."""
     parents = {child: parent for parent in root.iter() for child in parent}
     for container in _ooxml.image_containers_without_images(root):
-        owner = parents.get(container)
-        while owner is not None and owner.tag != WORD + "p":
-            owner = parents.get(owner)
-        where = f"paragraph {numbers[owner] + 1}" if owner in numbers else "the document"
+        owner = _ooxml.paragraph_of(container, parents)
+        where = _place(owner, numbers)
         kind = _ooxml.container_kind(container)
         if kind == "horizontal line" and owner is not None and not _shows_text(owner):
             # Pandoc reads a horizontal line only as a paragraph of one run of one shape.
@@ -1420,9 +1363,7 @@ def _mark_list_content(
             if target is None:
                 if following.level > stack[0].level:
                     first = next(block.iter(WORD + "p"), None)
-                    where = (
-                        f"paragraph {numbers[first] + 1}" if first in numbers else "the document"
-                    )
+                    where = _place(first, numbers)
                     report.skipped(
                         "lists",
                         UNINDENTED_IN_LIST,
@@ -1517,12 +1458,6 @@ def _report_drifted_bookmarks(root: ET.Element, report: TransformReport) -> None
     order = {node: index for index, node in enumerate(nodes)}
     parents = {child: parent for parent in nodes for child in parent}
 
-    def paragraph_of(node: ET.Element) -> ET.Element | None:
-        current = parents.get(node)
-        while current is not None and current.tag != WORD + "p":
-            current = parents.get(current)
-        return current
-
     def shows(first: int, last: int) -> bool:
         return any(
             node.tag == WORD + "sym"
@@ -1533,8 +1468,8 @@ def _report_drifted_bookmarks(root: ET.Element, report: TransformReport) -> None
 
     for end in root.iter(WORD + "bookmarkEnd"):
         start = starts.get(end.get(WORD + "id"))
-        paragraph = paragraph_of(end)
-        if start is None or paragraph is None or paragraph is paragraph_of(start):
+        paragraph = _ooxml.paragraph_of(end, parents)
+        if start is None or paragraph is None or paragraph is _ooxml.paragraph_of(start, parents):
             continue
         # The end follows text of its paragraph, and something shows before that paragraph.
         if shows(order[paragraph], order[end]) and shows(order[start] + 1, order[paragraph]):
@@ -1695,68 +1630,36 @@ def _paragraph_numbers(
     return numbers
 
 
-def _report_empty_sequences(
-    texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
+def _report_fields(
+    texts: Collection[ET.Element],
+    kept: Iterable[ET.Element],
+    numbers: dict[ET.Element, int],
+    report: TransformReport,
 ) -> None:
-    """Report each caption number, or other SEQ field, in *texts* whose cached result shows
-    nothing, which it shows in Word until its author updates the fields, as the Markdown does."""
-    empty = sorted(
-        (paragraph for text in texts for paragraph in _ooxml.empty_sequences(text)),
-        key=lambda paragraph: numbers.get(paragraph, -1),
-    )
-    for paragraph in empty:
-        where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+    """Report what only the author can put right in Word, since the Markdown shows a field's
+    cached result as Word does: the results in *kept*, which Word does not show; the caption
+    numbers, and other SEQ fields, that show nothing until the fields are updated; and the
+    cross-references that show 0, as the number of a paragraph that has none."""
+
+    def places(paragraphs: Iterable[ET.Element]) -> list[str]:
+        ordered = sorted(paragraphs, key=lambda paragraph: numbers.get(paragraph, -1))
+        return [_place(paragraph, numbers) for paragraph in ordered]
+
+    for where in places(kept):
+        report.skipped("fields", _HIDDEN_RESULT, f"{where}: {_HIDDEN_RESULT}")
+    for where in places(chain.from_iterable(map(_ooxml.empty_sequences, texts))):
         report.warn(
             f"fields: {where}: Word caption number (SEQ field) shows nothing until the fields "
             "are updated; see Updating the fields in Word, in md-doc-converter's Word "
             "conversion guide",
             kind=EMPTY_SEQUENCE,
         )
-
-
-def _report_zero_references(
-    texts: Collection[ET.Element], numbers: dict[ET.Element, int], report: TransformReport
-) -> None:
-    """Report each cross-reference in *texts* to a paragraph number that shows 0, as Word gives
-    the number of a paragraph that has none; the Markdown keeps the 0, as Word shows it."""
-    found = sorted(
-        (paragraph for text in texts for paragraph in _ooxml.zero_paragraph_references(text)),
-        key=lambda paragraph: numbers.get(paragraph, -1),
-    )
-    for paragraph in found:
-        where = f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
+    for where in places(chain.from_iterable(map(_ooxml.zero_paragraph_references, texts))):
         report.warn(
             f"fields: {where}: Word cross-reference to a paragraph number shows 0, as for a "
             "paragraph without a number; insert the cross-reference again in Word",
             kind=ZERO_REFERENCE,
         )
-
-
-def _report_unlisted_captions(
-    root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
-) -> None:
-    """Report each caption that a table of figures leaves out, or numbers otherwise than the
-    caption does, as Word shows it until its author updates the table of figures."""
-    found = _ooxml.unlisted_captions(root)
-
-    def where(paragraph: ET.Element) -> str:
-        return f"paragraph {numbers[paragraph] + 1}" if paragraph in numbers else "the document"
-
-    for table, caption, entry in found:
-        if entry is None:
-            report.warn(
-                f"fields: {where(caption.paragraph)}: Word caption {caption.number!r} is missing "
-                f"from the table of figures at {where(table.paragraph)}; update the table of "
-                "figures in Word",
-                kind=UNLISTED_CAPTION,
-            )
-        else:
-            report.warn(
-                f"fields: {where(entry.paragraph)}: Word table of figures numbers caption "
-                f"{caption.number!r}, at {where(caption.paragraph)}, as {entry.text!r}; update "
-                "the table of figures in Word",
-                kind=RENUMBERED_CAPTION,
-            )
 
 
 def _report_imported_documents(
@@ -1791,7 +1694,7 @@ def _omit_empty_tables(
     """Omit the tables that show nothing, and name each by the paragraph where it starts."""
     for table in _tables.omit_empty_tables(root):
         first = next(table.iter(WORD + "p"), None)
-        where = f"paragraph {numbers[first] + 1}" if first in numbers else "the document"
+        where = _place(first, numbers)
         report.skipped("tables", _EMPTY_TABLE, f"{where}: {_EMPTY_TABLE}")
 
 
@@ -1803,7 +1706,7 @@ def _prepare_tables(
     A table that shows nothing goes first, so that nothing else reports on it."""
     with transform(report, "tables"):
         _omit_empty_tables(root, numbers, report)
-    for problem in _tables.canonicalize_horizontal_merges(root, strict=False):
+    for problem in _tables.canonicalize_horizontal_merges(root):
         report.warn(
             f"Legacy horizontal table merge kept as written: {problem}",
             kind="legacy horizontal table merge kept as written",
@@ -1872,7 +1775,7 @@ def _plain_layout(root: ET.Element, styles: _Styles) -> None:
     """Keep paragraphs where they are, as paragraphs: Pandoc takes a caption into the table or
     picture beside it, and reads a paragraph indented more than its style as a block quote."""
     for paragraph in root.iter(WORD + "p"):
-        if _CAPTION_STYLES & set(styles.chain(_style_of(paragraph))):
+        if _CAPTION_STYLES & set(styles.names(paragraph)):
             _make_plain_paragraph(paragraph)
         properties = paragraph.find(WORD + "pPr")
         if properties is not None:
@@ -1974,19 +1877,13 @@ def prepare_document(
     with transform(report, "fields"):
         for text in texts:
             report.applied("fields", "simple field(s) kept", _ooxml.expand_simple_fields(text))
-        # Before the repairs unwrap the tables of figures, which span paragraphs.
-        _report_unlisted_captions(root, numbers, report)
         kept: list[ET.Element] = []
         for text in texts:
             repairs, found = _ooxml.repair_fields(text)
             for detail, count in repairs.items():
                 report.applied("fields", detail, count)
             kept.extend(found)
-        for number in sorted(numbers.get(paragraph, -1) + 1 for paragraph in kept):
-            where = f"paragraph {number}" if number else "the document"
-            report.skipped("fields", _HIDDEN_RESULT, f"{where}: {_HIDDEN_RESULT}")
-        _report_empty_sequences(texts, numbers, report)
-        _report_zero_references(texts, numbers, report)
+        _report_fields(texts, kept, numbers, report)
         for text in texts:
             report.applied("fields", "check box(es) shown", _ooxml.form_check_boxes(text))
             report.applied(

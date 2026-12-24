@@ -24,15 +24,12 @@ from md_doc_converter.converters.docx.tree import JSONValue, MathSyntax
 from md_doc_converter.markdown import syntax as _syntax
 
 
-def canonicalize_horizontal_merges(root: ET.Element, *, strict: bool = True) -> list[str]:
-    """Rewrite legacy hMerge cells as gridSpan; leniently, a row that cannot be is kept."""
+def canonicalize_horizontal_merges(root: ET.Element) -> list[str]:
+    """Rewrite legacy hMerge cells as gridSpan. A row that cannot be is kept; return why."""
     problems: list[str] = []
     # Inner rows first, so replacing an outer row's children keeps their canonical form.
     for row in reversed(list(root.iter(WORD + "tr"))):
         if row.find(f"./{WORD}tc/{WORD}tcPr/{WORD}hMerge") is None:
-            continue
-        if strict:
-            _canonicalize_row(row)
             continue
         trial = copy.deepcopy(row)
         try:
@@ -44,15 +41,13 @@ def canonicalize_horizontal_merges(root: ET.Element, *, strict: bool = True) -> 
     return problems
 
 
-def complete_table_grids(root: ET.Element) -> int:
-    """Give each table a grid column for each column of its widest row; return how many grids
-    changed.
+def complete_table_grids(root: ET.Element) -> None:
+    """Give each table a grid column for each column of its widest row.
 
     Pandoc drops the cells of a row beyond the table's grid, which Word tolerates. A grid
     column added has no width, so Pandoc gives every column the default width; the Markdown
     does not keep widths.
     """
-    changed = 0
     for table in root.iter(WORD + "tbl"):
         grid = table.find(WORD + "tblGrid")
         columns = 0 if grid is None else len(grid.findall(WORD + "gridCol"))
@@ -66,8 +61,6 @@ def complete_table_grids(root: ET.Element) -> int:
             table.insert(0 if properties is None else list(table).index(properties) + 1, grid)
         for _extra in range(width - columns):
             ET.SubElement(grid, WORD + "gridCol")
-        changed += 1
-    return changed
 
 
 def _vertically_merged(row: ET.Element) -> bool:
@@ -198,14 +191,13 @@ def _first_body_row(table: ET.Element) -> ET.Element | None:
     return None
 
 
-def pad_first_body_rows(root: ET.Element) -> int:
-    """Pad each table's first body row with empty cells to the table width; return how many.
+def pad_first_body_rows(root: ET.Element) -> None:
+    """Pad each table's first body row with empty cells to the table width.
 
     Pandoc takes a table's columns from its first body row, or from its first row when every
     row is a header row, and drops the cells beyond them in every row, header rows included
     (https://github.com/jgm/pandoc/issues/12166).
     """
-    padded = 0
     for table in root.iter(WORD + "tbl"):
         rows = table.findall(WORD + "tr")
         body = _first_body_row(table)
@@ -217,9 +209,6 @@ def pad_first_body_rows(root: ET.Element) -> int:
         missing = width - _row_columns(body, after=False)
         for _cell in range(missing):
             ET.SubElement(ET.SubElement(body, WORD + "tc"), WORD + "p")
-        if missing > 0:
-            padded += 1
-    return padded
 
 
 def _canonicalize_row(row: ET.Element) -> None:
@@ -270,17 +259,11 @@ def _canonicalize_row(row: ET.Element) -> None:
             raise ConversionError("Horizontal merge continuation has no matching start")
 
 
-def _positive_word_int(
-    node: ET.Element | None,
-    default: int,
-    label: str,
-    *,
-    minimum: int = 1,
-) -> int:
+def _positive_word_int(node: ET.Element | None, default: int, label: str) -> int:
     if node is None:
         return default
     value = node.get(WORD + "val", "")
-    if not value.isdigit() or int(value) < minimum:
+    if not value.isdigit() or int(value) < 1:
         raise ConversionError(f"Invalid Word {label}: {value!r}")
     return int(value)
 
@@ -813,6 +796,7 @@ _TABLE_ID = "docx-to-md-table-"
 # placeholder until the Markdown is written.
 _PLACEHOLDER = "DOCXTOMDCELL"
 NOTE_AFTER_TABLE = "footnote in a table kept as HTML; written after the table"
+EMPTY_ITEMS = "empty Word list item(s) omitted"
 
 
 @dataclass
@@ -935,7 +919,7 @@ def render_tables(
             )
         else:
             value, kept = rendered.text.rstrip("\n"), rendered.notes
-            report.applied("lists", "empty Word list item(s) omitted", rendered.omitted)
+            report.applied("lists", EMPTY_ITEMS, rendered.omitted)
         if rendered is not None and rendered.markdown:
             # GFM ends a cell at any pipe without a backslash before it, even in an
             # equation; the rows follow the caption, if any.
