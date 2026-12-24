@@ -132,7 +132,6 @@ SSH keys, into its HTML or PDF, nor tell its author when and where it was
 rendered. On Windows, it looks at no file on a network share but the input's,
 such as `\\server\share\chart.png`. Any other image stays a reference, with a
 warning: the HTML loads it when it is opened, and the PDF is printed without it.
-The path of a missing image stays as the page gives it.
 
 `--download-images` downloads and embeds the images that a document shows by
 http(s) URL, so that the PDF shows them too. One that cannot be downloaded, or
