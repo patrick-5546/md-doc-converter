@@ -266,6 +266,9 @@ class MarkdownDocument:
             headers = header_blocks(parsed.blocks)
         except _pandoc.PandocError as error:
             raise MarkdownError(str(error)) from error
+        # The path that the page writes for each local image, by the absolute one that rendering
+        # gives it.
+        self.image_paths: dict[str, str] = {}
         self.ast = parsed.ast
         # Pandoc can give two headings one identifier, as in A, A and A-1.
         if len({header.identifier for header in headers}) < len(headers):

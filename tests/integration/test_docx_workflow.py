@@ -2176,6 +2176,77 @@ def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
     assert result == "Text[^1]\n\n[^1]: [Spec](https://example.test/spec) and $`x + 1`$\n"
 
 
+def test_the_drawings_of_a_footnote_are_kept_or_reported_as_the_bodys_are(
+    convert: Converter,
+) -> None:
+    def drawing(**attributes: str) -> ET.Element:
+        result = paragraph()
+        properties = ET.Element(W + "pPr")
+        ET.SubElement(properties, W + "jc", {W + "val": "center"})
+        result.insert(0, properties)
+        shape = ET.SubElement(ET.SubElement(result[-1], W + "pict"), _ooxml.VML + "rect")
+        for name, value in attributes.items():
+            shape.set(_ooxml.OFFICE + name, value)
+        return result
+
+    notes = ET.Element(W + "footnotes")
+    note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
+    note.extend([paragraph("Above"), drawing(hr="t"), paragraph("Below"), drawing()])
+    result, _report, warnings = convert.reported(
+        [_noted(paragraph("Text"), 1)],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == "Text[^1]\n\n[^1]: Above\n\n    ---\n\n    Below\n"
+    # A note's drawing is named by the paragraph that refers to the note.
+    assert "shape at paragraph 1: no embedded image; omitted" in warnings
+
+
+def test_pipes_in_the_note_of_a_table_cell_are_not_escaped(convert: Converter) -> None:
+    notes = ET.Element(W + "footnotes")
+    note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
+    content = paragraph("Use ")
+    content.append(code_run("a|b"))
+    content.append(_ooxml.word_run(" for "))
+    formula = ET.SubElement(content, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x|y"
+    note.append(content)
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Header"), header=True),
+                row(cell(_noted(paragraph("Cell"), 1))),
+                columns=1,
+            )
+        ],
+        relations=(("notes", "footnotes", "footnotes.xml", "Internal"),),
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == ("| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Use `a|b` for $`x|y`$\n")
+
+
+def test_typed_dollar_signs_in_an_html_table_are_not_math(convert: Converter) -> None:
+    priced = paragraph("$5 for ")
+    formula = ET.SubElement(priced, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x"
+    code = ET.Element(W + "p")
+    code.append(code_run("$x$"))
+    result, _stats = convert(
+        [
+            table(
+                row(cell("Merged", colspan=2), header=True),
+                row(cell("$x$ costs"), cell("$5 and $10")),
+                row(cell(priced), cell(code)),
+            )
+        ]
+    )
+    assert "<td><span>&#36;</span>x<span>&#36;</span> costs</td>" in result
+    # GitHub reads no math in prices, or in code.
+    assert "<td>$5 and $10</td>" in result
+    assert "<td><span>&#36;</span>5 for $`x`$</td>" in result
+    assert "<code>$x$</code>" in result
+
+
 @pytest.mark.parametrize(
     ("math", "inline", "display"),
     [

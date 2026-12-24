@@ -62,7 +62,6 @@ regions. `--delimiter` selects one for every file.
 A workbook's cells are written as Excel shows them in a column wide enough for
 them, as Excel's own CSV export writes them:
 
-- `TRUE` and `FALSE`;
 - a number in the General format in at most 11 characters besides a minus
   sign, so `0.1+0.2` shows as `0.3`, `31/3` as `10.33333333`, and
   `123456789012` as `1.23457E+11`;
@@ -73,8 +72,11 @@ them, as Excel's own CSV export writes them:
   the currency symbol of `[$€-2] #,##0.00`;
 - a number in a format whose sections have conditions, such as `[<1]0.00;0`,
   in the section that Excel chooses;
-- a number in any other format, such as the fraction format `# ?/?`, as General
-  shows it, with a warning that names the format and the first cell it affects;
+- text, `TRUE` and `FALSE` with what their format adds, as `"Rev "@` adds `Rev`,
+  unless it would hide them;
+- a number or text in any other format, such as the fraction format `# ?/?`, as
+  General shows it, with a warning that names the format and the first cell it
+  affects;
 - a negative number in a section for negative numbers without a minus sign of
   its own, such as `0.00;(0.00)`, and zero in a section for zero without digits,
   such as `0.00;-0.00;"-"`, as General shows them, without a warning;

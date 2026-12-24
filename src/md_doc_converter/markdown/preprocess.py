@@ -15,6 +15,7 @@ import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote, unquote, urldefrag, urlsplit, urlunsplit
 
@@ -131,7 +132,7 @@ def resolve_relative_paths(
     # reserved URL delimiters.
     directory = file_paths.url_path(source_dir)
 
-    def _resolve(target: str, _image: bool) -> str:
+    def _resolve(target: str, image: bool) -> str:
         url = urlsplit(target)
         if url.scheme or url.netloc or not url.path:
             return target
@@ -146,6 +147,8 @@ def resolve_relative_paths(
         result = urlunsplit(("", "", resolved, url.query, url.fragment))
         if result != target:
             stats["paths resolved"] += 1
+        if image:
+            document.image_paths.setdefault(result, target)
         return result
 
     document.transform_targets(_resolve)
@@ -947,8 +950,8 @@ class ImageEmbedder:
     names, so a document from elsewhere cannot copy files from outside the roots, such as
     ~/.ssh, into the HTML or PDF, nor tell its author where it was rendered. With *download*,
     images shown by http(s) URL are downloaded and embedded too. Any other image stays a
-    reference, reported once: the HTML loads it when it is opened, and the PDF is printed
-    without it.
+    reference, as the page gives it, reported once: the HTML loads it when it is opened, and
+    the PDF is printed without it.
 
     Pandoc reads large data URIs slowly and in a lot of memory (over 5 GB for 30 MB of images),
     so each data URI holds a short placeholder instead of the image's data, one per distinct
@@ -963,13 +966,14 @@ class ImageEmbedder:
         self.roots = (self.root, *(other.resolve() for other in roots))
         self.download = download
         self.unembedded: set[str] = set()
+        self._reported: set[str] = set()
         self.images: dict[str, str] = {}
         self._downloads: dict[str, str] = {}  # Data URIs, by URL without its fragment.
         self._placeholders: dict[str, str] = {}  # By the data they stand for.
         self._prefix = f"MdcImage{secrets.token_hex(8)}"
 
     def __call__(self, document: MarkdownDocument) -> None:
-        document.transform_targets(self._embed)
+        document.transform_targets(partial(self._embed, document.image_paths))
 
     def _data_uri(self, kind: str, data: bytes) -> str:
         """A data URI of type *kind* whose placeholder stands for *data*."""
@@ -981,14 +985,17 @@ class ImageEmbedder:
             self.images[placeholder] = encoded
         return f"data:{kind};base64,{placeholder}"
 
-    def _left(self, target: str, reason: str | None) -> str:
-        """Leave *target* as it is, reporting why, once, unless another check already did."""
-        if target not in self.unembedded and reason is not None:
+    def _left(self, target: str, reason: str | None, written: str | None = None) -> str:
+        """Leave *target* as it is, or as the page has it, *written*, reporting why, once, unless
+        another check already did."""
+        if target not in self._reported and reason is not None:
             active().warning(f"image {target} is not embedded: {reason}", kind="image not embedded")
-        self.unembedded.add(target)
-        return target
+            self._reported.add(target)
+        kept = target if written is None else written
+        self.unembedded.add(kept)
+        return kept
 
-    def _embed(self, target: str, image: bool) -> str:
+    def _embed(self, written: Mapping[str, str], target: str, image: bool) -> str:
         url = urlsplit(target)
         scheme = url.scheme.casefold()
         if not image or scheme == "data" or not (url.path or url.netloc):
@@ -999,21 +1006,24 @@ class ImageEmbedder:
             if not self.download:
                 return self._left(target, "rendering downloads images only with --download-images")
             return self._download(target)
+        # An absolute path would only show readers the folders of this computer.
+        left = partial(self._left, target, written=written.get(target))
         local = file_paths.file_path(url.path)
         # Windows would connect to the computer of another share just to look at a path on it.
         if all(file_paths.elsewhere(local, str(root)) for root in self.roots):
-            return self._left(target, f"it is outside {self.root}")
+            return left(f"it is outside {self.root}")
         try:
             path = Path(local).resolve(strict=True)
         except OSError, RuntimeError:
-            return self._left(target, None)  # warn_broken_images names a missing image.
+            # warn_broken_images names a missing image.
+            return left(None)
         if not any(path.is_relative_to(root) for root in self.roots):
-            return self._left(target, f"it is outside {self.root}")
+            return left(f"it is outside {self.root}")
         if not path.is_file():
-            return self._left(target, "it is not a file")
+            return left("it is not a file")
         kind = IMAGE_TYPES.get(path.suffix.casefold())
         if kind is None:
-            return self._left(target, "it is not an image")
+            return left("it is not an image")
         fragment = f"#{url.fragment}" if url.fragment else ""
         return f"{self._data_uri(kind, path.read_bytes())}{fragment}"
 

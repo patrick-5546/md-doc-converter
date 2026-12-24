@@ -463,6 +463,22 @@ def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
     return None
 
 
+def _edge_past_tildes(inlines: list[JSONValue], *, start: bool) -> str | None:
+    """_edge, past any tildes, which GitHub skips when it reads the delimiter beside them."""
+    for value in inlines if start else reversed(inlines):
+        element = _tree.node(value)
+        if element["t"] == "Strikeout":
+            edge = _edge_past_tildes(_tree.items(element["c"]), start=start)
+        elif element["t"] == "Str":
+            text = _tree.text(element["c"]).strip("~")
+            edge = text[0 if start else -1] if text else None
+        else:
+            edge = _edge([value], start=start)
+        if edge is not None:
+            return edge
+    return None
+
+
 # A line that Markdown can read as a horizontal rule or as the underline of a heading.
 _RULE_OR_UNDERLINE = re.compile(r"(?:([-*_])(?:[ \t]*\1){2,}|-+|=+)[ \t]*$")
 
@@ -659,8 +675,8 @@ def html_emphasis(blocks: list[JSONValue]) -> None:
     such, as in "**Note:**next"; Pandoc writes them regardless.
 
     syntax.emphasis_delimits checks the characters around them by GitHub's rules and newer
-    CommonMark's, which must both hold; verify_emphasis checks delimiters that meet. Tables
-    write their own.
+    CommonMark's, which must both hold, and must past tildes too, which GitHub skips there, as in
+    "**Note:**~5"; verify_emphasis checks delimiters that meet. Tables write their own.
     """
     convert: set[int] = set()
     # Each list of inlines, the characters around it, and the delimiters open around it.
@@ -695,6 +711,12 @@ def html_emphasis(blocks: list[JSONValue]) -> None:
                         delimiter in beside
                         or (tilde and nested)
                         or not _syntax.emphasis_delimits(left, first, last, right)
+                        or not _syntax.emphasis_delimits(
+                            _edge_past_tildes(inlines[:index], start=False) or before,
+                            _edge_past_tildes(content, start=True) or delimiter,
+                            _edge_past_tildes(content, start=False) or delimiter,
+                            _edge_past_tildes(inlines[index + 1 :], start=True) or after,
+                        )
                     )
                 ):
                     convert.add(id(element))

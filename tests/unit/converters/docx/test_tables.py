@@ -402,6 +402,10 @@ def test_two_tildes_in_a_cell_read_back_as_text(pandoc: str) -> None:
     ("markup", "cell"),
     [
         pytest.param("<strong>Note:</strong>next", "<strong>Note:</strong>next", id="unclosable"),
+        pytest.param("<strong>Note:</strong>~5", "<strong>Note:</strong>~5", id="then-tilde"),
+        pytest.param("5~<em>(a)</em>", "5~<em>(a)</em>", id="after-tilde"),
+        pytest.param("<strong>~ 5</strong>", "<strong>~ 5</strong>", id="tilde-then-space"),
+        pytest.param("<strong>Note:</strong>~ 5", "**Note:**~ 5", id="tilde-outside-then-space"),
         pytest.param("a <strong>b</strong> c", "a **b** c", id="closable"),
         pytest.param("x<em>a</em><em>b</em>", "x<em>a</em>*b*", id="adjacent"),
         pytest.param(

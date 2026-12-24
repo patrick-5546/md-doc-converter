@@ -541,8 +541,9 @@ def test_other_number_formats_are_written_as_general(tmp_path: Path) -> None:
         # Excel shows "2/3", and "67E-02", since two leading digits take an even exponent.
         (2 / 3, "# ?/?", "0.666666667"),
         (2 / 3, "00E+00", "0.666666667"),
-        # The format for text.
+        # Formats for text.
         (2 / 3, "@", "0.666666667"),
+        (2 / 3, '"Rev "@', "0.666666667"),
     ]
     assert values_csv(tmp_path, general) == [text for *_, text in general]
 
@@ -625,6 +626,44 @@ def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None
         (250, '0" MHz @ 1.8 V"', "250 MHz @ 1.8 V"),
     ]
     assert values_csv(tmp_path, texts) == [text for *_, text in texts]
+
+
+def test_a_semicolon_in_the_text_of_a_format_ends_no_section(tmp_path: Path) -> None:
+    values = [
+        # openpyxl takes the ms, h and d before the semicolon for parts of a date.
+        (5, '0" ms;avg"', "5 ms;avg"),
+        (-5, '0" h;m";-0"d;"', "-5d;"),
+        (datetime.datetime(2026, 11, 10), '"on;"yyyy-mm-dd', "2026-11-10"),
+        (datetime.timedelta(hours=36), '"for;"[h]:mm', "36:00"),
+    ]
+    assert values_csv(tmp_path, values) == [text for *_, text in values]
+
+
+def test_the_text_of_a_format_is_written_with_a_cells_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = [
+        ("abc", '"Rev "@', "Rev abc"),
+        ("abc", '0.0;-0.0;0;@\\ "(typed)"', "abc (typed)"),
+        ("abc", '0;[Red]"<"@">"', "<abc>"),
+        ("abc", '@"/"@', "abc/abc"),
+        # The spaces that line a column up are left out, but not the text's own.
+        (" abc", "0_);_(@_)", " abc"),
+        ("abc", BUILTIN_FORMATS[44], "abc"),
+        # Excel would show "text", and nothing.
+        ("abc", '0;-0;0;"text"', "abc"),
+        ("abc", ";;;", "abc"),
+        ("abc", '0" @"', "abc"),
+        ("#N/A", '"Rev "@', "#N/A"),
+        (True, '"Rev "@', "Rev TRUE"),
+        (False, '0;-0;0;@" ok"', "FALSE ok"),
+        (True, ";;;", "TRUE"),
+    ]
+    assert values_csv(tmp_path, texts) == [text for *_, text in texts]
+    assert capsys.readouterr().err == ""
+
+    assert values_csv(tmp_path, [("abc", "Rev @", "abc")]) == ["abc"]
+    assert "unsupported number format 'Rev @' (1 cell" in capsys.readouterr().err
 
 
 def test_a_formats_leading_zeros_are_written(tmp_path: Path) -> None:
@@ -764,7 +803,7 @@ def test_times_keep_the_decimals_of_a_second_that_their_format_shows(tmp_path: P
 def values_csv(
     folder: Path,
     values: Sequence[
-        tuple[bool | float | datetime.datetime | datetime.time | datetime.timedelta, str, str]
+        tuple[bool | float | str | datetime.datetime | datetime.time | datetime.timedelta, str, str]
     ],
 ) -> list[str]:
     """The cells that excel-to-csv writes of a column of *values*, each in its number format."""
@@ -1095,6 +1134,22 @@ def test_an_unreadable_workbook_is_reported(
         source.write_bytes(content)
     with pytest.raises(SystemExit, match=f"^{command}: error: {message}"):
         main([command, str(source), "-o", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("part", ["xl/workbook.xml", "xl/styles.xml", "xl/worksheets/sheet1.xml"])
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+def test_a_workbook_with_invalid_xml_is_reported(tmp_path: Path, command: str, part: str) -> None:
+    source, damaged = save_workbook(tmp_path / "pins.xlsx"), tmp_path / "damaged.xlsx"
+    with zipfile.ZipFile(source) as package, zipfile.ZipFile(damaged, "w") as copy:
+        for name in package.namelist():
+            data = package.read(name)
+            copy.writestr(name, data[:-5] if name == part else data)
+    with pytest.raises(
+        SystemExit,
+        match=rf"^{command}: error: not an Excel workbook: .*damaged\.xlsx \(.+: line \d+, .+\)$",
+    ):
+        main([command, str(damaged), "-o", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()
 
 

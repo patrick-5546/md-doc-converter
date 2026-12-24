@@ -406,8 +406,8 @@ def table_inline(
         inner = parts[index][len(marker) : -len(marker)]
         if not inner:
             continue
-        previous = "".join(parts[:index])[-1:] or None
-        following = "".join(parts[index + 1 :])[:1] or None
+        ahead, behind = "".join(parts[:index]), "".join(parts[index + 1 :])
+        previous, following = ahead[-1:] or None, behind[:1] or None
         left = edges[0] if previous is None else previous
         right = edges[1] if following is None else following
         delimiter = marker[0]
@@ -417,6 +417,14 @@ def table_inline(
             delimiter in beside
             or (tilde and nested)
             or not _syntax.emphasis_delimits(left, inner[0], inner[-1], right, nested=nested)
+            # GitHub looks past the tildes beside a delimiter.
+            or not _syntax.emphasis_delimits(
+                ahead.rstrip("~")[-1:] or edges[0],
+                inner.lstrip("~")[:1] or delimiter,
+                inner.rstrip("~")[-1:] or delimiter,
+                behind.lstrip("~")[:1] or edges[1],
+                nested=nested,
+            )
         ):
             parts[index] = f"<{tag}>{inner}</{tag}>"
     content = "".join(parts)
@@ -738,12 +746,50 @@ def render_source_table(table: ET.Element, notes: re.Pattern[str] | None = None)
     kept: dict[str, int] = {}
     if notes is not None:
         paragraphs, kept = _note_paragraphs(cleaned, notes)
+    _literal_dollars(cleaned)
     # A blank line, even one of spaces or tabs, ends HTML in Markdown. The HTML's own, as in
     # code, are written as Pandoc writes those of raw HTML.
     text = re.sub(r"\n([ \t]*)\n", r"\n\1&#10;", _reference.html_element(cleaned) + "\n")
+    # md-to-html's reader looks for math past the tags.
+    text = text.replace("<span>$</span>", "<span>&#36;</span>")
     for marker, paragraph in paragraphs.items():
         text = re.sub(rf"\n*{marker}\n*", marker, text).replace(marker, f"\n\n{paragraph}\n\n")
     return TableRendering(text, False, reason, omitted, tuple(kept.items()))
+
+
+# Two dollar signs that GitHub could read as math between them. It never does in $5 and $10,
+# where a digit follows the second.
+_DOLLARS = re.compile(r"\$\S.*\$(?!\w)", re.DOTALL)
+
+
+def _literal_dollars(table: ET.Element) -> None:
+    """Put the typed dollar signs of *table*, written as HTML, each in a <span>, as GitHub's
+    documentation advises, where GitHub would read them as math or as part of an equation.
+    render_source_table writes each as a character reference."""
+
+    def spans(text: str | None) -> tuple[str | None, list[ET.Element]]:
+        if not text or "$" not in text or not (_PLACEHOLDER in text or _DOLLARS.search(text)):
+            return text, []
+        first, *rest = text.split("$")
+        found: list[ET.Element] = []
+        for tail in rest:
+            span = ET.Element("span")
+            span.text, span.tail = "$", tail
+            found.append(span)
+        return first, found
+
+    stack = [table]
+    while stack:
+        node = stack.pop()
+        if node.tag in {"code", "pre"}:
+            continue
+        children = list(node)
+        stack.extend(children)
+        node.text, inserted = spans(node.text)
+        for child in children:
+            child.tail, following = spans(child.tail)
+            inserted += [child, *following]
+        node[:] = inserted
 
 
 def _unwrap_single_paragraphs(table: ET.Element) -> None:
