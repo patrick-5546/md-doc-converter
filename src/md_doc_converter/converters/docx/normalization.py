@@ -6,7 +6,6 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 
@@ -127,46 +126,6 @@ def space_note_fences(markdown: str) -> str:
     return "".join(lines)
 
 
-def simplify_identifier_escapes(markdown: str, pandoc: str) -> str:
-    r"""Unescape the underscore that starts an identifier, as in \_Toc1, unless the page then
-    reads differently."""
-    if r"\_" not in markdown:
-        return markdown
-
-    def unescape(text: str) -> str:
-        return re.sub(
-            r"(?<![\w\\])\\_([A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?)(?![\w\\])",
-            r"_\1",
-            text,
-        )
-
-    eligible = _syntax.markdown_prose_lines(markdown)
-    parts: list[str] = []
-    prose: list[str] = []
-    for index, line in enumerate(markdown.splitlines(keepends=True)):
-        if index in eligible:
-            prose.append(line)
-            continue
-        if prose:
-            parts.append(_syntax.transform_outside_inline_code("".join(prose), unescape))
-            prose.clear()
-        parts.append(line)
-    if prose:
-        parts.append(_syntax.transform_outside_inline_code("".join(prose), unescape))
-    candidate = "".join(parts)
-    if candidate == markdown:
-        return markdown
-
-    def structure(text: str) -> JSONValue:
-        return _reference.markdown_ast(text, pandoc, "Identifier escape validation").ast
-
-    # An underscore can pair with a later delimiter outside the identifier.
-    unescaped, escaped = _pandoc.run_all(
-        [partial(structure, candidate), partial(structure, markdown)]
-    )
-    return candidate if unescaped == escaped else markdown
-
-
 _ESCAPE_SEPARATOR = "<!-- md-doc-converter escape check -->"
 _CODE_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _CELL_NUMBER = re.compile(r"(?:^\s*|(?<!\\))\|\s*\d{1,9}(\\)[.)]")
@@ -175,8 +134,11 @@ _DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
 _LINE_START = re.compile(r"\s*(?:\[\^[^\]\s]+\]:\s*)?(?:(?:[-+*]|\d{1,9}[.)])\s+|>\s*)*")
 # A line that, without its escapes, could be the delimiter row of a table, as in "-|-".
 _DELIMITER_ROW = re.compile(r"[\s>|:\\-]*-[\s>|:\\-]*")
-# What starts a web or e-mail address that GitHub links in text.
-_ADDRESS_START = re.compile(r"www\.|://|@")
+# What GitHub could link as a web or e-mail address in text, with any escapes in it.
+_ADDRESS = re.compile(r"\S*(?:www\.|://|@)\S*")
+# Two dollar signs that GitHub, Azure DevOps Wiki or Pandoc could read as math between them, which
+# none does in $5 and $10, or that start a block of it.
+_MATH = re.compile(r"\$\S.*(?:\$(?!\w)|\S\$(?!\d))|\$\$", re.DOTALL)
 EscapeGroup = tuple[int, ...]
 
 
@@ -184,30 +146,41 @@ class _Unaligned(Exception):
     """A text in a batched check ran into the separator after it."""
 
 
-def _emphasis_marks(line: str) -> Counter[str]:
-    """How many * and _ *line* has outside code, leaving out a _ inside a word, which could
-    not open or close emphasis."""
-    masked = list(line)
-    for start, end in _syntax.inline_code_spans(line):
-        masked[start:end] = " " * (end - start)
-    text = "".join(masked)
-    return Counter(
-        character
-        for index, character in enumerate(text)
-        if character == "*"
-        or (
-            character == "_"
-            and not (text[index - 1 : index].isalnum() and text[index + 1 : index + 2].isalnum())
-        )
-    )
+def _unpaired(text: str) -> frozenset[str]:
+    """The characters of *, _ and $ that nothing in *text*, a block's Markdown, could read in
+    pairs, escaped or not."""
+    masked = list(text)
+    for start, end in _syntax.inline_code_spans(text):
+        masked[start:end] = "`" * (end - start)
+    shown = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", "".join(masked))
+    found = set() if _MATH.search(shown) else {"$"}
+    addresses = [match.span() for match in _ADDRESS.finditer(shown)]
+    for character in "*_":
+        opened = False
+        for run in re.finditer(rf"{re.escape(character)}+", shown):
+            before, after = shown[: run.start()][-1:], shown[run.end() :][:1]
+            if character == "_" and before.isalnum() and after.isalnum():
+                continue
+            opens, closes = _syntax.could_delimit(before or None, after or None)
+            # Between spaces it could do neither, but markdownlint pairs it too (MD037). In an
+            # address, GitHub can take its escape into the link and leave it out.
+            either = not (opens or closes) or any(
+                start <= run.start() < end for start, end in addresses
+            )
+            if opened and (closes or either):
+                break
+            opened = opened or opens or either
+        else:
+            found.add(character)
+    return frozenset(found)
 
 
 def _escape_groups(
-    line: str, around: tuple[str, str] = ("", ""), *, lone: frozenset[str] = frozenset()
+    line: str, around: tuple[str, str] = ("", ""), *, unpaired: frozenset[str] = frozenset()
 ) -> list[EscapeGroup]:
     """Offsets of the escapes in *line* that could go, in groups that go or stay together.
-    *around* holds the lines before and after it, and *lone* the characters of * and _ that
-    its block has only one of, by _emphasis_marks.
+    *around* holds the lines before and after it, and *unpaired* the characters of *, _ and $
+    that nothing around them could pair, by _unpaired.
 
     Pandoc's writer escapes every [, ], < and >, and a number that starts a table cell. An
     escaped bracket pair is one group, left out after ")" (a reversed link, MD011), "!" or "]",
@@ -218,14 +191,13 @@ def _escape_groups(
     it could start a block quote. The other escaped <s are a group with the next escaped >,
     since together they could enclose an autolink.
 
-    The writer also escapes *, _, | and #. These escapes stay on a line with a web or e-mail
-    address, which GitHub links with the escapes in it. An escaped * or _ goes only where its
-    block has no other: emphasis takes two, and so does markdownlint's reading of it (MD037).
-    An escaped * or # stays at the start of a line, where it could start a list item or a
-    heading. So does a # before a digit, which Azure DevOps Wiki links as a work item. An
-    escaped | stays in a table row and beside a line with a |, which markdownlint reads as a
-    table's rows (MD075). It also stays on or before a line that could be a delimiter row,
-    where GitHub, unlike Pandoc, could read a table in a paragraph.
+    The writer also escapes *, _, $, | and #. These escapes stay in a web or e-mail address,
+    which GitHub links with the escapes in it. An escaped *, _ or $ goes only if it is
+    *unpaired*, since emphasis and math take two. An escaped * or # stays at the start of a
+    line, where it could start a list item or a heading. So does a # before a digit, which Azure
+    DevOps Wiki links as a work item. An escaped | stays in a table row and beside a line with a
+    |, which markdownlint reads as a table's rows (MD075). It also stays on or before a line that
+    could be a delimiter row, where GitHub, unlike Pandoc, could read a table in a paragraph.
     """
     escaped: list[int] = []
     plain: list[int] = []
@@ -234,7 +206,7 @@ def _escape_groups(
         for match in re.finditer(r"\\(.)", line[start:code_start]):
             if match.group(1) in "[]<>":
                 escaped.append(start + match.start())
-            elif match.group(1) in "*_|#":
+            elif match.group(1) in "*_$|#":
                 plain.append(start + match.start())
         start = code_end
     groups: list[EscapeGroup] = []
@@ -265,14 +237,15 @@ def _escape_groups(
     row = _tables.split_table_row(line) is not None
     if row:
         groups += [(match.start(1),) for match in _CELL_NUMBER.finditer(line)]
-    if _ADDRESS_START.search(line):
-        return groups
+    addresses = [match.span() for match in _ADDRESS.finditer(line)]
     for position in plain:
+        if any(start <= position < end for start, end in addresses):
+            continue
         character = line[position + 1]
         after = line[position + 2 : position + 3]
         line_start = _LINE_START.fullmatch(line[:position]) is not None
-        if character in "*_":
-            kept = character not in lone or (character == "*" and line_start)
+        if character in "*_$":
+            kept = character not in unpaired or (character == "*" and line_start)
         elif character == "#":
             kept = line_start or after.isdigit()
         else:
@@ -353,14 +326,13 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     groups: dict[int, list[EscapeGroup]] = {}
     for first, end in regions:
         indices = sorted(prose.intersection(range(first, end)))
-        marks = sum((_emphasis_marks(lines[index]) for index in indices), Counter[str]())
-        lone = frozenset(character for character in "*_" if marks[character] == 1)
+        unpaired = _unpaired("\n".join(lines[index] for index in indices))
         for index in indices:
             around = (
                 lines[index - 1] if index else "",
                 lines[index + 1] if index + 1 < len(lines) else "",
             )
-            if found := _escape_groups(lines[index], around, lone=lone):
+            if found := _escape_groups(lines[index], around, unpaired=unpaired):
                 groups[index] = found
     if not groups:
         return markdown, 0
