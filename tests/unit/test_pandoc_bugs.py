@@ -265,34 +265,6 @@ def test_gfm_writer_escapes_pipes_in_a_table_cell(pandoc: str, inline: JSONValue
     assert text(blocks).endswith("end")
 
 
-RUBY = (
-    "<w:r><w:ruby><w:rubyPr><w:hps w:val='10'/><w:hpsBaseText w:val='21'/></w:rubyPr>"
-    f"<w:rt>{run_of('ji')}</w:rt><w:rubyBase>{run_of('Base')}</w:rubyBase></w:ruby></w:r>"
-)
-
-
-@bug(12157, fixed=True)
-@pytest.mark.parametrize(
-    ("content", "shown"),
-    [
-        pytest.param(f'<w:dir w:val="rtl">{run_of("inside")}</w:dir>', ["inside"], id="dir"),
-        pytest.param(f'<w:bdo w:val="ltr">{run_of("inside")}</w:bdo>', ["inside"], id="bdo"),
-        pytest.param(RUBY, ["Base", "ji"], id="ruby"),
-    ],
-)
-def test_docx_reader_keeps_the_text_of_direction_and_ruby_elements(
-    pandoc: str, tmp_path: Path, content: str, shown: list[str]
-) -> None:
-    """ooxml.accept_view's unwrapping of w:dir and w:bdo, and prepare._mark_ruby with
-    transforms.write_ruby, work around this. If Pandoc keeps a guide only as text, keep writing
-    it as ruby HTML."""
-    document = word(
-        tmp_path / "text.docx", f"<w:p>{run_of('Start ')}{content}{run_of(' end')}</w:p>"
-    )
-    kept = text(read_docx(pandoc, document))
-    assert [part for part in shown if part in kept] == shown
-
-
 @bug(12221)
 @pytest.mark.parametrize(
     "lead",

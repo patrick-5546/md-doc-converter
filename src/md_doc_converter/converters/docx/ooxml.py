@@ -726,8 +726,8 @@ def turn_off_numbering(paragraph: ET.Element) -> None:
     properties.insert(1 if properties.find(WORD + "pStyle") is not None else 0, numbering)
 
 
-# The containers whose content takes their place. Pandoc drops the text in a w:dir or w:bdo
-# (https://github.com/jgm/pandoc/issues/12157), whose direction Markdown cannot show.
+# The containers whose content takes their place, for the steps that look at a paragraph's own
+# runs. Markdown cannot show the direction of a w:dir or w:bdo.
 _UNWRAPPED = frozenset(WORD + name for name in ("ins", "moveTo", "sdt", "customXml", "dir", "bdo"))
 
 

@@ -5431,9 +5431,13 @@ def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Convert
     for tag in ("dir", "bdo"):
         ET.SubElement(directions, W + tag, {W + "val": "ltr"}).append(_ooxml.word_run(f"in {tag} "))
     directions.append(_ooxml.word_run("end."))
+    code = paragraph_of(code_run("a"), _ooxml.word_run(" "))
+    ET.SubElement(code, W + "dir", {W + "val": "ltr"}).append(code_run("b"))
+    code.append(_ooxml.word_run(" c"))
     result, _report, warnings = convert.reported(
         [
             directions,
+            code,
             paragraph_of(
                 _ooxml.word_run("Read "), ruby("漢字", "かんじ"), _ooxml.word_run(" aloud.")
             ),
@@ -5446,6 +5450,7 @@ def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Convert
     )
     assert result == (
         "Start in dir in bdo end.\n\n"
+        "`a` `b` c\n\n"
         "Read <ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby> aloud.\n\n"
         "```text\nx = 字(じ);\n```\n\n"
         "| Term | Reading |\n| --- | --- |\n"
