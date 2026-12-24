@@ -19,6 +19,7 @@ from md_doc_converter import executables
 from md_doc_converter.console import active
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx.models import ConversionError
+from md_doc_converter.markdown.headings import HeadingError, tell_identifiers_apart
 from md_doc_converter.markdown.syntax import VOID_TAGS
 from md_doc_converter.pandoc import (
     JSONValue,
@@ -184,12 +185,17 @@ def run_command(
 
 
 def markdown_ast(markdown: str, pandoc: str, description: str) -> ParsedMarkdown:
+    """*markdown* as Pandoc reads it, with the heading IDs that GitHub gives it."""
     payload = run_command(
         [pandoc, f"--from={DOCX_READER}", "--to=json"], description, input_text=markdown
     )
     try:
-        return ParsedMarkdown(markdown, DOCX_READER, decode_document(payload, pandoc=pandoc))
-    except PandocError as error:
+        parsed = ParsedMarkdown(markdown, DOCX_READER, decode_document(payload, pandoc=pandoc))
+        tell_identifiers_apart(
+            parsed.blocks, reader=DOCX_READER, api=parsed.ast["pandoc-api-version"], pandoc=pandoc
+        )
+        return parsed
+    except (PandocError, HeadingError) as error:
         raise ConversionError(f"{description}: {error}") from error
 
 
@@ -401,20 +407,36 @@ def _has_line_break(value: JSONValue) -> bool:
 
 
 def pandoc_html(markdown: str, pandoc: str) -> ET.Element:
-    return parse_html(
-        run_command(
-            [
-                pandoc,
-                f"--from={DOCX_READER}",
-                "--to=html5",
-                "--wrap=none",
-                # Equations stay TeX: the checks need none of them, and Pandoc cannot read back
-                # all the TeX it writes from Word, such as \textit{\textbf{x}}.
-                "--math-method=mathjax",
-            ],
-            "Markdown integrity parsing",
-            input_text=markdown,
+    """*markdown* as Pandoc's HTML, with the heading IDs that GitHub gives it."""
+
+    def html_of(text: str, reader: str) -> ET.Element:
+        return parse_html(
+            run_command(
+                [
+                    pandoc,
+                    f"--from={reader}",
+                    "--to=html5",
+                    "--wrap=none",
+                    # Equations stay TeX: the checks need none of them, and Pandoc cannot read back
+                    # all the TeX it writes from Word, such as \textit{\textbf{x}}.
+                    "--math-method=mathjax",
+                ],
+                "Markdown integrity parsing",
+                input_text=text,
+            )
         )
+
+    root = html_of(markdown, DOCX_READER)
+    identifiers = [
+        node.get("id")
+        for node in root.iter()
+        if isinstance(node.tag, str) and re.fullmatch(r"h[1-6]", node.tag)
+    ]
+    if len(set(identifiers)) == len(identifiers):
+        return root
+    # Only the tree can be given other IDs; most pages do not need it.
+    return html_of(
+        json.dumps(markdown_ast(markdown, pandoc, "Markdown integrity parsing").ast), "json"
     )
 
 

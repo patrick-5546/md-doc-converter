@@ -14,8 +14,7 @@ from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.markdown.headings import (
     Heading,
     collect_headings,
-    combined_identifiers,
-    header_blocks,
+    tell_identifiers_apart,
 )
 from md_doc_converter.markdown.syntax import EMPTY_COMMENT
 from md_doc_converter.pandoc import JSONValue
@@ -263,20 +262,15 @@ class MarkdownDocument:
             parsed = _pandoc.parse_markdown(
                 markdown, reader=READER, pandoc=pandoc, description="preparing Markdown"
             )
-            headers = header_blocks(parsed.blocks)
+            tell_identifiers_apart(
+                parsed.blocks, reader=READER, api=parsed.ast["pandoc-api-version"], pandoc=pandoc
+            )
         except _pandoc.PandocError as error:
             raise MarkdownError(str(error)) from error
         # The path that the page writes for each local image, by the absolute one that rendering
         # gives it.
         self.image_paths: dict[str, str] = {}
         self.ast = parsed.ast
-        # Pandoc can give two headings one identifier, as in A, A and A-1.
-        if len({header.identifier for header in headers}) < len(headers):
-            identifiers = combined_identifiers(
-                [headers], reader=READER, api=self.ast["pandoc-api-version"], pandoc=pandoc
-            )
-            for header, identifier in zip(headers, identifiers, strict=True):
-                header.set_identifier(identifier)
 
     @property
     def headings(self) -> list[Heading]:

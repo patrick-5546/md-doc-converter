@@ -1591,6 +1591,21 @@ def test_links_to_repeated_headings_use_their_final_ids(convert: Converter, tmp_
     assert "[First target](#2-same--detail)" in result
 
 
+def test_links_tell_a_numbered_heading_from_a_repeated_one_as_github_does(
+    convert: Converter,
+) -> None:
+    # GitHub's ID for the second heading is the one that the third would have alone.
+    titles = ["Step", "Step", "Step 1", "Step"]
+    result, _report, warnings = convert.reported(
+        [
+            *(bookmark(f"_{index}", title, "Heading1") for index, title in enumerate(titles)),
+            *(hyperlink(f"To {index}", anchor=f"_{index}") for index in range(len(titles))),
+        ]
+    )
+    assert "[To 0](#step)\n\n[To 1](#step-1)\n\n[To 2](#step-1-1)\n\n[To 3](#step-2)" in result
+    assert "Duplicate anchors" not in warnings
+
+
 def test_links_that_only_work_on_github_are_counted_and_stay_as_github_needs_them(
     convert: Converter,
 ) -> None:
