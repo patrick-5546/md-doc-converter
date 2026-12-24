@@ -587,15 +587,15 @@ def keep_heading_note_breaks(blocks: list[JSONValue]) -> None:
             value[:] = result
 
 
-def escape_tildes(blocks: list[JSONValue]) -> int:
-    """Escape the typed tildes that GitHub could read as strikethrough; return how many runs.
+def plain_tildes(blocks: list[JSONValue]) -> int:
+    """Leave the single tildes that GitHub shows as they are, as in ~5 ms, unescaped; return how
+    many.
 
-    Pandoc's GFM writer escapes only the first of two in a row
-    (https://github.com/jgm/pandoc/issues/12159), and GitHub reads single ones too. A single one
-    stays as typed, as in ~5 ms, unless GitHub would strike through text between two of them.
-    In struck text it is always escaped: GitHub does not strike through ~~old ~5 ms~~.
+    Pandoc's GFM writer escapes every tilde. A single one needs it only where GitHub would strike
+    through text between two of them, and in struck text: GitHub does not strike through
+    ~~old ~5 ms~~.
     """
-    single = {
+    escaped = {
         id(found)
         for element in _tree.walk(blocks)
         if element["t"] == "Strikeout"
@@ -607,12 +607,12 @@ def escape_tildes(blocks: list[JSONValue]) -> int:
 
     def inline(element: Element) -> list[Element]:
         nonlocal count
-        if element["t"] != "Str":
+        if element["t"] != "Str" or id(element) in escaped:
             return [element]
-        pieces = re.split("(~+)" if id(element) in single else "(~~+)", _tree.text(element["c"]))
+        pieces = re.split(r"(?<!~)(~)(?!~)", _tree.text(element["c"]))
         count += len(pieces) // 2
         return [
-            _tree.raw_inline("gfm", r"\~" * len(piece)) if index % 2 else _tree.string(piece)
+            _tree.raw_inline("gfm", piece) if index % 2 else _tree.string(piece)
             for index, piece in enumerate(pieces)
             if piece
         ]
@@ -770,7 +770,9 @@ def verify_emphasis(blocks: list[JSONValue], pandoc: str, api: JSONValue) -> Non
         return
     read = decode_document(
         _reference.run_command(
-            [pandoc, "--from=gfm-emoji", "--to=json"], "Checking emphasis", input_text=written
+            [pandoc, f"--from={_reference.DOCX_READER}", "--to=json"],
+            "Checking emphasis",
+            input_text=written,
         ),
         pandoc=pandoc,
     )

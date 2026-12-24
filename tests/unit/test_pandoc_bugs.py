@@ -271,7 +271,7 @@ RUBY = (
 )
 
 
-@bug(12157)
+@bug(12157, fixed=True)
 @pytest.mark.parametrize(
     ("content", "shown"),
     [
@@ -316,17 +316,7 @@ def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> Non
     assert found(read(pandoc, gfm(pandoc, heading)), "Note") == [note]
 
 
-@bug(12159)
-@pytest.mark.parametrize("typed", ["~~old~~", "~old~"])
-def test_gfm_writer_escapes_the_tildes_that_github_reads_as_strikethrough(
-    pandoc: str, typed: str
-) -> None:
-    """transforms.escape_tildes works around this."""
-    written = gfm(pandoc, paragraph(string("a"), SPACE, string(typed), SPACE, string("b")))
-    assert re.findall(r"\\?~", written) == ["\\~"] * typed.count("~")
-
-
-@bug(12166)
+@bug(12166, fixed=True)
 @pytest.mark.parametrize(
     "header", [pytest.param(False, id="body"), pytest.param(True, id="header")]
 )
@@ -346,7 +336,7 @@ def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
     assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
 
 
-@bug(12167)
+@bug(12167, fixed=True)
 def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
     """assets/style-overrides.css works around this, setting back the orphans and widows that
     these styles set; md-to-html's other styles outweigh the rest of them."""

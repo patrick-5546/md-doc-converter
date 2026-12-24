@@ -62,7 +62,7 @@ def test_tildes_that_github_reads_as_strikethrough_are_escaped(
     typed: str, written: str, pandoc: str
 ) -> None:
     blocks, api = read(typed, pandoc, "gfm")
-    _transforms.escape_tildes(blocks)
+    _transforms.plain_tildes(blocks)
     assert gfm(blocks, api, pandoc) == written + "\n"
 
 
@@ -78,8 +78,9 @@ def test_tildes_that_github_reads_as_strikethrough_are_escaped(
     ],
 )
 def test_tildes_that_github_shows_stay_as_typed(typed: str, pandoc: str) -> None:
-    blocks, _api = read(typed, pandoc, "gfm")
-    assert _transforms.escape_tildes(blocks) == 0
+    blocks, api = read(typed, pandoc, "gfm")
+    _transforms.plain_tildes(blocks)
+    assert gfm(blocks, api, pandoc) == typed + "\n"
 
 
 @pytest.mark.parametrize(
@@ -92,11 +93,11 @@ def test_tildes_that_github_shows_stay_as_typed(typed: str, pandoc: str) -> None
         pytest.param("a <strong>b</strong> c", "a **b** c", id="between-spaces"),
         pytest.param("in<em>tra</em>word", "in*tra*word", id="intraword"),
         pytest.param("<strong>Note:</strong> next", "**Note:** next", id="punctuation-then-space"),
-        # GitHub skips the tildes beside a delimiter.
-        pytest.param("<strong>Note:</strong>~5", "<strong>Note:</strong>~5", id="then-tilde"),
-        pytest.param("5~<em>(a)</em>", "5~<em>(a)</em>", id="after-tilde"),
-        pytest.param("<strong>~ 5</strong>", "<strong>~ 5</strong>", id="tilde-then-space"),
-        pytest.param("<strong>Note:</strong>~ 5", "**Note:**~ 5", id="tilde-outside-then-space"),
+        # GitHub skips the tildes beside a delimiter, whose escapes plain_tildes removes later.
+        pytest.param("<strong>Note:</strong>~5", r"<strong>Note:</strong>\~5", id="then-tilde"),
+        pytest.param("5~<em>(a)</em>", r"5\~<em>(a)</em>", id="after-tilde"),
+        pytest.param("<strong>~ 5</strong>", r"<strong>\~ 5</strong>", id="tilde-then-space"),
+        pytest.param("<strong>Note:</strong>~ 5", r"**Note:**\~ 5", id="tilde-outside-then-space"),
         pytest.param(
             "<strong>Note:</strong><del>5</del>",
             "<strong>Note:</strong>~~5~~",

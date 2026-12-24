@@ -4948,13 +4948,17 @@ def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
     convert: Converter,
 ) -> None:
     run = _ooxml.word_run
-    result, report, _warnings = convert.reported(
+    result, _stats = convert(
         [
             paragraph("Set ~mode~", "Heading1"),
             paragraph("Use ~~old~~ here."),
             paragraph_of(formatted(run("Range:"), "u", "single"), run(" 1~5 or 6~10")),
             paragraph_of(formatted(run("old ~5 ms"), "strike"), run(" new")),
+            paragraph_of(formatted(run("~5 ms"), "strike"), run(" new")),
             paragraph("Takes ~5 ms (~10 ms on battery)."),
+            paragraph_of(
+                formatted(run("Note:"), "b"), run(" see https://example.test/~user for more.")
+            ),
             table(
                 row(cell("From"), cell("To"), header=True),
                 row(cell("~5"), cell("6~")),
@@ -4968,10 +4972,11 @@ def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
         "Use \\~\\~old\\~\\~ here.\n\n"
         "<u>Range:</u> 1\\~5 or 6\\~10\n\n"
         "~~old \\~5 ms~~ new\n\n"
+        "~~\\~5 ms~~ new\n\n"
         "Takes ~5 ms (~10 ms on battery).\n\n"
+        "**Note:** see <https://example.test/~user> for more.\n\n"
         "| From | To |\n| --- | --- |\n| ~5 | 6~ |\n| a\\~b\\~c | \\~\\~old\\~\\~ |\n"
     )
-    assert report.records["cleanup"].applied["tilde run(s) escaped"] == 11
 
 
 def test_urls_as_link_text_stay_one_link(convert: Converter, pandoc: str) -> None:

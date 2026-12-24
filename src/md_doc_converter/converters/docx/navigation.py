@@ -297,9 +297,9 @@ def rewrite_references(
         _transforms.escape_rules_and_underlines(blocks)
         _transforms.short_rules(blocks)
         _transforms.keep_heading_note_breaks(blocks)
-        escaped = _transforms.escape_tildes(blocks)
+        plain = _transforms.plain_tildes(blocks)
         if report is not None:
-            report.applied("cleanup", "tilde run(s) escaped", escaped)
+            report.applied("cleanup", "unneeded escape(s) removed", plain)
     result = _reference.run_command(
         [
             pandoc,
