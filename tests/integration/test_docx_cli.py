@@ -42,7 +42,8 @@ def test_options_default_to_one_unqualified_page_beside_the_input() -> None:
     args = _cli.parse_args(["input.docx"])
     assert args.output is None
     assert not args.qualify_duplicate_headings
-    assert args.math == "github"
+    assert args.target == "github"
+    assert args.math is None
     assert _cli.parse_args(["input.docx", "--math", "dollars"]).math == "dollars"
 
 

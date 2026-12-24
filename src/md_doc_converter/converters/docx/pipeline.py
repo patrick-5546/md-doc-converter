@@ -126,6 +126,7 @@ def _convert_in_work(
     dry_run: bool,
     report: TransformReport,
     math: _tree.MathSyntax = "github",
+    target: _navigation.Target = "github",
 ) -> dict[str, int]:
     changes: list[HeadingChange] = []
     stager: _media.ImageStager | None = None
@@ -179,7 +180,10 @@ def _convert_in_work(
             )
             for reason, detail in issues:
                 report.skipped("checks", reason, detail)
-            _navigation.report_azure_devops_links(markdown, page, report)
+            _navigation.report_azure_devops_links(markdown, page, report, target=target)
+            if target == "azure-devops":
+                # Last, since the checks, md-to-html and md-to-pdf follow GitHub's IDs.
+                markdown = _navigation.link_for_azure_devops(markdown, page)
             report.complete("checks")
         stats.update(
             {
@@ -233,11 +237,13 @@ def convert_docx(
     replace_generated: bool = False,
     keep_intermediates: Path | None = None,
     report: TransformReport | None = None,
-    math: _tree.MathSyntax = "github",
+    math: _tree.MathSyntax | None = None,
+    target: _navigation.Target = "github",
 ) -> dict[str, int]:
     """Convert *input_path*; *report* records which layers were applied and why others were not,
     and how long the conversion took."""
     report = TransformReport() if report is None else report
+    math = math or ("dollars" if target == "azure-devops" else "github")
     with _timings.timing(report.timings):
         paths = _publication.validate_paths(
             input_path,
@@ -254,6 +260,7 @@ def convert_docx(
                 dry_run=dry_run,
                 report=report,
                 math=math,
+                target=target,
             )
         with tempfile.TemporaryDirectory(
             prefix="docx-to-md-", dir=_scratch_parent(paths)
@@ -276,4 +283,5 @@ def convert_docx(
                 dry_run=dry_run,
                 report=report,
                 math=math,
+                target=target,
             )

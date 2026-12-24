@@ -1611,6 +1611,37 @@ def test_links_that_only_work_on_github_are_counted_and_stay_as_github_needs_the
     assert warnings.count("docx-to-md: warning: Link '") == 3
 
 
+@pytest.mark.parametrize(
+    ("math", "written"),
+    [pytest.param(None, "$x$", id="default"), pytest.param("github", "$`x`$", id="chosen")],
+)
+def test_a_document_for_azure_devops_wiki_has_its_links_and_equations(
+    math: Literal["github", "dollars"] | None, written: str, source: Path
+) -> None:
+    equation = paragraph("Set ")
+    formula = ET.SubElement(equation, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "x"
+    write_docx(
+        source,
+        [
+            bookmark("_New", "What\u2019s new?", "Heading1"),
+            hyperlink("News", anchor="_New"),
+            table(
+                row(cell("Links", colspan=2), header=True),
+                row(cell(hyperlink("In a table", anchor="_New")), cell("a")),
+            ),
+            equation,
+        ],
+    )
+    report = _diagnostics.TransformReport()
+    _pipeline.convert_docx(source, math=math, target="azure-devops", report=report)
+    page = source.with_suffix(".md").read_text(encoding="utf-8")
+    assert "[News](#what%E2%80%99s-new%3F)\n" in page
+    assert '<a href="#what%E2%80%99s-new%3F">In a table</a>' in page
+    assert f"Set {written}\n" in page
+    assert not any("Azure DevOps" in finding for finding in report.findings)
+
+
 def test_markdown_caption_does_not_change_word_section_mapping(
     convert: Converter, pandoc: str
 ) -> None:
@@ -4337,6 +4368,7 @@ def test_tmpdir_inside_images_is_not_used_as_scratch(
         dry_run: bool,
         report: _diagnostics.TransformReport,
         math: Literal["github", "dollars"],
+        target: Literal["github", "azure-devops"],
     ) -> dict[str, int]:
         assert not work.is_relative_to(images)
         return original(
@@ -4346,6 +4378,7 @@ def test_tmpdir_inside_images_is_not_used_as_scratch(
             dry_run=dry_run,
             report=report,
             math=math,
+            target=target,
         )
 
     monkeypatch.setattr(tempfile, "tempdir", str(images))

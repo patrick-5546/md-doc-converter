@@ -62,10 +62,16 @@ def transform_outside_inline_code(text: str, transform: Callable[[str], str]) ->
     return "".join(parts)
 
 
-def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
+def transform_outside_code(
+    text: str,
+    transform: Callable[[str], str],
+    *,
+    transform_html: Callable[[str], str] | None = None,
+) -> str:
     """Apply *transform* to the Markdown of *text* outside code and raw HTML: to the prose of each
-    block, outside its inline code spans, which end with the block."""
-    prose, starts, _tables = _scan(text)
+    block, outside its inline code spans, which end with the block. Apply
+    *transform_html*, if given, to each line of HTML such as a <table>'s."""
+    prose, starts, _tables, html = _scan(text)
     parts: list[str] = []
     block: list[str] = []
     for index, line in enumerate(text.splitlines(keepends=True)):
@@ -74,6 +80,8 @@ def transform_outside_code(text: str, transform: Callable[[str], str]) -> str:
             block.clear()
         if index in prose:
             block.append(line)
+        elif transform_html is not None and index in html:
+            parts.append(transform_html(line))
         else:
             parts.append(line)
     if block:
@@ -184,10 +192,11 @@ def markdown_prose_lines(markdown: str) -> set[int]:
     return _scan(markdown)[0]
 
 
-def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
+def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str], set[int]]:
     """markdown_prose_lines(markdown); those of its lines that start a block, rather than go on
-    with a paragraph; and those of them that are the first row of a pipe table right after a
-    paragraph's text, each with what starts a line in the containers that hold the table.
+    with a paragraph; those of them that are the first row of a pipe table right after a
+    paragraph's text, each with what starts a line in the containers that hold the table; and the
+    lines of raw HTML that goes on to a blank line.
 
     Each line is read as in CommonMark's parsing strategy
     (https://spec.commonmark.org/0.31.2/#phase-1-block-structure): it goes on with the containers
@@ -196,6 +205,7 @@ def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
     prose: set[int] = set()
     starts: set[int] = set()
     tables: dict[int, str] = {}
+    html: set[int] = set()
     containers: list[int] = []  # The open ones, outermost first, as _container gives them.
     literal: re.Pattern[str] | None = None  # What ends the open code block or raw HTML.
     paragraph = ""  # The last line's text, if it is a paragraph's, which the next can go on with.
@@ -216,6 +226,8 @@ def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
         if literal is not None and held == len(containers):
             if literal.search(rest):
                 literal = None
+            elif literal is _BLANK_LINE:
+                html.add(index)
             continue
         literal = None
         before, paragraph = paragraph, ""
@@ -235,6 +247,8 @@ def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
         inside = held == len(containers)
         end = None if indented else _literal_end(text, follows_text=bool(before) and inside)
         if end is not None:
+            if end is _BLANK_LINE:
+                html.add(index)
             del containers[held:]
             # Raw HTML can end on the line that opens it.
             literal = None if text.startswith("<") and end.search(text) else end
@@ -259,7 +273,7 @@ def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str]]:
                 tables[index - 1] = "".join(" " * width or "> " for width in containers)
         if not (alone or underline or table):
             paragraph = text
-    return prose, starts, tables
+    return prose, starts, tables, html
 
 
 def _whitespace(character: str | None) -> bool:
