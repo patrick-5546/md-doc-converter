@@ -3,6 +3,19 @@
 import html
 import re
 import unicodedata
+from typing import Self
+from urllib.parse import quote
+
+
+class LinkedText(str):  # noqa: FURB189 - it stands for its text wherever a cell's text does
+    """The text of a cell that links to the URL *address*."""
+
+    address: str
+
+    def __new__(cls, text: str, address: str) -> Self:
+        linked = super().__new__(cls, text)
+        linked.address = address
+        return linked
 
 
 def _letter_or_digit(character: str) -> bool:
@@ -36,6 +49,37 @@ def literal_cell(text: str) -> str:
     return text.replace("\n", "<br>")
 
 
+def _link(text: str, address: str) -> str:
+    """A link in a cell from *text*, which is escaped, to *address*."""
+    # What a URL cannot hold, such as a space or a pipe, is percent-encoded. A parenthesis could
+    # end the address, and two $ in a table are math to Pandoc's Markdown reader.
+    address = quote(address, safe="/:?#[]@!$&'()*+,;=%").replace("&", "&amp;")
+    return f"[{text}]({re.sub(r'[()$]', r'\\\g<0>', address)})"
+
+
+# A web address in an escaped cell, without the punctuation that ends a sentence. After an _ or
+# a !, it stays escaped, since a link would end emphasis or be an image there.
+_ADDRESS = re.compile(r"(?<![_!])https?://(?:\\\S|[^\\\s<])*(?:\\\S|[^\\\s<.,:!?])", re.IGNORECASE)
+
+
+def _as_typed(address: re.Match[str]) -> str:
+    """An escaped *address* so that it shows as typed. GitHub makes a link of it and shows any
+    escape in it, but the renderer makes none and reads any markup in it. So an address that
+    needs an escape, other than a pipe's, which the table takes away, is written as a link."""
+    escaped = address[0]
+    if re.search(r"\\[^|]|&(?!amp;)|&amp;#?\w+;", escaped):
+        return _link(escaped, html.unescape(re.sub(r"\\(.)", r"\1", escaped)))
+    return escaped.replace("&amp;", "&")
+
+
+def _cell(text: str) -> str:
+    """*text* as the Markdown of a cell: literal, and a link if it is LinkedText."""
+    literal = literal_cell(text)
+    if literal and isinstance(text, LinkedText):
+        return _link(literal, text.address)
+    return _ADDRESS.sub(_as_typed, literal)
+
+
 def table_row(cells: list[str]) -> str:
     """Render escaped cells with one space on either side of nonempty values."""
     return "|" + "|".join(f" {cell} " if cell else " " for cell in cells) + "|"
@@ -63,15 +107,17 @@ def table_page(rows: list[list[str]], *, title: str, source: str, command: str) 
     ValueError, naming the row by its number, rather than losing cells.
     """
     header, *data = rows
+    # A # at the end, after a space, would close the heading.
+    heading = re.sub(r"(?<!\S)#+$", r"\\\g<0>", literal_cell(title))
     lines = [
-        f"# {literal_cell(title)}",
+        f"# {heading}",
         "",
         (
             f"> Generated from {literal_cell(source)} using md-doc-converter ({command}) "
             "— do not manually modify"
         ),
         "",
-        table_row([literal_cell(cell) for cell in header]),
+        table_row([_cell(cell) for cell in header]),
         table_row(["---"] * len(header)),
     ]
     for number, row in enumerate(data, 2):
@@ -81,5 +127,5 @@ def table_page(rows: list[list[str]], *, title: str, source: str, command: str) 
                 "refusing to discard data"
             )
         cells = row + [""] * (len(header) - len(row))
-        lines.append(table_row([literal_cell(cell) for cell in cells]))
+        lines.append(table_row([_cell(cell) for cell in cells]))
     return "\n".join(lines) + "\n"

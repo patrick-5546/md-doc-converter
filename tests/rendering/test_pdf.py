@@ -252,3 +252,18 @@ def test_emphasis_within_emphasis_prints_in_italic(tmp_path: Path) -> None:
     )
     italic = " ".join("".join(node.itertext()) for node in root.iter("i")).split()
     assert italic == ["outer", "inner", "outer"]
+
+
+def test_one_line_is_drawn_above_the_footnotes(tmp_path: Path) -> None:
+    # As on GitHub; Pandoc's <hr> there would add a second.
+    source = tmp_path / "note.md"
+    source.write_text("Hold the reset.[^1]\n\n[^1]: For two cycles.\n", encoding="utf-8")
+    run(*CLI, "md-to-pdf", source, cwd=tmp_path)
+    drawing = run("pdftocairo", "-svg", source.with_suffix(".pdf"), "-")
+    # The rectangles, by three of their corners. The page's background is one too.
+    corners = re.findall(r' d="M ([\d.]+) ([\d.]+) L ([\d.]+) [\d.]+ L [\d.]+ ([\d.]+) L ', drawing)
+    sizes = [
+        (float(right) - float(left), float(bottom) - float(top))
+        for left, top, right, bottom in corners
+    ]
+    assert len([height for width, height in sizes if width > 6 * INCH and height < 5]) == 1

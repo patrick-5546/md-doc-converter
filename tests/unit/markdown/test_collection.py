@@ -217,10 +217,10 @@ def test_links_lead_only_into_the_input_folder_in_a_repository_or_not(
 
 
 @pytest.mark.parametrize(
-    ("git", "images", "link"),
+    ("git", "images", "design"),
     [
-        pytest.param(True, ["Y2hhcnQ="], "#design", id="in-a-repository"),
-        pytest.param(False, [], "/docs/Team/Design.md", id="outside-git"),
+        pytest.param(True, ["Y2hhcnQ="], "[Design](#design)", id="in-a-repository"),
+        pytest.param(False, [], "Design", id="outside-git"),
     ],
 )
 def test_paths_that_start_with_a_slash_are_read_from_the_repository_root(
@@ -229,7 +229,7 @@ def test_paths_that_start_with_a_slash_are_read_from_the_repository_root(
     capsys: pytest.CaptureFixture[str],
     git: bool,
     images: list[str],
-    link: str,
+    design: str,
 ) -> None:
     project = tmp_path / "project"
     write_tree(
@@ -249,7 +249,7 @@ def test_paths_that_start_with_a_slash_are_read_from_the_repository_root(
     prepared = preprocess.prepare_markdown(project / "docs")
 
     assert list(prepared.images.values()) == images
-    assert f"[Design]({link})" in documents.markdown(pandoc, prepared.document)
+    assert documents.markdown(pandoc, prepared.document).endswith(f"\n\n{design}\n")
     # Outside Git, the path is read from the computer's root, which has no such image.
     assert ("missing image '/.attachments/chart.png'" in capsys.readouterr().err) is not git
 
@@ -302,11 +302,12 @@ if sys.platform == "linux":
 
         result = preprocess.collect_directory(docs, defaultdict(Counter))
 
-        assert f"[B]({url_path(str(docs / 'B.MD'))})" in documents.markdown(pandoc, result)
+        assert "# A\n\nB\n" in documents.markdown(pandoc, result)
         assert capsys.readouterr().err.splitlines() == [
             (
-                "md-doc-converter: warning: unresolved cross-file link to "
-                f"'{url_path(str(docs / 'B.MD'))}' (target not found among collected files)"
+                f"md-doc-converter: warning: {docs / 'a.md'}: unresolved cross-file link to "
+                f"'{url_path(str(docs / 'B.MD'))}' (target not found among collected files); "
+                "kept as plain text"
             )
         ]
 

@@ -56,7 +56,7 @@ bookmark, and the figure's alt text is its caption's title.
 
 - Word's heading levels 1 to 6 stay headings; levels 7 to 9 become paragraphs
   (reported).
-- Word's heading numbers, such as 2.1, are not kept.
+- Word's heading numbers, such as 2.1, are not kept (reported).
 - A paragraph in Word's Title style before the first heading becomes the only
   `#` heading, and every other heading moves down a level. A Heading 6 then
   becomes a paragraph (reported).

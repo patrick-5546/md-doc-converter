@@ -78,6 +78,42 @@ def _local_file(path: str, source_dir: Path, repository: Path | None) -> Path:
     return Path(file_paths.file_path(rooted))
 
 
+def _warn_local_link(target: str, source_path: str | None) -> None:
+    active().warning(
+        f"link to local file '{target}' (not in the output); kept as plain text",
+        kind="link to a local file; kept as plain text",
+        where=_where(source_path),
+    )
+
+
+def drop_local_links(
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
+) -> None:
+    """Keep only the text of each link to a local file, by path or file: URL, which the output's
+    readers do not have, and name each target once. Links to .md files are left to
+    drop_crossfile_md_links and _file_link_resolver, which know the pages in the output.
+    """
+    warned: set[str] = set()
+
+    def _drop(target: str, image: bool) -> str:
+        url = urlsplit(target)
+        # The drive of a Windows path, such as C:/data/map.xlsx, reads as a scheme.
+        named_locally = url.scheme == "file" or len(url.scheme) < 2
+        local = named_locally and not url.netloc and (url.path or url.query)
+        if image or not local or (not url.scheme and url.path.lower().endswith(".md")):
+            return target
+        if target not in warned:
+            warned.add(target)
+            _warn_local_link(target, source_path)
+        return ""
+
+    document.transform_targets(_drop)
+
+
 def resolve_relative_paths(
     document: MarkdownDocument,
     source_path: str | None,
@@ -347,49 +383,48 @@ def warn_undefined_references(text: str, source_path: str | None, stats: Counter
     return text
 
 
-def warn_crossfile_md_links(
+def drop_crossfile_md_links(
     document: MarkdownDocument,
     source_path: str | None,
     stats: Counter[str],
     *,
     repository: Path | None,
 ) -> None:
-    """Warn, once for each target, about the links to .md files, which only rendering a folder
-    turns into heading links: a link to a missing file is broken, and one to an existing file
-    stays a link to the file. On Windows, a file on a share other than the input's is not
-    looked at, as a URL is not."""
+    """Keep only the text of the links to .md files, which only rendering a folder turns into
+    heading links, and name each target once; one to a missing file is broken. On Windows, a file
+    on a share other than the input's is not looked at, as a URL is not."""
     if source_path is None:
         return
 
     source_dir = Path(source_path).parent
     warned: set[str] = set()
 
-    def _check(target: str, image: bool) -> str:
+    def _drop(target: str, image: bool) -> str:
         url = urlsplit(target)
         if image or url.scheme or url.netloc or not url.path.lower().endswith(".md"):
             return target
+        if target in warned:
+            return ""
+        warned.add(target)
         linked = _local_file(url.path, source_dir, repository)
         if file_paths.elsewhere(str(linked), source_path):
-            return target
-        if target in warned:
-            return target
-        warned.add(target)
-        if linked.is_file():
+            _warn_local_link(target, source_path)
+        elif linked.is_file():
             active().warning(
-                f"cross-file link to '{target}' will not resolve in single-file output; "
+                f"cross-file link to '{target}' is plain text in single-file output; "
                 "render the containing folder instead",
                 kind="cross-file link in single-file output",
                 where=_where(source_path),
             )
         else:
             active().warning(
-                f"broken cross-file link to '{target}' (target file not found)",
+                f"broken cross-file link to '{target}' (target file not found); kept as plain text",
                 kind="broken cross-file link (target file not found)",
                 where=_where(source_path),
             )
-        return target
+        return ""
 
-    document.transform_targets(_check)
+    document.transform_targets(_drop)
 
 
 @dataclass(frozen=True)
@@ -420,6 +455,7 @@ TARGET_TRANSFORMS = [
     remove_html_comments,
     read_html_math,
     warn_broken_images,
+    drop_local_links,
     resolve_relative_paths,
     warn_missing_anchors,
 ]
@@ -446,8 +482,8 @@ def _prepare_document(
         text = transform(text, source_path, stats[transform.__name__])
     document = MarkdownDocument(text)
     if single_file:
-        warn_crossfile_md_links(
-            document, source_path, stats["warn_crossfile_md_links"], repository=repository
+        drop_crossfile_md_links(
+            document, source_path, stats["drop_crossfile_md_links"], repository=repository
         )
     for target_transform in TARGET_TRANSFORMS:
         target_transform(
@@ -694,7 +730,7 @@ def collect_directory(
             if image:
                 return target
             if not target.startswith("#"):
-                return resolve_file(target)
+                return resolve_file(target, item.path)
             combined_anchor = anchors.get(unquote(target[1:]))
             return f"#{quote(combined_anchor, safe='')}" if combined_anchor is not None else target
 
@@ -723,8 +759,9 @@ def _blocks(document: MarkdownDocument) -> list[_pandoc.JSONValue]:
 def _file_link_resolver(
     file_slug_map: dict[str, str],
     file_anchor_map: dict[str, dict[str, str]],
-) -> Callable[[str], str]:
-    """Build a target mapper from collected ``.md`` paths to internal heading links.
+) -> Callable[[str, str], str]:
+    """Build a target mapper from collected ``.md`` paths to internal heading links, which also
+    takes the page that holds the link.
 
     When multiple files are combined into a single document, cross-file
     links (e.g. ``[text](./Other-File.md)`` or ``[text](./Other.md#section)``)
@@ -741,14 +778,14 @@ def _file_link_resolver(
 
     A ``.md`` link whose target file is not among the collected files, whose
     target has no headings, or whose ``#fragment`` does not match any heading or
-    other anchor in the collected target file is left unchanged and reported
-    once on stderr, so broken cross-file links surface without silently guessing
-    a destination. A link that spells the path of exactly one collected file in
-    another case leads to that file, as Azure DevOps finds it, and is reported,
-    since GitHub does not.
+    other anchor in the collected target file keeps only its text and is reported
+    once for each page, so broken cross-file links surface without silently
+    guessing a destination. A link that spells the path of exactly one collected
+    file in another case leads to that file, as Azure DevOps finds it, and is
+    reported, since GitHub does not.
 
     """
-    warned: set[str] = set()
+    warned: set[tuple[str, str]] = set()
     warned_case: set[str] = set()
     pages_without_case: dict[str, list[str]] = defaultdict(list)
     for page in file_anchor_map:
@@ -772,7 +809,18 @@ def _file_link_resolver(
             case _:
                 return normalized
 
-    def _replace(path: str) -> str:
+    def _unresolved(link: str, reason: str, page: str) -> str:
+        """No target for *link*, which is reported once for the *page* that holds it."""
+        if (page, link) not in warned:
+            warned.add((page, link))
+            active().warning(
+                f"unresolved cross-file link to '{link}' ({reason}); kept as plain text",
+                kind=_UNRESOLVED,
+                where=_where(page),
+            )
+        return ""
+
+    def _replace(path: str, page: str) -> str:
         url = urlsplit(path)
         file_path, fragment = url.path, url.fragment
 
@@ -780,50 +828,24 @@ def _file_link_resolver(
         if url.scheme or url.netloc or not file_path.lower().endswith(".md"):
             return path
         if url.query:
-            if path not in warned:
-                warned.add(path)
-                active().warning(
-                    f"unresolved cross-file link to '{path}' "
-                    "(query parameters cannot be represented by an internal heading link)",
-                    kind=_UNRESOLVED,
-                )
-            return path
+            reason = "query parameters cannot be represented by an internal heading link"
+            return _unresolved(path, reason, page)
 
         normalized = _page(os.path.normpath(file_paths.file_path(file_path)), file_path)
         if normalized not in file_anchor_map:
-            if normalized not in warned:
-                warned.add(normalized)
-                active().warning(
-                    f"unresolved cross-file link to '{file_path}' "
-                    "(target not found among collected files)",
-                    kind=_UNRESOLVED,
-                )
-            return path
+            return _unresolved(file_path, "target not found among collected files", page)
 
         if fragment:
             # Remap the author's file-local anchor to the combined-document slug.
             combined = file_anchor_map[normalized].get(unquote(fragment))
             if combined is None:
-                key = f"{normalized}#{fragment}"
-                if key not in warned:
-                    warned.add(key)
-                    active().warning(
-                        f"unresolved cross-file link to "
-                        f"'{file_path}#{fragment}' (heading or anchor not found in target file)",
-                        kind=_UNRESOLVED,
-                    )
-                return path
+                reason = "heading or anchor not found in target file"
+                return _unresolved(f"{file_path}#{fragment}", reason, page)
             return f"#{quote(combined, safe='')}"
         # Link to the file's first heading
         slug = file_slug_map.get(normalized)
         if slug is None:
-            if normalized not in warned:
-                warned.add(normalized)
-                active().warning(
-                    f"unresolved cross-file link to '{file_path}' (target file has no headings)",
-                    kind=_UNRESOLVED,
-                )
-            return path
+            return _unresolved(file_path, "target file has no headings", page)
         return f"#{quote(slug, safe='')}"
 
     return _replace

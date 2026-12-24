@@ -4,8 +4,8 @@ docs/excel-and-csv.md describes.
 openpyxl reads the workbook read-only with data_only=True, so a formula's cell holds the value
 that Excel saved with it, and only the cells that the workbook stores are read, less those that
 hold nothing. A worksheet's cells become the rows that csv.writer writes, so that excel-to-md's
-table is the one that csv-to-md writes from excel-to-csv's file; markdown/tables.py writes the
-page.
+table is, but for its links, the one that csv-to-md writes from excel-to-csv's file;
+markdown/tables.py writes the page.
 """
 
 import argparse
@@ -20,20 +20,22 @@ import unicodedata
 import warnings
 import zipfile
 import zlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
+from xml.etree import ElementTree as ET
 
 from md_doc_converter.console import Console, activated, active, plural
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
-from md_doc_converter.markdown.tables import table_page
+from md_doc_converter.markdown.tables import LinkedText, table_page
 
 if TYPE_CHECKING:
     from openpyxl.cell.cell import Cell, MergedCell
     from openpyxl.styles.cell_style import StyleArray
     from openpyxl.workbook.workbook import Workbook
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+    from openpyxl.worksheet.cell_range import CellRange
 
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
@@ -88,6 +90,8 @@ _EMPTY_CELL = re.compile(rb'<c r="[A-Z]{1,3}[0-9]{1,7}"(?:\s+[a-z]+="[^"<>]*")*\
 # as <c s="1" r="B2">.
 _UNREFERENCED_CELL = re.compile(rb'<c(?![\w:.-])(?! r=")')
 _WORKSHEET_PART = re.compile(r"xl/worksheets/[^/]+\.xml")
+# The addresses that a cell's link keeps in Markdown, unlike a file's or a javascript: one.
+_WEB_OR_MAIL = re.compile(r"(?:https?|mailto):", re.IGNORECASE)
 # The size of the pieces that a worksheet is read in to drop its empty cells.
 _PIECE = 1 << 20
 # The line that follows a worksheet's when Excel hides it; only the VBA editor shows a very
@@ -96,8 +100,9 @@ _HIDDEN = {"hidden": "Hidden in Excel", "veryHidden": "Very hidden in Excel"}
 
 
 class Worksheet(NamedTuple):
-    """A sheet's name, the text of its cells row by row, its state in Excel: visible, hidden,
-    or veryHidden; and whether it is a chart sheet, which has no cells."""
+    """A sheet's name, the text of its cells row by row, as LinkedText in a cell that links to a
+    web or mail address, its state in Excel: visible, hidden, or veryHidden; and whether it is a
+    chart sheet, which has no cells."""
 
     title: str
     rows: list[list[str]]
@@ -366,10 +371,52 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     columns = [column for _row, column in shown]
     # Found once: in the comprehension, they would be found again from every cell for each row.
     first, last = min(columns), max(columns)
+    top, bottom = min(rows), max(rows)
+    for linked, address in _links(sheet):
+        # A link can cover far more cells than hold text, even the whole worksheet.
+        for row in range(max(linked.min_row, top), min(linked.max_row, bottom) + 1):
+            for column in range(max(linked.min_col, first), min(linked.max_col, last) + 1):
+                if text := shown.get((row, column)):
+                    shown[row, column] = LinkedText(text, address)
     return [
         [shown.get((row, column), "") for column in range(first, last + 1)]
-        for row in range(min(rows), max(rows) + 1)
+        for row in range(top, bottom + 1)
     ]
+
+
+def _attributes(package: zipfile.ZipFile, part: str, name: str) -> Iterator[dict[str, str]]:
+    """The attributes of each element *name* in the XML *part* of *package*, both named without
+    their namespaces."""
+    with package.open(part) as stream:
+        for _event, element in ET.iterparse(stream):
+            if element.tag.rpartition("}")[2] == name:
+                yield {key.rpartition("}")[2]: value for key, value in element.items()}
+            element.clear()
+
+
+def _links(sheet: ReadOnlyWorksheet) -> Iterator[tuple[CellRange, str]]:
+    """The cells and the address of each of *sheet*'s links to a web or mail address, which
+    openpyxl does not read in a read-only worksheet."""
+    from openpyxl.packaging.relationship import get_rels_path
+    from openpyxl.worksheet.cell_range import CellRange
+
+    # openpyxl keeps these two outside its API.
+    package: zipfile.ZipFile | None = getattr(sheet.parent, "_archive", None)
+    part: str = getattr(sheet, "_worksheet_path", "")
+    relationships = get_rels_path(part)
+    if package is None or relationships not in package.namelist():
+        return
+    addresses = {
+        relationship["Id"]: relationship["Target"]
+        for relationship in _attributes(package, relationships, "Relationship")
+        if _WEB_OR_MAIL.match(relationship["Target"])
+    }
+    if not addresses:
+        return
+    for link in _attributes(package, part, "hyperlink"):
+        if address := addresses.get(link.get("id", "")):
+            fragment = link.get("location")
+            yield CellRange(link["ref"]), f"{address}#{fragment}" if fragment else address
 
 
 def _pieces(blocks: Iterable[bytes]) -> list[bytes]:

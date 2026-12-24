@@ -277,42 +277,115 @@ def test_structural_html_targets_are_rewritten_but_literal_code_is_not(
     assert '<a href="literal.md">literal</a>' in "".join(output.text)
 
 
-def test_missing_reference_targets_warn_without_guessing_or_losing_titles(
+def test_page_links_that_lead_to_no_heading_keep_only_their_text(
     tmp_path: Path, rendered: Render, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (tmp_path / "a.md").write_text(
-        "# A\n\n[missing][ref] [query][query] [remote][remote]\n\n"
+    links = (
+        "[missing][ref] [query][query] [absent](c.md) [empty](d.md) [remote][remote]\n\n"
         '[ref]: b.md#absent "Missing"\n'
         '[query]: b.md?version=1#b "Query"\n'
-        '[remote]: https://example.test/b.md#b "Remote"\n',
+        '[remote]: https://example.test/b.md#b "Remote"\n'
+    )
+    (tmp_path / "a.md").write_text(f"# A\n\n{links}\nAgain: [absent](c.md)\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text(f"# B\n\n{links}", encoding="utf-8")
+    (tmp_path / "d.md").write_text("No heading.\n", encoding="utf-8")
+    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
+    output = rendered(result)
+    assert output.links == [("https://example.test/b.md#b", "Remote", "remote")] * 2
+    assert "missing query absent empty remote" in "".join(output.text)
+    # Each page's are named once.
+    folder = url_path(str(tmp_path))
+    assert capsys.readouterr().err.splitlines() == [
+        (
+            f"md-doc-converter: warning: {tmp_path / page}: unresolved cross-file link to "
+            f"'{folder}/{target}' ({reason}); kept as plain text"
+        )
+        for page in ("a.md", "b.md")
+        for target, reason in (
+            ("b.md#absent", "heading or anchor not found in target file"),
+            (
+                "b.md?version=1#b",
+                "query parameters cannot be represented by an internal heading link",
+            ),
+            ("c.md", "target not found among collected files"),
+            ("d.md", "target file has no headings"),
+        )
+    ]
+
+
+@pytest.mark.parametrize("folder", [False, True], ids=["file", "folder"])
+def test_links_to_local_files_keep_only_their_text(
+    folder: bool,
+    tmp_path: Path,
+    convert: Convert,
+    rendered: Render,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    page = tmp_path / "docs" / "page.md"
+    page.parent.mkdir()
+    page.with_name("notes.txt").write_text("Notes", encoding="utf-8")
+    page.write_text(
+        "# Page\n\n"
+        'The [**map** of `CTRL`](../data/map.xlsx#A1 "Map"), [notes](notes.txt), '
+        "[again](notes.txt), [URL](file:///data/list.csv), [drive](C:/data/b.csv), "
+        "[query](?row=2), [nothing](), "
+        '<a href="/data/">the <b>data</b></a>.\n\n'
+        "[Heading](#page) [web](https://example.test/map.xlsx) [host](//example.test/a.txt) "
+        "[mail](mailto:team@example.test) [share](file://server/share/a.txt)\n\n"
+        "![Chart](chart.png)\n",
         encoding="utf-8",
     )
-    (tmp_path / "b.md").write_text("# B\n", encoding="utf-8")
-    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
-    stderr = capsys.readouterr().err
-    output = rendered(result)
-    target = url_path(str(tmp_path / "b.md"))
-    assert output.links == [
-        (target + "#absent", "Missing", "missing"),
-        (target + "?version=1#b", "Query", "query"),
-        ("https://example.test/b.md#b", "Remote", "remote"),
+    document = preprocess.prepare_markdown(page.parent if folder else page).document
+
+    html = convert(document, "html5")
+    assert "<strong>map</strong> of <code>CTRL</code></span>, " in html
+    assert "the <b>data</b></a>." in html
+    output = rendered(document)
+    assert "The map of CTRL, notes, again, URL, drive, query, nothing, the data." in "".join(
+        output.text
+    )
+    # An image is not affected, and a file: URL with a host is not a local file, as for an image.
+    assert [link for link, _title, _text in output.links] == [
+        "#page",
+        "https://example.test/map.xlsx",
+        "//example.test/a.txt",
+        "mailto:team@example.test",
+        "file://server/share/a.txt",
     ]
-    assert "heading or anchor not found in target file" in stderr
-    assert "query parameters" in stderr
+    assert output.images == [(url_path(str(page.with_name("chart.png"))), "")]
+    local = [line for line in capsys.readouterr().err.splitlines() if "image" not in line]
+    assert local == [
+        (
+            f"md-doc-converter: warning: {page}: link to local file '{target}' "
+            "(not in the output); kept as plain text"
+        )
+        for target in (
+            "../data/map.xlsx#A1",
+            "notes.txt",
+            "file:///data/list.csv",
+            "C:/data/b.csv",
+            "?row=2",
+            "/data/",
+        )
+    ]
 
 
 def test_single_file_warnings_cover_reference_links_and_images(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, rendered: Render, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "other page.md").write_text("# Other\n", encoding="utf-8")
     source = (
-        "# Page\n[other][ref] ![missing][pic] ![placeholder][placeholder]\n\n"
+        "# Page\n[other][ref] [gone](gone.md) ![missing][pic] ![placeholder][placeholder]\n\n"
         '[ref]: <other page.md> "Title"\n[pic]: absent.png "Missing"\n'
         "[placeholder]: data:image/x-emf;base64...\n"
     )
-    preprocess.preprocess(source, str(tmp_path / "input.md"), single_file=True)
+    result = preprocess.preprocess(source, str(tmp_path / "input.md"), single_file=True)
     stderr = capsys.readouterr().err
-    assert "will not resolve in single-file output" in stderr
+    output = rendered(result)
+    assert output.links == []
+    assert "other gone" in "".join(output.text)
+    assert "page.md' is plain text in single-file output" in stderr
+    assert "link to 'gone.md' (target file not found); kept as plain text" in stderr
     assert "missing image 'absent.png'" in stderr
     assert "placeholder image with no data" in stderr
 

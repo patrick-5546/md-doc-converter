@@ -66,6 +66,9 @@ ZERO_REFERENCE = (
 _PICTURE_HEADING = "Word heading has only a picture; kept as a paragraph"
 _LISTED_HEADING = "Word numbers this outline-level heading as a list item; kept as a list item"
 SKIPPED_LEVEL = "Word heading skips a level; kept at its level"
+HEADING_NUMBERS = (
+    "Word heading numbers are not kept; text such as 'See section 1.1' may match no heading"
+)
 _TITLE_NOT_FIRST = "the Word title is not a paragraph before the first heading; kept as written"
 _NO_LEVEL_LEFT = "a level 6 heading has no Markdown level left below the title; kept as a paragraph"
 _MOVED_DOWN = "heading(s) moved down one level"
@@ -648,6 +651,7 @@ def _prepare_headings(
     root: ET.Element,
     styles: _Styles,
     number_of: Callable[[ET.Element], str | None],
+    list_levels: dict[tuple[str, str], _ooxml.ListLevel],
     in_table: Callable[[ET.Element], bool],
     numbers: dict[ET.Element, int],
     counted: dict[ET.Element, tuple[str, ET.Element]],
@@ -669,7 +673,7 @@ def _prepare_headings(
 
     A heading keeps the numbering of the Word list that numbers it, so that Pandoc counts it
     there, as Word does. One made a paragraph goes into *counted*, with the list's numId and
-    that numbering.
+    that numbering. Pandoc writes no heading's number, which is reported once, if Word shows any.
     """
     levels: dict[ET.Element, int] = {}
     title: ET.Element | None = None
@@ -775,6 +779,7 @@ def _prepare_headings(
             report.applied("title", _MOVED_DOWN, moved)
         else:
             report.applied("title")
+    numbered = False
     for paragraph, level in levels.items():
         kept = numbering(paragraph)
         _set_style(paragraph, styles.style("paragraph", f"heading {level}"))
@@ -785,7 +790,12 @@ def _prepare_headings(
                 properties.remove(node)
         if kept is not None:
             properties.insert(1, kept[1])
+            ilvl = _ooxml.numbering_level(paragraph, styles.definitions)
+            list_level = list_levels.get((kept[0], ilvl))
+            numbered = numbered or (list_level is not None and list_level.numbered)
         report.applied("headings")
+    if numbered:
+        report.warn(f"headings: {HEADING_NUMBERS}", kind=HEADING_NUMBERS, section="markdown")
     return list(levels), title
 
 
@@ -2040,7 +2050,7 @@ def prepare_document(
     title: ET.Element | None = None
     with transform(report, "headings"):
         headings, title = _prepare_headings(
-            root, styles, number_of, in_table, numbers, counted, report
+            root, styles, number_of, levels, in_table, numbers, counted, report
         )
     # The list that numbers each heading made a paragraph.
     listed = {paragraph: number for paragraph, (number, _numbering) in counted.items()}

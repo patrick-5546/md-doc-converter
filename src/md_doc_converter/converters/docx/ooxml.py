@@ -1850,11 +1850,24 @@ def left_indent(properties: ET.Element | None) -> int | None:
 
 @dataclass(frozen=True)
 class ListLevel:
-    """A level of a Word list: the abstract list that Pandoc numbers and nests it by, and where
-    its text starts, in twips, if the level says."""
+    """A level of a Word list: the abstract list that Pandoc numbers and nests it by, where its
+    text starts, in twips, if the level says, and whether it shows a number, rather than a
+    bullet, only text or nothing."""
 
     abstract: str
     indent: int | None
+    numbered: bool
+
+
+def _level_shows_number(level: ET.Element) -> bool:
+    """Whether the text of the list level *level* holds a number, such as %1, that Word shows."""
+    text = level.find(WORD + "lvlText")
+    style = level.find(WORD + "numFmt")
+    return (
+        text is not None
+        and re.search(r"%[1-9]", text.get(WORD + "val", "")) is not None
+        and (style is None or style.get(WORD + "val") != "none")
+    )
 
 
 def list_levels(numbering: ET.Element) -> dict[tuple[str, str], ListLevel]:
@@ -1878,7 +1891,9 @@ def list_levels(numbering: ET.Element) -> dict[tuple[str, str], ListLevel]:
                 levels[override.get(WORD + "ilvl", "")] = level
         number = instance.get(WORD + "numId", "")
         for ilvl, level in levels.items():
-            result[number, ilvl] = ListLevel(identity, left_indent(level.find(WORD + "pPr")))
+            result[number, ilvl] = ListLevel(
+                identity, left_indent(level.find(WORD + "pPr")), _level_shows_number(level)
+            )
     return result
 
 
