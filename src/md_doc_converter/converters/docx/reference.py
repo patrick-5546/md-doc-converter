@@ -336,8 +336,7 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
                 return {"t": "RawInline", "c": ["gfm", code_span(text, table_cell=True)]}
             return {**value, "c": [content[0], text.replace("|", r"\|")]}
         if (
-            table_cell
-            and kind == "Link"
+            kind == "Link"
             and isinstance(content, list)
             and len(content) == 3
             and isinstance(target := content[2], list)
@@ -345,13 +344,16 @@ def protect_backslashes(value: JSONValue, *, table_cell: bool = False) -> JSONVa
             and isinstance(address := target[0], str)
             and isinstance(title := target[1], str)
         ):
-            if "|" in address and content[1] == [{"t": "Str", "c": address}]:
-                # An autolink, as navigation makes of a bare address, which the writer would
-                # write as raw HTML; md-to-html's reader takes no escape in an autolink.
-                text = re.sub(r"([\\`*_\[\]|<>&!~$])", r"\\\1", address)
-                target = html.escape(encoded_uri(address), quote=False)
-                return {"t": "RawInline", "c": ["gfm", f"[{text}]({target})"]}
-            if "|" in title:
+            if content[0] == ["", ["uri"], []]:
+                # The autolink that navigation makes of a bare address. The writer would write
+                # raw HTML for an address that is no valid URI, such as one with a pipe.
+                link = f"<{address}>"
+                if table_cell and "|" in address:
+                    # md-to-html's reader takes no escape in an autolink.
+                    text = re.sub(r"([\\`*_\[\]|<>&!~$])", r"\\\1", address)
+                    link = f"[{text}]({html.escape(encoded_uri(address), quote=False)})"
+                return {"t": "RawInline", "c": ["gfm", link]}
+            if table_cell and "|" in title:
                 value = {**value, "c": [*content[:2], [address, title.replace("|", r"\|")]]}
         if kind == "Table" and isinstance(content, list) and _pipe_table(content):
             # The caption, second, is written as a paragraph; the head, bodies, and foot follow.

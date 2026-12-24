@@ -412,3 +412,15 @@ def emphasis_delimits(
         if not (opens and closes) or (nested and could_close):
             return False
     return True
+
+
+def strikes_through(text: str) -> bool:
+    """Whether GitHub strikes through text between two single tildes in *text*: one where
+    emphasis could open, and a later one where it could close."""
+    opened = False
+    for before, after in re.findall(r"([^~])~(?=([^~]))", f" {text} "):
+        opens, closes = _flanking(before, after, symbols=False)
+        if opened and closes:
+            return True
+        opened = opened or opens
+    return False

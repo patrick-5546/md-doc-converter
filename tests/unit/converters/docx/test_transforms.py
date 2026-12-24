@@ -48,6 +48,41 @@ def gfm_as_html(markdown: str, pandoc: str) -> str:
 
 
 @pytest.mark.parametrize(
+    ("typed", "written"),
+    [
+        pytest.param("a ~b~ c", r"a \~b\~ c", id="pair"),
+        pytest.param("10°~20° or 30°~40°", r"10°\~20° or 30°\~40°", id="ranges"),
+        pytest.param("a ~**b**~ c", r"a \~**b**\~ c", id="around-bold"),
+        pytest.param("a ~b\\\nc~ d", "a \\~b\\\nc\\~ d", id="over-a-line-break"),
+        pytest.param("~~a ~5 b~~ c", r"~~a \~5 b~~ c", id="in-struck-text"),
+        pytest.param("a~b~c[^1]\n\n[^1]: ~5", "a\\~b\\~c[^1]\n\n[^1]: ~5", id="not-in-its-note"),
+    ],
+)
+def test_tildes_that_github_reads_as_strikethrough_are_escaped(
+    typed: str, written: str, pandoc: str
+) -> None:
+    blocks, api = read(typed, pandoc, "gfm")
+    _transforms.escape_tildes(blocks)
+    assert gfm(blocks, api, pandoc) == written + "\n"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        pytest.param("~5 or ~10", id="before-words"),
+        pytest.param("5~ or 10~", id="after-words"),
+        pytest.param("(~5) or (~10)", id="in-parentheses"),
+        pytest.param("a ~ b ~ c", id="between-spaces"),
+        pytest.param("~5 `b~1`", id="beside-code"),
+        pytest.param("~5 ~~b~~", id="beside-struck-text"),
+    ],
+)
+def test_tildes_that_github_shows_stay_as_typed(typed: str, pandoc: str) -> None:
+    blocks, _api = read(typed, pandoc, "gfm")
+    assert _transforms.escape_tildes(blocks) == 0
+
+
+@pytest.mark.parametrize(
     ("paragraph", "markdown"),
     [
         pytest.param(

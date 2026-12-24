@@ -407,6 +407,8 @@ def test_two_tildes_in_a_cell_read_back_as_text(pandoc: str) -> None:
         pytest.param(
             '<a href="#x"><strong>(1)</strong>2</a>', "[<strong>(1)</strong>2](#x)", id="link"
         ),
+        pytest.param("<del>~5</del> 6", "<del>~5</del> 6", id="starts-with-a-tilde"),
+        pytest.param("<del>5~</del> 6", "<del>5~</del> 6", id="ends-with-a-tilde"),
     ],
 )
 def test_emphasis_markdown_cannot_close_is_html_in_a_cell(markup: str, cell: str) -> None:
@@ -414,7 +416,7 @@ def test_emphasis_markdown_cannot_close_is_html_in_a_cell(markup: str, cell: str
 
 
 def test_emphasis_in_cells_reads_back_as_written(pandoc: str) -> None:
-    pieces = ["a", "Z9", ":", "(", ")", ".", "-", "'", "€", "+", " ", "_", "*", "|"]
+    pieces = ["a", "Z9", ":", "(", ")", ".", "-", "'", "€", "+", " ", "_", "*", "|", "~"]
     tags = ["strong", "em", "del"]
     generator = random.Random(20261026)
 

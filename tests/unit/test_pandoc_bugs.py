@@ -317,10 +317,13 @@ def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> Non
 
 
 @bug(12159)
-def test_gfm_writer_escapes_every_tilde_of_a_run(pandoc: str) -> None:
-    """normalization.escape_tilde_runs works around this."""
-    written = gfm(pandoc, paragraph(string("a"), SPACE, string("~~old~~"), SPACE, string("b")))
-    assert re.findall(r"\\?~", written) == ["\\~"] * 4
+@pytest.mark.parametrize("typed", ["~~old~~", "~old~"])
+def test_gfm_writer_escapes_the_tildes_that_github_reads_as_strikethrough(
+    pandoc: str, typed: str
+) -> None:
+    """transforms.escape_tildes works around this."""
+    written = gfm(pandoc, paragraph(string("a"), SPACE, string(typed), SPACE, string("b")))
+    assert re.findall(r"\\?~", written) == ["\\~"] * typed.count("~")
 
 
 @bug(12166)

@@ -216,6 +216,7 @@ def rewrite_references(
     unresolved: list[str] | None = None,
     linked: list[int] | None = None,
     math: MathSyntax = "github",
+    report: TransformReport | None = None,
 ) -> str:
     """Retarget the links of *markdown*, written to *output*: a fragment of the document's own
     to the one that *anchors* gives for it, and a local file relative to *output*'s folder,
@@ -294,6 +295,9 @@ def rewrite_references(
         _transforms.escape_rules_and_underlines(blocks)
         _transforms.short_rules(blocks)
         _transforms.keep_heading_note_breaks(blocks)
+        escaped = _transforms.escape_tildes(blocks)
+        if report is not None:
+            report.applied("cleanup", "tilde run(s) escaped", escaped)
     result = _reference.run_command(
         [
             pandoc,
@@ -451,6 +455,7 @@ def resolve_links(
         unresolved=problems,
         linked=linked,
         math=math,
+        report=report,
     )
     if report is None:
         return result

@@ -2086,6 +2086,21 @@ def test_horizontal_lines_are_rules(convert: Converter) -> None:
     assert "horizontal line at paragraph 4: no embedded image; omitted" in warnings
 
 
+def test_a_horizontal_line_in_a_note_of_a_table_cell_is_a_rule(convert: Converter) -> None:
+    line = ET.Element(W + "p")
+    picture = ET.SubElement(ET.SubElement(line, W + "r"), W + "pict")
+    ET.SubElement(picture, _ooxml.VML + "rect").set(_ooxml.OFFICE + "hr", "t")
+    notes = ET.Element(W + "footnotes")
+    note = ET.SubElement(notes, W + "footnote", {W + "id": "1"})
+    note.extend([paragraph("Above"), line, paragraph("Below")])
+    noted = _noted(paragraph("Cell"), 1)
+    result, _stats = convert(
+        [table(row(cell("Header"), header=True), row(cell(noted)), columns=1)],
+        extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
+    )
+    assert result == "| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Above\n\n    ---\n\n    Below\n"
+
+
 def test_a_footnote_keeps_its_link_and_equation(convert: Converter) -> None:
     # Only the note part declares the prefixes of the link's r:id and of the equation.
     noted = paragraph("Text")
@@ -2603,6 +2618,25 @@ def test_pipes_in_the_link_title_or_address_in_a_table_cell_are_escaped(
         "| b | See [https://example.test/q?fields=a\\|b](https://example.test/q?fields=a%7Cb) "
         "now | y |\n"
     )
+
+
+def test_backslashes_in_a_screen_tip_in_a_table_cell_stay(convert: Converter, pandoc: str) -> None:
+    tip = "C:\\_new\\a\\|b\\"
+    tipped = hyperlink("Folder", relation="site")
+    link = tipped.find(W + "hyperlink")
+    assert link is not None
+    link.set(W + "tooltip", tip)
+    result, _stats = convert(
+        [table(row(cell("Header"), header=True), row(cell(tipped)), columns=1)],
+        relations=(("site", "hyperlink", "https://example.test/spec", "External"),),
+    )
+    assert result == (
+        "| Header |\n| --- |\n"
+        '| [Folder](https://example.test/spec "C:\\\\_new\\\\a\\\\\\|b\\\\") |\n'
+    )
+    shown = _reference.pandoc_html(result, pandoc).find(".//td/a")
+    assert shown is not None
+    assert (shown.text, shown.get("title")) == ("Folder", tip)
 
 
 def test_an_empty_hyperlink_relationship_does_not_link_to_document_top(convert: Converter) -> None:
@@ -4754,18 +4788,34 @@ def test_literal_word_placeholders_entities_and_tables_keep_their_text(
     assert "".join(next(parsed.iter("h3")).itertext()) == "<Mode> &copy;."
 
 
-def test_two_tildes_typed_in_a_paragraph_or_a_cell_stay_text_on_github(
+def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
     convert: Converter,
 ) -> None:
-    # Pandoc writes ~~ as \~~, whose second tilde GitHub reads as strikethrough.
-    result, _stats = convert(
+    run = _ooxml.word_run
+    result, report, _warnings = convert.reported(
         [
+            paragraph("Set ~mode~", "Heading1"),
             paragraph("Use ~~old~~ here."),
-            table(row(cell("Header"), header=True), row(cell("~~old~~")), columns=1),
+            paragraph_of(formatted(run("Range:"), "u", "single"), run(" 1~5 or 6~10")),
+            paragraph_of(formatted(run("old ~5 ms"), "strike"), run(" new")),
+            paragraph("Takes ~5 ms (~10 ms on battery)."),
+            table(
+                row(cell("From"), cell("To"), header=True),
+                row(cell("~5"), cell("6~")),
+                row(cell("a~b~c"), cell("~~old~~")),
+                columns=2,
+            ),
         ]
     )
-    assert result.count(r"\~\~old\~\~") == 2
-    assert r"\~~" not in result
+    assert result == (
+        "# Set \\~mode\\~\n\n"
+        "Use \\~\\~old\\~\\~ here.\n\n"
+        "<u>Range:</u> 1\\~5 or 6\\~10\n\n"
+        "~~old \\~5 ms~~ new\n\n"
+        "Takes ~5 ms (~10 ms on battery).\n\n"
+        "| From | To |\n| --- | --- |\n| ~5 | 6~ |\n| a\\~b\\~c | \\~\\~old\\~\\~ |\n"
+    )
+    assert report.records["cleanup"].applied["tilde run(s) escaped"] == 11
 
 
 def test_urls_as_link_text_stay_one_link(convert: Converter, pandoc: str) -> None:

@@ -412,7 +412,7 @@ def table_inline(
         right = edges[1] if following is None else following
         delimiter = marker[0]
         tilde, nested = delimiter == "~", delimiter in open_delimiters
-        beside = {previous, following} | ({left, right} if tilde else set())
+        beside = {previous, following} | ({left, right, inner[0], inner[-1]} if tilde else set())
         if (
             delimiter in beside
             or (tilde and nested)
@@ -425,7 +425,8 @@ def table_inline(
         return f"{marker}{content}{marker}"
     if node.tag == "a":
         target = html.escape(_reference.encoded_uri(node.get("href", "")), quote=False)
-        title = html.escape(node.get("title") or "", quote=True)
+        # In a title, a backslash escapes the character after it, even the closing quote.
+        title = html.escape(node.get("title") or "", quote=True).replace("\\", r"\\")
         if table_cell:
             # A pipe-table cell ends at any pipe without a backslash before it, even in a title.
             title = title.replace("|", r"\|")
