@@ -3443,7 +3443,28 @@ def test_native_svg_extension_is_preferred_over_raster_fallback(convert: Convert
     assert stats["unique_images"] == 1
 
 
-def test_a_word_svg_with_script_takes_its_raster_fallback(convert: Converter) -> None:
+SCRIPTED_SVG = SVG.replace(b"<path", b"<script>alert(1)</script><path")
+
+
+@pytest.fixture
+def drawn_svgs(monkeypatch: pytest.MonkeyPatch) -> list[list[bytes]]:
+    """The SVGs that each run of LibreOffice, which is mocked, draws, each as a PNG."""
+    runs: list[list[bytes]] = []
+
+    def convert_vectors(
+        drawings: dict[str, tuple[bytes, str]], _work: Path
+    ) -> dict[str, _media.VectorResult]:
+        assert {suffix for _data, suffix in drawings.values()} == {".svg"}
+        runs.append([data for data, _suffix in drawings.values()])
+        return {name: (PNG, [_media._SVG_AS_PNG]) for name in drawings}
+
+    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    return runs
+
+
+def test_a_word_svg_with_script_takes_its_raster_fallback(
+    convert: Converter, drawn_svgs: list[list[bytes]]
+) -> None:
     content = image("png")
     blip = content.find(f".//{_ooxml.DRAWING}blip")
     assert blip is not None
@@ -3451,17 +3472,17 @@ def test_a_word_svg_with_script_takes_its_raster_fallback(convert: Converter) ->
         ET.SubElement(blip, _ooxml.DRAWING + "extLst"), _ooxml.DRAWING + "ext"
     )
     ET.SubElement(extension, _ooxml.SVG_DRAWING + "svgBlip", {R + "embed": "svg"})
-    scripted = SVG.replace(b"<path", b"<script>alert(1)</script><path")
     result, report, warnings = convert.reported(
         [content],
         relations=(
             ("png", "image", "media/fallback.png", "Internal"),
             ("svg", "image", "media/vector.svg", "Internal"),
         ),
-        media={"fallback.png": PNG, "vector.svg": scripted},
+        media={"fallback.png": PNG, "vector.svg": SCRIPTED_SVG},
     )
     assert "fallback.png" in result
-    assert "vector.svg" not in result
+    assert "vector" not in result
+    assert drawn_svgs == []
     # The fallback worked out: a detail, which only --verbose shows.
     assert any("SVG contains script" in finding for finding in report.findings)
     assert "SVG contains script" not in warnings
@@ -3490,22 +3511,117 @@ svg_without_a_png_copy = pytest.mark.parametrize(
 
 
 @svg_without_a_png_copy
-def test_a_word_svg_that_could_run_a_script_without_a_png_copy_is_left_out(
-    convert: Converter, source: Path, picture: Callable[[], ET.Element]
+def test_a_word_svg_that_could_run_a_script_without_a_png_copy_is_drawn_as_a_png(
+    convert: Converter,
+    source: Path,
+    drawn_svgs: list[list[bytes]],
+    picture: Callable[[], ET.Element],
 ) -> None:
-    scripted = SVG.replace(b"<path", b"<script>alert(1)</script><path")
+    result, report, warnings = convert.reported(
+        [picture()],
+        relations=(("svg", "image", "media/vector.svg", "Internal"),),
+        media={"vector.svg": SCRIPTED_SVG},
+    )
+    assert result == "![Diagram](.images/Synthetic%20Guide/vector.png)\n"
+    images = source.parent / ".images" / source.stem
+    assert [(path.name, path.read_bytes()) for path in images.iterdir()] == [("vector.png", PNG)]
+    [[drawing]] = drawn_svgs
+    assert b"M0 0L10 10" in drawing
+    assert b"script" not in drawing
+    message = "SVG published as a PNG, as it could run a script; its text may be cut short"
+    assert warnings == f"docx-to-md: warning: vector.svg: {message}\n"
+    assert report.kinds == {message: 1}
+    assert report.sections == {message: "markdown"}
+    assert dict(report.records["image-conversion"].applied) == {"SVG to PNG": 1}
+
+
+def test_the_word_svgs_that_could_run_a_script_are_drawn_in_one_run(
+    convert: Converter, drawn_svgs: list[list[bytes]]
+) -> None:
+    media = {
+        "first.svg": SCRIPTED_SVG,
+        "second.svg": SCRIPTED_SVG.replace(b"L10 10", b"L5 5"),
+        "safe.svg": SVG,
+    }
+    result, _stats = convert(
+        [image(name) for name in media],
+        relations=tuple((name, "image", f"media/{name}", "Internal") for name in media),
+        media=media,
+    )
+    for name in ("first.png", "second.png", "safe.svg"):
+        assert f"](.images/Synthetic%20Guide/{name})" in result
+    [run] = drawn_svgs
+    assert len(run) == 2
+
+
+@svg_without_a_png_copy
+def test_a_word_svg_that_could_run_a_script_is_left_out_without_libreoffice(
+    convert: Converter,
+    source: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    picture: Callable[[], ET.Element],
+) -> None:
+    def poppler(command: str) -> str:
+        return f"/test/{command}"
+
+    monkeypatch.setattr(executables, "libreoffice", lambda: None)
+    monkeypatch.setattr(executables, "poppler", poppler)
     result, report, warnings = convert.reported(
         [paragraph("Before"), picture(), paragraph("After")],
         relations=(("svg", "image", "media/vector.svg", "Internal"),),
-        media={"vector.svg": scripted},
+        media={"vector.svg": SCRIPTED_SVG},
     )
     assert result == "Before\n\nAfter\n"
     assert not (source.parent / ".images").exists()
-    assert "warning: images: SVG contains script: vector.svg; image dropped" in warnings
+    assert warnings == (
+        "docx-to-md: warning: LibreOffice is not installed, so SVG images that could run a script "
+        "are left out; md-doc-converter doctor says how to install it\n"
+        "docx-to-md: warning: images: SVG contains script: vector.svg; image dropped\n"
+    )
     reason = "Word SVG could run a script; image dropped"
     assert dict(report.records["images"].skipped) == {reason: 1}
-    assert report.sections[reason] == "word"
+    assert report.sections == {reason: "word"}
     assert not any("fallback image is used" in finding for finding in report.findings)
+
+
+def test_a_word_svg_that_could_run_a_script_and_refers_to_a_file_is_left_out(
+    convert: Converter, source: Path, drawn_svgs: list[list[bytes]]
+) -> None:
+    linked = SCRIPTED_SVG.replace(b"<path", b'<image href="file:///synthetic.png"/><path')
+    result, report, warnings = convert.reported(
+        [paragraph("Before"), image("svg"), paragraph("After")],
+        relations=(("svg", "image", "media/vector.svg", "Internal"),),
+        media={"vector.svg": linked},
+    )
+    assert result == "Before\n\nAfter\n"
+    assert not (source.parent / ".images").exists()
+    assert drawn_svgs == []
+    assert warnings == (
+        "docx-to-md: warning: images: SVG contains script: vector.svg, and could not be drawn as "
+        "a PNG: it refers to 'file:///synthetic.png'; image dropped\n"
+    )
+    assert report.sections == {"Word SVG could run a script; image dropped": "word"}
+
+
+def test_a_word_svg_that_libreoffice_cannot_draw_is_left_out(
+    convert: Converter, source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(drawings: dict[str, tuple[bytes, str]], _work: Path) -> dict[str, _media.VectorResult]:
+        return dict.fromkeys(drawings, ("synthetic failure", []))
+
+    monkeypatch.setattr(_media, "_convert_vectors", fail)
+    result, report, warnings = convert.reported(
+        [paragraph("Before"), image("svg"), paragraph("After")],
+        relations=(("svg", "image", "media/vector.svg", "Internal"),),
+        media={"vector.svg": SCRIPTED_SVG},
+    )
+    assert result == "Before\n\nAfter\n"
+    assert not (source.parent / ".images").exists()
+    assert warnings == (
+        "docx-to-md: warning: images: SVG contains script: vector.svg, and could not be drawn as "
+        "a PNG: synthetic failure; image dropped\n"
+    )
+    assert report.sections == {"Word SVG could run a script; image dropped": "word"}
 
 
 @svg_without_a_png_copy
@@ -3916,7 +4032,9 @@ def test_libreoffice_output_that_is_not_utf_8_fails_only_the_drawings(
     assert dict(report.records["image-conversion"].skipped) == {
         "EMF to SVG conversion failed; published as EMF": 1
     }
-    assert "diagram.emf: EMF-to-PDF conversion failed: Error: C:/Users/Jos\ufffd/a.emf" in warnings
+    assert (
+        "diagram.emf: Drawing-to-PDF conversion failed: Error: C:/Users/Jos\ufffd/a.emf" in warnings
+    )
     assert report.status("checks") == "applied"
 
 
@@ -3982,6 +4100,25 @@ def test_a_missing_program_is_one_warning_that_the_summary_does_not_count(
     assert "](.images/Synthetic%20Guide/first.emf)" in result
     assert "](.images/Synthetic%20Guide/third.wmf)" in result
     assert "[^1]: ![Diagram](.images/Synthetic%20Guide/fourth.emf)" in result
+
+
+def test_a_missing_program_is_one_warning_for_each_kind_of_drawing(
+    convert: Converter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(executables, "libreoffice", lambda: None)
+    media = {
+        "first.emf": synthetic_emf(1),
+        "first.svg": SCRIPTED_SVG,
+        "second.emf": synthetic_emf(2),
+        "second.svg": SCRIPTED_SVG.replace(b"L10 10", b"L5 5"),
+    }
+    _result, _report, warnings = convert.reported(
+        [image(name) for name in media],
+        relations=tuple((name, "image", f"media/{name}", "Internal") for name in media),
+        media=media,
+    )
+    assert warnings.count("so EMF and WMF drawings are published as they are") == 1
+    assert warnings.count("so SVG images that could run a script are left out") == 1
 
 
 def test_wmf_drawings_are_converted_like_emf(

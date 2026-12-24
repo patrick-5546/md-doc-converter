@@ -122,9 +122,9 @@ tell how each part works.
 Development needs Linux x86_64, macOS arm64 or Windows x86_64,
 [uv](https://docs.astral.sh/uv/), GNU make 4 or newer and Git, plus Node.js
 22.13 or newer for the render suite, and LibreOffice 7.4 or newer and Poppler
-for its EMF tests. uv installs Python (version from `.python-version`) and the
-locked dependencies in `uv.lock`. The `Makefile` runs each task through uv and
-sets `MD_DOC_CONVERTER_HOME` to `.toolchain/` in the checkout unless it is
+for its drawing tests. uv installs Python (version from `.python-version`) and
+the locked dependencies in `uv.lock`. The `Makefile` runs each task through uv
+and sets `MD_DOC_CONVERTER_HOME` to `.toolchain/` in the checkout unless it is
 already set, so the toolchain that the tests use stays out of your home
 directory. `.gitattributes` gives every file LF line endings, on Windows too.
 
@@ -209,7 +209,7 @@ also needs permission to create symbolic links, which administrators have, as do
 other users in Developer Mode. It needs nothing else: command-line and pipeline
 tests use fake `pandoc`, `node` and `npm` executables, fake scripts for the
 `mmdc` and `puppeteer` commands that the fake `node` runs, and a fake toolchain,
-and EMF conversion is tested with LibreOffice and Poppler mocked. The render
+and drawings are converted with LibreOffice and Poppler mocked. The render
 suite runs the real tools: the installed toolchain, Node.js, LibreOffice
 (`libreoffice` or `soffice`) and Poppler's `pdftocairo`, `pdfinfo`,
 `pdftotext`, `pdftohtml` and `pdffonts`.

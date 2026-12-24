@@ -9,8 +9,9 @@ md-doc-converter docx-to-md docs/spec.docx -o wiki/review.md   # wiki/review.md,
 document, or to the `-o` file, and the document's images to `.images/<name>/`
 beside the Markdown. The image folder and file names use Unicode NFC to match
 the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for
-EMF and WMF drawings; see [Requirements](../README.md#requirements). This guide
-explains the options that need more than a line.
+EMF and WMF drawings and some SVG images; see
+[Requirements](../README.md#requirements). This guide explains the options that
+need more than a line.
 
 ## What the Markdown holds
 
@@ -195,8 +196,10 @@ bookmark, and the figure's alt text is its caption's title.
   searchable (reported).
 - With LibreOffice before 7.4, a drawing keeps the whole page around it
   (reported).
-- An SVG image that could run a script is replaced by the PNG copy that Word
-  keeps with it, or left out if it has none (reported).
+- An SVG image that could run a script, such as a draw.io diagram with HTML
+  labels, is replaced by the PNG copy that Word keeps with it. One without a
+  copy is drawn as a PNG, in which its text may be cut short (reported), or left
+  out if it cannot be drawn (reported).
 - A picture whose file is not an image, such as a web page, is left out
   (reported).
 

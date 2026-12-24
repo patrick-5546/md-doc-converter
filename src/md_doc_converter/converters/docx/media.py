@@ -1,5 +1,6 @@
 """Recover image descriptions and publish validated document media, converting EMF and WMF
-drawings to SVG, or to PNG where the SVG would be too large."""
+drawings to SVG, or to PNG where the SVG would be too large, and SVGs that could run a script to
+PNG."""
 
 from __future__ import annotations
 
@@ -338,7 +339,9 @@ def _skips_entities(data: bytes) -> bool:
     )
 
 
-def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
+def _parsed_svg(data: bytes, path: Path | str) -> ET.Element:
+    """The root of the SVG *data*, which is unsafe if a browser may read more in it than the
+    parser does."""
     tree = _SvgTree()
     parser = ET.XMLParser(target=tree)
     try:
@@ -351,6 +354,14 @@ def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
     # A browser applies a stylesheet instruction. An XSLT stylesheet can write a script.
     if "xml-stylesheet" in tree.instructions or (tree.dtd and _skips_entities(data)):
         raise UnsafeSvgError(f"SVG contains script: {path}")
+    return root
+
+
+def _checked_svg(data: bytes, path: Path | str) -> ET.Element:
+    root = _parsed_svg(data, path)
+    # Script first, since an SVG that fails only the other checks is still published.
+    if _holds_script(root):
+        raise UnsafeSvgError(f"SVG contains script: {path}")
     _validate_svg_root(root, path)
     return root
 
@@ -362,8 +373,8 @@ _SCRIPT_URL = re.compile(
 )
 
 
-def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
-    # Script first, since an SVG that fails only the other checks is still published.
+def _holds_script(root: ET.Element) -> bool:
+    """Whether the SVG *root* could run a script where it is opened as a page."""
     for node in root.iter():
         name = node.tag.rsplit("}", 1)[-1] if isinstance(node.tag, str) else ""
         handlers = [
@@ -381,7 +392,11 @@ def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
                 for value in node.attrib.values()
             )
         ):
-            raise UnsafeSvgError(f"SVG contains script: {path}")
+            return True
+    return False
+
+
+def _validate_svg_root(root: ET.Element, path: Path | str) -> None:
     if root.tag.rsplit("}", 1)[-1] != "svg":
         raise ConversionError(f"SVG has no <svg> root: {path}")
     ids = [node.get("id", "") for node in root.iter() if node.get("id")]
@@ -580,6 +595,9 @@ VectorResult = tuple[bytes | str | NotInstalled, list[str]]
 # which the Markdown shows; or its words could not be kept searchable, a detail.
 _WHOLE_PAGE = "kept LibreOffice's whole page around the drawing"
 _DRAWN_AS_PNG = "published as a PNG, as its SVG would be too large; its text is not searchable"
+# LibreOffice draws no HTML, only the plain text that a program such as draw.io writes for each
+# HTML label, which can be shorter.
+_SVG_AS_PNG = "SVG published as a PNG, as it could run a script; its text may be cut short"
 _UNSEARCHABLE = "its text is not searchable"
 # Azure DevOps wikis remove the <use> elements of the SVGs they show, and pdftocairo draws each
 # letter and picture of a drawing with one, so a wiki would show its lines without its text.
@@ -597,8 +615,8 @@ _PNG_RESOLUTION = 192
 _WIKI_SVG_SIZE = 5_000_000
 
 
-def _page_png(pdf: Path, svg: bytes, work: Path, cairo: str) -> bytes:
-    """A PNG of the part of LibreOffice's page *pdf* that the SVG *svg* of the page shows."""
+def _shown_area(svg: bytes) -> list[str]:
+    """The options that crop pdftocairo's PNG to the part of the page that its SVG *svg* shows."""
     start = re.search(rb"<svg\b[^>]*>", svg)
     view_box = re.search(rb"""(?<=\s)viewBox\s*=\s*(["'])(.*?)\1""", start[0]) if start else None
     numbers = (
@@ -610,22 +628,25 @@ def _page_png(pdf: Path, svg: bytes, work: Path, cairo: str) -> bytes:
         raise ConversionError("the drawing's viewBox is not four numbers") from error
     # pdftocairo's SVG measures the page in points, and the PNG in pixels.
     scale = _PNG_RESOLUTION / 72
+    return [
+        "-x",
+        str(round(left * scale)),
+        "-y",
+        str(round(top * scale)),
+        "-W",
+        str(max(1, round(width * scale))),
+        "-H",
+        str(max(1, round(height * scale))),
+    ]
+
+
+def _page_png(pdf: Path, area: list[str], work: Path, cairo: str) -> bytes:
+    """A PNG of LibreOffice's page *pdf*, or of its *area* where that is not empty."""
     root = work / f"{pdf.stem}-png"
     _reference.run_command(
         [
-            cairo,
-            "-png",
-            "-singlefile",
-            "-r",
-            str(_PNG_RESOLUTION),
-            "-x",
-            str(round(left * scale)),
-            "-y",
-            str(round(top * scale)),
-            "-W",
-            str(max(1, round(width * scale))),
-            "-H",
-            str(max(1, round(height * scale))),
+            *(cairo, "-png", "-singlefile", "-r", str(_PNG_RESOLUTION)),
+            *area,
             str(pdf),
             str(root),
         ],
@@ -942,6 +963,68 @@ def _svg_bytes(root: ET.Element) -> bytes:
     return "".join(parts).encode("utf-8")
 
 
+# What an href may be in an SVG that LibreOffice draws: a part of the SVG, or a picture that it
+# holds. LibreOffice 7.4 and 24.2 also draw a file on this computer that an href names, which the
+# published PNG would then show. They tell what an SVG holds by its first bytes, not by its media
+# type, so that another SVG, whose hrefs they follow too, passes for a PNG.
+_OWN_REFERENCE = re.compile(
+    r"#|data:image/(?:png;base64,iVBORw0KGgo|jpe?g;base64,/9j/|gif;base64,R0lGOD)"
+)
+# CSS that names a file or a web page, though no version tested reads what CSS names. A data: URL
+# there, such as a font, may therefore hold anything.
+_OUTSIDE_CSS = re.compile(r"""@import|url\((?!\s*["']?\s*(?:#|data:))""", re.IGNORECASE)
+
+
+def _svg_to_draw(data: bytes) -> bytes | str | None:
+    """A copy of the SVG *data* for LibreOffice to draw, if it could run a script: without what a
+    picture does not show, which is its scripts, its HTML and the addresses of its links.
+
+    None if it could not, or cannot be read; or why it is not drawn: it may refer to something
+    outside it, or its HTML has no plain text beside it, as in a Mermaid flowchart, which
+    LibreOffice draws as boxes without labels.
+    """
+    try:
+        root = _parsed_svg(data, "the SVG")
+    except UnsafeSvgError:
+        return None
+    if root.tag != _SVG + "svg" or not _holds_script(root):
+        return None
+    nodes = [root]
+    while nodes:
+        node = nodes.pop()
+        drawn = [
+            child
+            for child in node
+            if child.tag.startswith(_SVG) and _local(child.tag) not in {"script", "foreignObject"}
+        ]
+        # A viewer that shows no HTML draws what follows it in a <switch>.
+        if node.find(_SVG + "foreignObject") is not None and not (
+            node.tag == _SVG + "switch" and drawn
+        ):
+            return "it holds HTML, which LibreOffice does not draw"
+        node[:] = drawn
+        nodes.extend(drawn)
+        for key in list(node.attrib):
+            if (
+                (key.startswith("{") and not key.startswith((_XLINK, _XML)))
+                or key.casefold().startswith("on")
+                or (key in _HREFS and node.tag == _SVG + "a")
+            ):
+                del node.attrib[key]
+    for node in root.iter():
+        for key, value in node.items():
+            if key in _HREFS and not _OWN_REFERENCE.match(value):
+                return f"it refers to {value[:60]!r}"
+        sheet = "".join(node.itertext()) if node.tag == _SVG + "style" else ""
+        for css in (*node.attrib.values(), sheet):
+            if found := _OUTSIDE_CSS.search(css):
+                return f"it refers to {css[found.start() :][:60]!r}"
+    try:
+        return _svg_bytes(root)
+    except RecursionError:
+        return None
+
+
 def _without_uses(svg: bytes) -> bytes | str:
     """*svg* with each <use> element replaced by a copy of what it shows, and the definitions
     that nothing shows any longer left out; or why it could not be done."""
@@ -1009,7 +1092,7 @@ def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
         try:
             # LibreOffice's warnings on success (such as a missing Java runtime) are not shown.
             _reference.run_command(
-                [*command, *map(str, batch)], "EMF-to-PDF conversion", quiet=True
+                [*command, *map(str, batch)], "Drawing-to-PDF conversion", quiet=True
             )
         except (ConversionError, OSError) as error:
             # Even a failed run may have exported some PDFs, which the caller still uses.
@@ -1046,7 +1129,7 @@ def _export_pdfs(command: list[str], sources: list[Path]) -> dict[str, str]:
 
 def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict[str, VectorResult]:
     """Convert EMF/WMF drawings, by name, to SVGs cropped to each drawing, or each to a PNG of
-    the same part of the page where its SVG would be too large.
+    the same part of the page where its SVG would be too large; and each SVG to a PNG.
 
     LibreOffice exports the drawings as tagged PDFs with one profile; Poppler turns
     each into an SVG with pdftocairo, finds its frame with pdfinfo and its words with pdftotext.
@@ -1087,7 +1170,7 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
         paths,
     )
     results: dict[str, VectorResult] = {}
-    for name, (data, _suffix) in drawings.items():
+    for name, (data, suffix) in drawings.items():
         pdf = pdfs / f"{name}.pdf"
         findings: list[str] = []
         try:
@@ -1095,6 +1178,10 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
                 raise ConversionError(
                     failures.get(name, "LibreOffice exported no PDF of the drawing")
                 )
+            if suffix == ".svg":
+                # LibreOffice gives an SVG a page of its own size.
+                results[name] = (_page_png(pdf, [], svgs, cairo), [_SVG_AS_PNG])
+                continue
             svg = _page_svg(pdf, svgs, findings, cairo=cairo, info=info, pdftotext=pdftotext)
         except (ConversionError, OSError) as error:
             results[name] = (str(error), findings)
@@ -1118,7 +1205,7 @@ def _convert_vectors(drawings: dict[str, tuple[bytes, str]], work: Path) -> dict
             )
         if size is not None:
             try:
-                svg = _page_png(pdf, svg, svgs, cairo)
+                svg = _page_png(pdf, _shown_area(svg), svgs, cairo)
             except (ConversionError, OSError) as error:
                 findings.append(f"its SVG is {size}, and could not be drawn as a PNG: {error}")
             else:
@@ -1163,10 +1250,11 @@ def media_name(part: str, folder: str) -> PurePosixPath:
 
 class ImageStager:
     """Publish each distinct image once under a unique name, converting EMF/WMF to SVG, or to
-    PNG where its SVG would be too large.
+    PNG where its SVG would be too large, and an SVG that could run a script to PNG.
 
     LibreOffice starts converting the drawings that the document's body shows when the stager
-    is created, in the background, while the document is read; `close` waits for it.
+    is created, in the background, while the document is read; `close` waits for it. It draws
+    the SVGs only once one of them is published, as most have a PNG copy that is shown instead.
     """
 
     def __init__(self, work: Path, package: WordPackage) -> None:
@@ -1178,6 +1266,8 @@ class ImageStager:
         # The document's EMF/WMF drawings by digest. Those that the body shows convert in the
         # background; any other, such as one in a footnote, when it is published.
         self._vectors: dict[str, tuple[bytes, str]] = {}
+        # Its SVGs, until the first that could run a script is published.
+        self._svgs: list[bytes] = []
         shown = set(_ooxml.related_parts(package.relationships, package.document_part, "image"))
         background: dict[str, tuple[bytes, str]] = {}
         for name, data in package.parts.items():
@@ -1195,9 +1285,11 @@ class ImageStager:
                 self._vectors.setdefault(digest, (data, suffix))
                 if name in shown:
                     background.setdefault(digest, (data, suffix))
+            elif suffix == ".svg":
+                self._svgs.append(data)
         self._converted: dict[str, bytes | str | NotInstalled] = {}
         self._findings: dict[str, list[str]] = {}
-        self._missing_reported = False
+        self._missing_reported: set[str] = set()
         # Each image's published name, or None for one that is not published.
         self._published: dict[str, PurePosixPath | None] = {}
         self._names: set[str] = set()
@@ -1227,7 +1319,8 @@ class ImageStager:
         self, key: str, data: bytes, preferred: PurePosixPath, report: TransformReport
     ) -> PurePosixPath | None:
         """Publish *data* once per *key*, under a name like *preferred*, and return its name, or
-        None for a file that is not an image, or an SVG that could run a script."""
+        None for a file that is not an image, or an SVG that could run a script and is not
+        drawn as a PNG."""
         if key in self._published:
             return self._published[key]
         # In NFC, as Git on macOS commits a file name, so that the link matches the file
@@ -1246,19 +1339,23 @@ class ImageStager:
         if suffix in VECTOR_SUFFIXES:
             converted = self._convert(data, suffix, preferred, report)
             if converted is not None:
-                drawn = ".png" if converted.startswith(PNG_SIGNATURE) else ".svg"
-                content, preferred = converted, preferred.with_suffix(drawn)
+                kind = ".png" if converted.startswith(PNG_SIGNATURE) else ".svg"
+                content, preferred = converted, preferred.with_suffix(kind)
         elif suffix == ".svg":
             try:
                 validate_svg_bytes(data, preferred.as_posix())
             except UnsafeSvgError as error:
-                report.skipped(
-                    "images",
-                    "Word SVG could run a script; image dropped",
-                    f"{error}; image dropped",
-                )
-                self._published[key] = None
-                return None
+                drawn = self._draw_svg(data, preferred, report)
+                if not isinstance(drawn, bytes):
+                    reason = f", and could not be drawn as a PNG: {drawn}" if drawn else ""
+                    report.skipped(
+                        "images",
+                        "Word SVG could run a script; image dropped",
+                        f"{error}{reason}; image dropped",
+                    )
+                    self._published[key] = None
+                    return None
+                content, preferred = drawn, preferred.with_suffix(".png")
             except ConversionError as error:
                 report.skipped(
                     "checks",
@@ -1313,9 +1410,11 @@ class ImageStager:
         self._names.add(name.as_posix().casefold())
         return name
 
-    def _convert(
+    def _drawn(
         self, data: bytes, suffix: str, preferred: PurePosixPath, report: TransformReport
-    ) -> bytes | None:
+    ) -> bytes | str | NotInstalled:
+        """The SVG or PNG of the drawing *data*, or why it has none. Reports the notes on it,
+        and what a missing program means for drawings of its kind."""
         digest = hashlib.sha256(data).hexdigest()
         if self._background is not None:
             self._store(self._background.result())
@@ -1329,12 +1428,11 @@ class ImageStager:
             self._runs += 1
             self._store(_vector_results(pending, self._cache / f"run-{self._runs}"))
         cached = self._converted[digest]
-        label = suffix[1:].upper()
         for message in self._findings.pop(digest, []):
             kind = next(
                 (
                     kind
-                    for kind in (_WHOLE_PAGE, _DRAWN_AS_PNG, _KEPT_USES)
+                    for kind in (_WHOLE_PAGE, _DRAWN_AS_PNG, _KEPT_USES, _SVG_AS_PNG)
                     if message.startswith(kind)
                 ),
                 None,
@@ -1344,14 +1442,46 @@ class ImageStager:
             else:
                 report.warn(f"{preferred.as_posix()}: {message}", section="detail")
         if isinstance(cached, NotInstalled):
-            if not self._missing_reported:
-                self._missing_reported = True
+            effect = (
+                "SVG images that could run a script are left out"
+                if suffix == ".svg"
+                else "EMF and WMF drawings are published as they are, which browsers do not show"
+            )
+            if effect not in self._missing_reported:
+                self._missing_reported.add(effect)
                 # Without a kind, since the missing programs are no problem in the document.
                 report.warn(
-                    f"{cached}, so EMF and WMF drawings are published as they are, which "
-                    "browsers do not show; md-doc-converter doctor says how to install "
+                    f"{cached}, so {effect}; md-doc-converter doctor says how to install "
                     + ("it" if cached.count == 1 else "them")
                 )
+        elif isinstance(cached, bytes):
+            drawn = "PNG" if cached.startswith(PNG_SIGNATURE) else "SVG"
+            report.applied("image-conversion", f"{suffix[1:].upper()} to {drawn}")
+        return cached
+
+    def _draw_svg(
+        self, data: bytes, preferred: PurePosixPath, report: TransformReport
+    ) -> bytes | str | None:
+        """A PNG of the SVG *data*, which could run a script; or why it has none, unless the
+        check of the SVG or the warning about a missing program says so."""
+        # The document's other SVGs that could run a script are drawn in the same run.
+        for svg in self._svgs:
+            copied = _svg_to_draw(svg)
+            if isinstance(copied, bytes):
+                self._vectors[hashlib.sha256(copied).hexdigest()] = (copied, ".svg")
+        self._svgs.clear()
+        copied = _svg_to_draw(data)
+        if not isinstance(copied, bytes):
+            return copied
+        drawn = self._drawn(copied, ".svg", preferred, report)
+        return None if isinstance(drawn, NotInstalled) else drawn
+
+    def _convert(
+        self, data: bytes, suffix: str, preferred: PurePosixPath, report: TransformReport
+    ) -> bytes | None:
+        cached = self._drawn(data, suffix, preferred, report)
+        label = suffix[1:].upper()
+        if isinstance(cached, NotInstalled):
             report.skipped(
                 "image-conversion",
                 f"published as {label}: {cached}",
@@ -1366,9 +1496,6 @@ class ImageStager:
                 f"{preferred.as_posix()}: {cached}",
             )
             return None
-        report.applied(
-            "image-conversion", f"{label} to {'PNG' if cached.startswith(PNG_SIGNATURE) else 'SVG'}"
-        )
         return cached
 
     def _store(self, results: dict[str, VectorResult]) -> None:
