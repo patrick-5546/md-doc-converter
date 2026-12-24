@@ -20,8 +20,6 @@ class PandocError(RuntimeError):
     pass
 
 
-# Where Pandoc's message about Markdown that it read places the problem.
-LOCATION = re.compile(r" (?:at|on) line (\d+)(?: column \d+)?")
 _LEVEL = re.compile(r"^\[(?:WARNING|INFO|ERROR)\] ")
 # The specifics of a message: quoted text and words with digits, dots or slashes.
 _SPECIFICS = re.compile(r"'[^']*'|\"[^\"]*\"|\S*[\d./\\]\S*")
@@ -74,13 +72,7 @@ def run_all[Result](calls: Sequence[Callable[[], Result]]) -> list[Result]:
         return [future.result() for future in futures]
 
 
-def run(
-    text: str,
-    *arguments: str,
-    pandoc: str = "pandoc",
-    description: str,
-    warnings: Callable[[str], None] | None = None,
-) -> str:
+def run(text: str, *arguments: str, pandoc: str = "pandoc", description: str) -> str:
     try:
         result = subprocess.run(
             [executables.resolve(pandoc), *arguments],
@@ -94,8 +86,6 @@ def run(
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
         raise PandocError(f"{pandoc!r} failed while {description}: {detail}")
-    if warnings is not None and result.stderr:
-        warnings(result.stderr)
     return result.stdout
 
 
@@ -142,14 +132,6 @@ def parse_markdown(
     reader: str,
     pandoc: str = "pandoc",
     description: str = "parsing Markdown",
-    warnings: Callable[[str], None] | None = None,
 ) -> ParsedMarkdown:
-    payload = run(
-        markdown,
-        f"--from={reader}",
-        "--to=json",
-        pandoc=pandoc,
-        description=description,
-        warnings=warnings,
-    )
+    payload = run(markdown, f"--from={reader}", "--to=json", pandoc=pandoc, description=description)
     return ParsedMarkdown(markdown, reader, decode_document(payload, pandoc=pandoc))

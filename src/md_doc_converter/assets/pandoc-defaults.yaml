@@ -1,6 +1,5 @@
-# The renderer hands Pandoc the document that it prepared, as Pandoc JSON. It read the
-# Markdown with markdown/document.py's READER:
-# markdown-implicit_figures-yaml_metadata_block-smart+gfm_auto_identifiers
+# The renderer hands Pandoc the document that it prepared, as Pandoc JSON, which it read from
+# Markdown with markdown/document.py's READER.
 from: json
 toc-depth: 6
 # The HTML has LF line endings on Windows too.
@@ -9,8 +8,7 @@ eol: lf
 # that style-overrides.css gives headings in print would print those breaks.
 wrap: none
 filters:
-  - "${.}/table-code-pipes.lua"  # read `a\|b` and $\|e\|$ in a table cell as GFM does
-  - "${.}/gfm-math.lua"  # read GitHub's $`...`$ and math code blocks as math
+  - "${.}/alerts.lua"  # draw alerts, such as > [!NOTE], as GitHub does
   - "${.}/mermaid.lua"  # render Mermaid diagrams with mermaid-cli
   - "${.}/katex.lua"  # render math with KaTeX, running node only for a document with math
   - "${.}/strip-colwidths.lua"  # size table columns to their content, not to the separator line

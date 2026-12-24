@@ -317,6 +317,14 @@ def test_single_file_warnings_cover_reference_links_and_images(
     assert "placeholder image with no data" in stderr
 
 
+@pytest.mark.parametrize("url", ["https://[x", "https://\u2100.test/"])
+def test_a_url_that_is_not_valid_stays_as_it_is(url: str, rendered: Render) -> None:
+    markdown = f'[a]({url}) <a href="{url}">b</a>\n\n![c]({url})\n'
+    result = rendered(preprocess.preprocess(markdown, source_path="/docs/input.md"))
+    assert result.links == [(url, "", "a"), (url, "", "b")]
+    assert result.images == [(url, "")]
+
+
 def test_undefined_reference_check_takes_escapes_as_escapes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -329,20 +337,6 @@ def test_undefined_reference_check_takes_escapes_as_escapes(
     stderr = capsys.readouterr().err
     assert stderr.count("warning: page.md: undefined reference") == 1
     assert "'[d]'" in stderr
-
-
-def test_bit_ranges_starting_html_block_text_are_escaped() -> None:
-    source = (
-        "<table>\n<tr>\n<td>[1:0]: Mode selector</td>\n<td><p>[10:2]: SlotID</p></td>\n"
-        "<TH class=x> [11]: Foo</TH>\n<td>[11] Foo</td>\n</tr>\n</table>\n\n"
-        "<pre>[3:0]: literal</pre>\n\n<pre>\n[5:0]: literal\n</pre>\n\n"
-        "Inline <span>[2:0]: text</span> and `<td>[4:0]: code`\n"
-    )
-    stats: Counter[str] = Counter()
-    assert preprocess.escape_bit_ranges(source, None, stats) == source.replace(
-        "<td>[1:0]", r"<td>\[1:0\]"
-    ).replace("<p>[10:2]", r"<p>\[10:2\]").replace("> [11]:", r"> \[11\]:")
-    assert stats["bit-range definitions defused"] == 3
 
 
 @pytest.mark.parametrize(
@@ -389,45 +383,26 @@ def test_html_table_cells_with_bit_ranges_keep_their_text(convert: Convert) -> N
     assert re.search(r"<td>\s*\[1:0\]: QOS_SEL\s*</td>", html)
 
 
-def test_block_html_in_a_pipe_table_cell_is_reported_with_its_line(
+def test_repeated_definitions_and_unused_footnotes_are_reported(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     source = (
-        "# Page\n\n"
-        "| Name | Values |\n| --- | --- |\n| A | x<sup>2</sup><br>`<p>` code |\n\n"
-        "Name | Values\n--- | ---\nB | <ul><li>One</li></ul> and <P>two</P>\n\n"
-        "```markdown\n| C | D |\n| --- | --- |\n| <div>x</div> | y |\n```\n\n"
-        "<table><tr><td><ul><li>html</li></ul></td></tr></table>\n\n"
-        "> | Q | R |\n> | --- | --- |\n> | <blockquote>q</blockquote> | r |\n"
+        "See [a][Ref], [b][] and the note[^1].\n\n"
+        '[Ref]: #one\n[ref]: <#two> "Title"\n\n'
+        "[^1]: First.\n\n[^1]: Second.\n\n[^Left]: Out.\n\n"
+        # The same definition twice, text that defines nothing, and code.
+        "[b]: #one\n[b]: #one\n\n[Note]: One thing.\n\n[Note]: Another thing.\n\n"
+        "```\n[b]: #three\n[^1]: Code.\n```\n\n# One\n"
     )
-    result = preprocess.warn_block_html_in_table_cells(source, "page.md", Counter())
-    assert result == source
-    warnings = capsys.readouterr().err.splitlines()
-    assert len(warnings) == 2
-    assert "page.md:9: HTML <ul>, <li>, <p> in a Markdown table cell;" in warnings[0]
-    assert "page.md:21: HTML <blockquote> in a Markdown table cell;" in warnings[1]
-
-
-def test_md_to_html_reports_the_cell_whose_rest_it_drops(
-    convert: Convert, capsys: pytest.CaptureFixture[str]
-) -> None:
-    source = "[[_TOC_]]\n\n\n\n| Name |\n| --- |\n| kept <ul><li>dropped</li></ul> |\n"
-    prepared = preprocess.preprocess(source, "page.md")
-    assert "page.md:7: HTML <ul>, <li> in a Markdown table cell" in capsys.readouterr().err
-    html = convert(prepared, "html5")
-    assert "kept" in html
-    assert "dropped" not in html
-
-
-def test_pandocs_warnings_name_the_file_and_the_line(capsys: pytest.CaptureFixture[str]) -> None:
-    # A macro line, removed, keeps the lines after it where they were.
-    source = "[[_TOC_]]\n\n# A\n\nText[^1].\n\n[^1]: one\n[^1]: two\n"
 
     preprocess.preprocess(source, "page.md")
 
-    assert capsys.readouterr().err == (
-        "md-doc-converter: warning: page.md:8: Duplicate note reference '1'\n"
-    )
+    prefix = "md-doc-converter: warning: page.md: "
+    assert capsys.readouterr().err.splitlines() == [
+        f"{prefix}'[Ref]' is defined 2 times; the first definition is used",
+        f"{prefix}'[^1]' is defined 2 times; the first definition is used",
+        f"{prefix}footnote '[^Left]' is left out: nothing refers to it",
+    ]
 
 
 def test_wiki_macros_go_without_moving_lines_or_blank_lines_in_code(convert: Convert) -> None:
@@ -464,26 +439,31 @@ def test_a_byte_order_mark_does_not_keep_the_macro_on_the_first_line(
     assert [block["t"] for block in blocks if isinstance(block, dict)] == ["Header"]
 
 
-def test_html_comments_are_left_out_but_code_and_preformatted_text_keep_theirs(
-    convert: Convert,
-) -> None:
+def test_html_comments_are_left_out_but_code_keeps_its_own(convert: Convert) -> None:
     source = (
         "<!-- A note\nover lines -->\n\n"
         "Text <!-- inline --> more.\n\n"
-        "<table><tr><td><!-- in a cell -->Cell</td></tr></table>\n\n"
+        "<table><tr><td><!-- in a cell -->Cell<!-- again --></td></tr></table>\n\n"
         "| Head |\n| --- |\n| <!-- in a pipe table --> Row |\n\n"
         "- Item <!-- in a list -->\n\n"
         "<pre>Kept <!-- in pre --></pre>\n\n"
+        '<p title="<!-- in a title -->">Titled</p>\n\n'
         "`<!-- in code -->`\n\n"
-        "```html\n<!-- in a code block -->\n```\n"
+        "```html\n<!-- in a code block -->\n```\n\n"
+        "<style>\n<!-- .in-a-style { color: red } -->\n</style>\n\n"
+        "<!-- never closed\n\nLast.\n"
     )
 
     html = convert(preprocess.preprocess(source, "page.md"), "html5")
 
-    assert re.findall(r"<!--.*?-->", html, re.DOTALL) == ["<!-- in pre -->"]
+    assert re.findall(r"<!--.*?-->", html, re.DOTALL) == [
+        "<!-- in a title -->",
+        "<!-- .in-a-style { color: red } -->",
+    ]
+    assert "never closed" not in html
     assert "&lt;!-- in code --&gt;" in html
     assert "&lt;!-- in a code block --&gt;" in html
-    for text in ("Text", "more.", "Cell", "Row", "Item", "Kept"):
+    for text in ("Text", "more.", "Cell", "Row", "Item", "Kept", "Titled"):
         assert text in html
 
 

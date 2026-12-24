@@ -7,8 +7,8 @@ completes, but not of pandoc's ``--to=json`` runs; and writes the files that the
 
 - pandoc answers the preprocessor's ``--to=json`` parses with headings only, so test inputs
   should be plain Markdown without links or reference definitions; answers a folder's
-  heading-identifier run by reading its pages' headings as one document; and otherwise writes
-  the headings of the document it reads, as Markdown, wrapped in the inlined styles as the HTML;
+  heading-identifier run by reading each heading alone; and otherwise writes the headings of the
+  document it reads, as Markdown, wrapped in the inlined styles as the HTML;
 - node runs a script that holds ``fake:<command>`` as that command, recorded under its name;
   renders each formula that katex-render.mjs reads as its TeX in a katex tag, marked if
   displayed; and otherwise writes a placeholder PDF, as the PDF printer would;
@@ -39,8 +39,8 @@ class Config(TypedDict):
     packages: dict[str, str]
 
 
-def _headings(markdown: str) -> dict[str, object]:
-    """A Pandoc JSON document with the Markdown's ATX headings and their identifiers."""
+def _headings(markdown: str) -> list[object]:
+    """The Markdown's ATX headings as Pandoc JSON, with their identifiers."""
     blocks: list[object] = []
     used: set[str] = set()
     for line in markdown.splitlines():
@@ -60,13 +60,12 @@ def _headings(markdown: str) -> dict[str, object]:
                 "c": [len(heading[1]), [identifier, [], []], [{"t": "Str", "c": title}]],
             }
         )
-    return {"pandoc-api-version": [1, 23, 1], "meta": {}, "blocks": blocks}
+    return blocks
 
 
-def _identified(document: object) -> dict[str, object]:
-    """What assets/heading-ids.lua makes of *document*: its pages' headings, read as one."""
-    pages = document.get("blocks", []) if isinstance(document, dict) else []
-    return _headings("".join(_heading_lines({"blocks": page["c"][1]}) for page in pages))
+def _identified(document: object) -> list[object]:
+    """What assets/heading-ids.lua makes of *document*: its headings, each read alone."""
+    return [block for line in _heading_lines(document).splitlines() for block in _headings(line)]
 
 
 def _heading_lines(document: object) -> str:
@@ -145,8 +144,9 @@ def main(config: Config) -> int:
         tool, arguments = command, arguments[1:]
     if tool == "pandoc" and "--to=json" in arguments:
         source = sys.stdin.read()
-        document = _identified(json.loads(source)) if "--from=json" in arguments else None
-        print(json.dumps(document or _headings(source)))
+        from_json = "--from=json" in arguments
+        blocks = _identified(json.loads(source)) if from_json else _headings(source)
+        print(json.dumps({"pandoc-api-version": [1, 23, 1], "meta": {}, "blocks": blocks}))
         return 0
     if os.environ.get("FAKE_TOOL_FAIL") == tool:
         return 3

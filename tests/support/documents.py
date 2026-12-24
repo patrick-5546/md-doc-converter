@@ -26,4 +26,4 @@ def convert(pandoc: str, source: Source, target: str) -> str:
 
 def markdown(pandoc: str, document: Mapping[str, object]) -> str:
     """A prepared *document* written as Markdown that the renderer reads back the same."""
-    return convert(pandoc, document, f"{READER}-simple_tables-raw_attribute")
+    return convert(pandoc, document, READER)

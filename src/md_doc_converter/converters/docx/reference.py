@@ -288,8 +288,7 @@ def escape_link_titles(value: JSONValue) -> JSONValue:
     (https://github.com/jgm/pandoc/issues/11994), so a double quote, or a final backslash,
     breaks the link, and a character reference such as &amp; reads back as its character.
     GitHub and Pandoc's GFM reader do so even after a backslash. Since 3.12, Pandoc reads
-    Word ScreenTips as link titles. Spaces around a title are dropped: Pandoc's Markdown
-    reader reads no link whose title starts with one.
+    Word ScreenTips as link titles. Spaces around a title are dropped.
     """
     if isinstance(value, dict):
         kind, content = value.get("t"), value.get("c")

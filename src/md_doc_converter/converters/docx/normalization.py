@@ -7,15 +7,13 @@ import html
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 
 from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
-from md_doc_converter.markdown import preprocess as _preprocess
 from md_doc_converter.markdown import syntax as _syntax
-from md_doc_converter.markdown.document import READER as _RENDER_READER
 from md_doc_converter.markdown.document import strip_column_widths as _strip_column_widths
 from md_doc_converter.pandoc import JSONValue
 
@@ -92,7 +90,7 @@ def compact_markdown_tables(markdown: str) -> str:
     lines = markdown.splitlines(keepends=True)
     previous_row = table_start = -2
     for index in sorted(_syntax.markdown_prose_lines(markdown)):
-        quote, line = _syntax.container_line(lines[index])
+        quote, line = _split_quote(lines[index])
         cells = _tables.split_table_row(line)
         if cells is None:
             continue
@@ -294,12 +292,9 @@ def _without(line: str, groups: Iterable[EscapeGroup]) -> str:
 
 
 def _escape_blocks(lines: list[str]) -> list[tuple[int, int]]:
-    """Line ranges split at blank lines before an unindented line, outside code and divs.
-
-    md-to-html's reader makes a <div> and everything up to its </div> one block.
-    """
+    """Line ranges split at blank lines before an unindented line, outside fenced code."""
     spans: list[tuple[int, int]] = []
-    start = depth = 0
+    start = 0
     fence = ""
     for index, line in enumerate(lines):
         match = _CODE_FENCE.match(line)
@@ -310,9 +305,8 @@ def _escape_blocks(lines: list[str]) -> list[tuple[int, int]]:
         if match:
             fence = match.group(1)
             continue
-        depth = max(0, depth + len(re.findall(r"<div\b", line)) - len(re.findall(r"</div>", line)))
         following = lines[index + 1] if index + 1 < len(lines) else ""
-        if not depth and not line.strip() and following.strip() and not following[0].isspace():
+        if not line.strip() and following.strip() and not following[0].isspace():
             spans.append((start, index + 1))
             start = index + 1
     spans.append((start, len(lines)))
@@ -348,11 +342,10 @@ _DEFINITION = re.compile(r" {0,3}\[[^\]\n]+\]:")
 def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     """Remove escapes that Pandoc's writer adds where nothing could be read differently.
 
-    A block loses its escapes when both docx-to-md's reader and md-to-html's reader parse
-    it the same without them. In a block that would parse differently, each group is tried alone
-    (a table row in a table of its own) and the groups that pass must then pass together. The
-    page must still parse the same, or it is returned as it was. Return the page and how
-    many escapes went.
+    A block loses its escapes when it reads the same without them. In a block that would read
+    differently, each group is tried alone (a table row in a table of its own) and the groups
+    that pass must then pass together. The page must still read the same, or it is returned as
+    it was. Return the page and how many escapes went.
     """
     lines = markdown.split("\n")
     prose = _syntax.markdown_prose_lines(markdown)
@@ -371,16 +364,10 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
                 groups[index] = found
     if not groups:
         return markdown, 0
-    readers = (_reference.DOCX_READER, _RENDER_READER)
-    joiner = "\n\n" + _ESCAPE_SEPARATOR + "\n\n"
 
-    def parse(text: str, reader: str) -> list[JSONValue]:
-        if reader == _RENDER_READER:
-            # As md-to-html does, keep bit notation such as "[1:0]:" in an HTML table cell
-            # from defining a link for every "[1:0]" on the page.
-            text = _preprocess.escape_bit_ranges(text, None, Counter())
+    def parse(text: str) -> list[JSONValue]:
         blocks = _pandoc.parse_markdown(
-            text, reader=reader, pandoc=pandoc, description="Escape validation"
+            text, reader=_reference.DOCX_READER, pandoc=pandoc, description="Escape validation"
         ).blocks
         # Pandoc gives a pipe table widths from its separator line when a line of it is longer
         # than 72 characters, but neither GitHub, Azure DevOps Wiki nor md-to-html uses them.
@@ -390,50 +377,29 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     def text(indices: Iterable[int], chosen: Mapping[int, Iterable[EscapeGroup]]) -> str:
         return "\n".join(_without(lines[index], chosen.get(index, ())) for index in indices)
 
-    # md-to-html's reader links "[Heading text]" to a heading anywhere on the page, and both
-    # readers read "[x]" or "[^x]" by a definition anywhere on it.
-    context = [(lines[index], lines[index]) for index in markdown_heading_lines(markdown)]
-    context += [
-        (lines[index], lines[index])
-        for index in sorted(_syntax.markdown_prose_lines(markdown))
-        if _DEFINITION.match(lines[index])
-    ]
+    # "[x]" and "[^x]" are read by their definitions, anywhere on the page.
+    definitions = [lines[index] for index in sorted(prose) if _DEFINITION.match(lines[index])]
+
+    def parse_each(texts: Sequence[str]) -> list[list[JSONValue]]:
+        """The blocks of each of *texts*, read with the page's definitions."""
+        pieces: list[list[JSONValue]] = [[]]
+        for block in parse(f"\n\n{_ESCAPE_SEPARATOR}\n\n".join([*texts, *definitions])):
+            if block == {"t": "RawBlock", "c": ["html", f"{_ESCAPE_SEPARATOR}\n"]}:
+                pieces.append([])
+            else:
+                pieces[-1].append(block)
+        if len(pieces) != len(texts) + len(definitions):
+            raise _Unaligned
+        return pieces[: len(texts)]
 
     def same(pairs: list[tuple[str, str]]) -> list[bool]:
-        """For each (escaped, unescaped) text, whether both readers parse the two the same."""
+        """For each (escaped, unescaped) text, whether the two read the same."""
         if not pairs:
             return []
-        checked = len(pairs)
-        pairs = pairs + context
-        result = [True] * len(pairs)
-        texts = ([old for old, _new in pairs], [new for _old, new in pairs])
-        # Each reader parses the escaped and the unescaped texts, all four at once.
-        parses = _pandoc.run_all(
-            [partial(parse, joiner.join(side), reader) for reader in readers for side in texts]
-        )
-        for position, reader in enumerate(readers):
-            parsed = []
-            for blocks in parses[2 * position : 2 * position + 2]:
-                pieces: list[list[JSONValue]] = [[]]
-                for block in blocks:
-                    if [block] == separators[reader]:
-                        pieces.append([])
-                    else:
-                        pieces[-1].append(block)
-                if len(pieces) != len(pairs):
-                    raise _Unaligned
-                parsed.append(pieces)
-            result = [ok and a == b for ok, a, b in zip(result, *parsed, strict=True)]
-        return result[:checked]
+        sides = _pandoc.run_all([partial(parse_each, side) for side in zip(*pairs, strict=True)])
+        return [escaped == unescaped for escaped, unescaped in zip(*sides, strict=True)]
 
     try:
-        separators = dict(
-            zip(
-                readers,
-                _pandoc.run_all([partial(parse, _ESCAPE_SEPARATOR, reader) for reader in readers]),
-                strict=True,
-            )
-        )
         spans = [span for span in regions if any(index in groups for index in range(*span))]
         accepted: dict[int, list[EscapeGroup]] = {}
         failing: list[tuple[int, int]] = []
@@ -462,15 +428,7 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
             if ok:
                 accepted.update((index, passed[index]) for index in range(*span) if index in passed)
         result = text(range(len(lines)), accepted)
-        # Each block was checked by both readers with the page's headings and definitions;
-        # the page as a whole is checked again by docx-to-md's reader, which, unlike
-        # md-to-html's, reads a page of large HTML tables quickly.
-        unescaped, escaped = _pandoc.run_all(
-            [
-                partial(parse, result, _reference.DOCX_READER),
-                partial(parse, markdown, _reference.DOCX_READER),
-            ]
-        )
+        unescaped, escaped = _pandoc.run_all([partial(parse, result), partial(parse, markdown)])
         if unescaped != escaped:
             return markdown, 0
     except _pandoc.PandocError, _Unaligned:

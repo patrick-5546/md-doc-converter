@@ -24,15 +24,9 @@ from md_doc_converter.console import active, shown
 from md_doc_converter.download import DownloadError, download
 from md_doc_converter.gitignore import git_ignored
 from md_doc_converter.markdown import file_paths
-from md_doc_converter.markdown.document import READER as _RENDERER_READER
-from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
+from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.headings import combined_identifiers, header_blocks
-from md_doc_converter.markdown.syntax import (
-    container_line,
-    inline_code_spans,
-    markdown_prose_lines,
-    transform_outside_code,
-)
+from md_doc_converter.markdown.syntax import separate_tables, transform_outside_code
 from md_doc_converter.media_types import IMAGE_TYPES, MEDIA_TYPE
 
 # Text transforms return the text; target transforms edit a parsed MarkdownDocument. Each takes
@@ -48,13 +42,23 @@ def remove_html_comments(
     *,
     repository: Path | None,
 ) -> None:
-    """Remove HTML comments, which GitHub and Azure DevOps leave out of their pages too.
-
-    A comment in the text of an element such as ``<pre>`` stays, as raw HTML is not edited.
-    """
+    """Remove HTML comments, which GitHub and Azure DevOps leave out of their pages too."""
     removed = document.remove_comments()
     if removed:
         stats["comments removed"] += removed
+
+
+def read_html_math(
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
+) -> None:
+    """Read the math in HTML, such as a table's, which GitHub draws but Pandoc leaves as text."""
+    formulas = document.read_html_math()
+    if formulas:
+        stats["formulas read in HTML"] += formulas
 
 
 def _from_repository(path: str, repository: Path | None) -> str | None:
@@ -111,144 +115,6 @@ def resolve_relative_paths(
     document.transform_targets(_resolve)
 
 
-# Pandoc's Markdown reader ends a pipe-table cell at one of these HTML tags and drops the
-# rest of the cell (checked with Pandoc 3.14); GFM renderers show the whole cell.
-_CELL_BLOCK_TAG_RE = re.compile(
-    r"</?(address|article|aside|blockquote|body|canvas|caption|center|dd|details|dir|div|dl|"
-    r"dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hgroup|hr|html|li|main|"
-    r"menu|nav|ol|p|pre|script|section|summary|table|tbody|td|textarea|tfoot|th|thead|title|"
-    r"tr|ul)(?=[ \t/>]|$)",
-    re.IGNORECASE,
-)
-
-
-def _table_delimiter_row(line: str) -> bool:
-    stripped = line.strip()
-    return (
-        "|" in stripped
-        and "-" in stripped
-        and all(
-            re.fullmatch(r"[ \t]*:?-+:?[ \t]*", cell) for cell in stripped.strip("|").split("|")
-        )
-    )
-
-
-def warn_block_html_in_table_cells(text: str, source_path: str | None, stats: Counter[str]) -> str:
-    """Warn about a pipe table with a block-level HTML tag, such as <ul> or <p>, in a cell.
-
-    A read-only check. It runs before the other transforms, so its line numbers are the
-    source file's. Tags in code are ignored.
-    """
-    lines = [container_line(line)[1] for line in text.splitlines()]
-    prose = markdown_prose_lines(text)
-    index = 0
-    while index + 1 < len(lines):
-        if not (
-            index in prose
-            and index + 1 in prose
-            and "|" in lines[index]
-            and _table_delimiter_row(lines[index + 1])
-        ):
-            index += 1
-            continue
-        end = index + 2
-        while end < len(lines) and end in prose and lines[end].strip():
-            end += 1
-        tags: list[str] = []
-        first: int | None = None
-        for row in range(index, end):
-            line = lines[row]
-            for start, stop in reversed(inline_code_spans(line)):
-                line = line[:start] + line[stop:]
-            for match in _CELL_BLOCK_TAG_RE.finditer(line):
-                first = row if first is None else first
-                if match.group(1).casefold() not in tags:
-                    tags.append(match.group(1).casefold())
-        if first is not None:
-            active().warning(
-                f"HTML {', '.join(f'<{tag}>' for tag in tags)} in a Markdown table cell; "
-                "rendering drops the rest of such a cell -- write the cell's lines with <br>, "
-                "or make the table HTML",
-                kind="HTML block tag in a Markdown table cell",
-                where=_where(source_path, first + 1),
-            )
-        index = end
-    return text
-
-
-# A fence whose info string has more words after its first, such as ```python title="x.py".
-# The first word is its language, unless it begins with "{", Pandoc's attribute syntax.
-_LONG_INFO_STRING_RE = re.compile(r"(?:`{3,}|~{3,})[ \t]*[^\s{]\S*[ \t]+\S")
-_LONG_INFO_FENCE_RE = re.compile(
-    r"(?P<container>(?:[ \t]*(?:>|[-+*]|\d{1,9}[.)]))*[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*"
-    r"(?P<info>(?P<language>[^\s{]\S*)[ \t]+\S.*)"
-)
-# Lines as CommonMark counts them, each with its line ending.
-_LINES_RE = re.compile(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+$")
-
-
-def _parsed_blocks(markdown: str, reader: str) -> list[_pandoc.JSONValue]:
-    try:
-        parsed = _pandoc.parse_markdown(markdown, reader=reader, description="preparing Markdown")
-        return parsed.blocks
-    except _pandoc.PandocError as error:
-        raise MarkdownError(str(error)) from error
-
-
-def _info_string_lines(node: object) -> set[int]:
-    """The lines on which the fences with an info string in Pandoc JSON *node*, read with
-    sourcepos, start: those of the code blocks with a class."""
-    lines: set[int] = set()
-    if isinstance(node, list):
-        for child in node:
-            lines |= _info_string_lines(child)
-    elif isinstance(node, dict) and node.get("t") != "CodeBlock":
-        for child in node.values():
-            lines |= _info_string_lines(child)
-    elif isinstance(node, dict):
-        match node.get("c"):
-            case [[_, [_, *_], [*attributes]], _]:
-                for attribute in attributes:
-                    match attribute:
-                        case ["data-pos", str(position)] if line := re.match(r"(\d+):", position):
-                            lines.add(int(line.group(1)) - 1)
-    return lines
-
-
-def trim_fence_info_strings(text: str, source_path: str | None, stats: Counter[str]) -> str:
-    """Read a fence's info string as GitHub does: by its first word, the language.
-
-    Pandoc's Markdown reader reads a fence with more words, such as ```python title="x.py" or
-    ```js {1,3}, as the start of inline code, which runs the block's lines together. Such a
-    fence keeps only its language. A fence that Pandoc reads, such as
-    ```python {.numberLines}, is left as it is, and so is one shown inside a code block.
-    """
-    if not _LONG_INFO_STRING_RE.search(text):
-        return text
-    lines = _LINES_RE.findall(text)
-    # GitHub's reading of the document says which lines open code blocks.
-    openers = _info_string_lines(_parsed_blocks(text, "gfm-yaml_metadata_block+sourcepos"))
-    fences = [
-        (index, fence)
-        for index in sorted(openers)
-        if (fence := _LONG_INFO_FENCE_RE.fullmatch(lines[index].rstrip("\r\n")))
-    ]
-    # One parse says which of them Pandoc reads; each is in a div of its own.
-    probe = "".join(
-        f"::: probe\n{fence['fence']}{fence['info']}\nx\n{fence['fence']}\n\n:::\n\n"
-        for _, fence in fences
-    )
-    divs = _parsed_blocks(probe, _RENDERER_READER)
-    for (index, fence), div in zip(fences, divs, strict=True):
-        match div.get("c") if isinstance(div, dict) else None:
-            case [_, [dict() as first, *_]] if first.get("t") == "CodeBlock":
-                continue
-        ending = lines[index][len(lines[index].rstrip("\r\n")) :]
-        lines[index] = f"{fence['container']}{fence['fence']}{fence['language']}{ending}"
-        stats["fence info strings trimmed"] += 1
-    return "".join(lines)
-
-
 def strip_ado_macros(text: str, source_path: str | None, stats: Counter[str]) -> str:
     """Remove Azure DevOps wiki macro lines such as [[_TOC_]] and [[_TOSP_]], outside code.
 
@@ -268,10 +134,9 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
     r"""Escape the brackets of bit notation that would define a link reference, such as
     [1:0]: Mode.
 
-    Such a line, list item or block quote defines the label 1:0, and Pandoc then links every
-    [1:0] in the document. So does the text that starts a block-level HTML element, such as
-    <td>[1:0]: Mode</td>, which Pandoc reads as Markdown. \[1:0\] shows the same text and
-    defines nothing. Code, which would show the backslashes, is left as it is.
+    Such a line, list item or block quote defines the label 1:0, which links every [1:0] in the
+    document. \[1:0\] shows the same text and defines nothing. Code and HTML, which would show
+    the backslashes, are left as they are.
     """
 
     def _sub(m: re.Match[str]) -> str:
@@ -281,23 +146,21 @@ def escape_bit_ranges(text: str, source_path: str | None, stats: Counter[str]) -
     def _escape_prose(prose: str) -> str:
         # ``[N]:`` at a block start: optional indent, then any blockquote/list
         # markers, then the token immediately before a colon.
-        prose = re.sub(
+        return re.sub(
             r"(?m)^([ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*)\[(\d+(?::\d+)?)\](?=:)",
             _sub,
             prose,
         )
-        # ...or right after a block-level HTML start tag whose content Pandoc
-        # parses as Markdown; raw-text elements such as <pre> are left alone.
-        return re.sub(
-            r"(<(?:td|th|li|p|div|dd|dt|caption|blockquote|summary|details|figcaption|figure"
-            r"|section|aside|article|header|footer|center)\b[^<>]*>[ \t]*)"
-            r"\[(\d+(?::\d+)?)\](?=:)",
-            _sub,
-            prose,
-            flags=re.IGNORECASE,
-        )
 
     return transform_outside_code(text, _escape_prose)
+
+
+def separate_tables_from_text(text: str, source_path: str | None, stats: Counter[str]) -> str:
+    """Have Pandoc read each table that follows a line of text directly, as GitHub does."""
+    text, separated = separate_tables(text)
+    if separated:
+        stats["tables separated from the text before them"] += separated
+    return text
 
 
 def warn_broken_images(
@@ -391,6 +254,51 @@ def warn_missing_anchors(
     document.transform_targets(_check)
 
 
+# A line that can define a link reference, [label]: target, or a footnote, [^label]: text.
+_DEFINITION = re.compile(r"^ {0,3}\[((?:\\.|[^\]\\])+)\]:\s+(\S.*)", re.MULTILINE)
+# What follows the label of a link reference: its target, and it can have a title.
+_REFERENCE_TARGET = re.compile(
+    r"""(?:<[^<>]*>|[^\s<]\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*"""
+)
+
+
+def _norm_label(label: str) -> str:
+    """*label* as references are matched to it: without regard to case or to its whitespace."""
+    return re.sub(r"\s+", " ", label.strip()).casefold()
+
+
+def warn_definitions(text: str, source_path: str | None, stats: Counter[str]) -> str:
+    """Warn about each label with several definitions, of which GitHub uses the first, and about
+    each footnote that nothing refers to, which it leaves out."""
+    definitions: dict[str, list[re.Match[str]]] = defaultdict(list)
+    noted: Counter[str] = Counter()
+
+    def _collect(prose: str) -> str:
+        for match in _DEFINITION.finditer(prose):
+            if match[1].startswith("^") or _REFERENCE_TARGET.fullmatch(match[2]):
+                definitions[_norm_label(match[1])].append(match)
+        noted.update(_norm_label(label) for label in re.findall(r"(?<!\\)\[(\^[^\]\s]+)\]", prose))
+        return prose
+
+    transform_outside_code(text, _collect)
+    for label, found in definitions.items():
+        footnote = label.startswith("^")
+        # A footnote's definitions are noted too.
+        if footnote and noted[label] == len(found):
+            active().warning(
+                f"footnote '[{found[0][1]}]' is left out: nothing refers to it",
+                kind="footnote that nothing refers to",
+                where=_where(source_path),
+            )
+        elif len(found) > 1 and (footnote or len({match[2] for match in found}) > 1):
+            active().warning(
+                f"'[{found[0][1]}]' is defined {len(found)} times; the first definition is used",
+                kind="label defined more than once",
+                where=_where(source_path),
+            )
+    return text
+
+
 def warn_undefined_references(text: str, source_path: str | None, stats: Counter[str]) -> str:
     """Warn about full and collapsed reference links and images, [text][label], [label][] and
     ![text][label], whose label has no definition, so that they render as literal text; each
@@ -399,19 +307,10 @@ def warn_undefined_references(text: str, source_path: str | None, stats: Counter
     Code is not read, for references or definitions. Bit notation, such as [1][15:0], and
     shortcut references, [label], which other bracketed text resembles, are not checked.
     """
-
-    def _norm(label: str) -> str:
-        # Reference labels are case-insensitive and whitespace-normalized.
-        return re.sub(r"\s+", " ", label.strip()).casefold()
-
-    # Collect defined link reference labels: ``[label]: url``.
     defined_labels: set[str] = set()
 
     def _collect_definitions(prose: str) -> str:
-        defined_labels.update(
-            _norm(match.group(1))
-            for match in re.finditer(r"(?m)^ {0,3}\[((?:\\.|[^\]\\])+)\]:\s+\S", prose)
-        )
+        defined_labels.update(_norm_label(match[1]) for match in _DEFINITION.finditer(prose))
         return prose
 
     transform_outside_code(text, _collect_definitions)
@@ -428,7 +327,7 @@ def warn_undefined_references(text: str, source_path: str | None, stats: Counter
             first, second = match.group(2), match.group(3)
             # Collapsed form ``[label][]`` uses the first bracket as the label.
             label = second if second.strip() else first
-            norm = _norm(label)
+            norm = _norm_label(label)
             # Skip empty, bit-index/range, and defined labels.
             if not norm or re.fullmatch(r"\d+(?::\d+)?", norm):
                 continue
@@ -511,14 +410,15 @@ _SKIPPED = "page or folder skipped"
 
 # The transforms, in the order they run: on each file's text, then on its parsed document.
 TEXT_TRANSFORMS = [
-    warn_block_html_in_table_cells,
-    trim_fence_info_strings,
     strip_ado_macros,
     escape_bit_ranges,
+    warn_definitions,
     warn_undefined_references,
+    separate_tables_from_text,
 ]
 TARGET_TRANSFORMS = [
     remove_html_comments,
+    read_html_math,
     warn_broken_images,
     resolve_relative_paths,
     warn_missing_anchors,
@@ -544,7 +444,7 @@ def _prepare_document(
         stats = defaultdict(Counter)
     for transform in TEXT_TRANSFORMS:
         text = transform(text, source_path, stats[transform.__name__])
-    document = MarkdownDocument(text, source=source_path)
+    document = MarkdownDocument(text)
     if single_file:
         warn_crossfile_md_links(
             document, source_path, stats["warn_crossfile_md_links"], repository=repository
@@ -766,7 +666,7 @@ def collect_directory(
     headers = [header_blocks(_blocks(item.document)) for item in pages]
     combined = combined_identifiers(
         headers,
-        reader=_RENDERER_READER,
+        reader=READER,
         api=pages[0].document.ast["pandoc-api-version"],
     )
 
@@ -776,9 +676,8 @@ def collect_directory(
         index += len(page)
         anchors: dict[str, str] = {}
         for header, identifier in zip(page, identifiers, strict=True):
-            if not header.in_table:
-                anchors[header.identifier] = identifier
-                file_slug_map.setdefault(item.path, identifier)
+            anchors[header.identifier] = identifier
+            file_slug_map.setdefault(item.path, identifier)
             # Pandoc reads the combined document as JSON, so it keeps these identifiers.
             header.set_identifier(identifier)
         # Other elements, such as HTML anchors, keep their ids in the combined document.
@@ -947,10 +846,8 @@ class PreparedDocument:
         return embed_images(text, self.images)
 
 
-# Stands for an embedded image's data in the document that Pandoc reads; see ImageEmbedder.
-# Pandoc's Markdown reader, which reads a folder's headings again (heading-ids.lua), reads no
-# image whose base64 data URI holds other characters, so a placeholder is 32 base64 letters
-# and digits.
+# Stands for an embedded image's data in the document that Pandoc reads; see ImageEmbedder. It is
+# 32 base64 letters and digits, so that the image's URI is still a data URI.
 IMAGE_PLACEHOLDER = re.compile(r"MdcImage[0-9a-f]{16}[0-9]{8}")
 
 

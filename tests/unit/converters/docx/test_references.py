@@ -238,13 +238,10 @@ def link_titles(value: JSONValue) -> list[str]:
     return []
 
 
-@pytest.mark.parametrize("reader", ["gfm", READER], ids=["gfm", "renderer"])
 @given(title=st.text(st.characters(categories=("L", "M", "N", "P", "S", "Zs")), min_size=1))
 # A character reference, which readers decode in a title even after a backslash.
 @example(title="&#0;")
-def test_any_word_screen_tip_reads_back_as_the_link_title(
-    reader: str, title: str, pandoc: str
-) -> None:
+def test_any_word_screen_tip_reads_back_as_the_link_title(title: str, pandoc: str) -> None:
     link: JSONValue = {
         "t": "Link",
         "c": [["", [], []], [{"t": "Str", "c": "Spec"}], ["https://e.test", title]],
@@ -260,10 +257,9 @@ def test_any_word_screen_tip_reads_back_as_the_link_title(
         input_text=_reference.gfm_input(document),
     )
     read = _reference.run_command(
-        [pandoc, f"--from={reader}", "--to=json"], "Link title test", input_text=markdown
+        [pandoc, f"--from={READER}", "--to=json"], "Link title test", input_text=markdown
     )
-    # The link survives with the title's words: the renderer's reader reads each run of spaces
-    # in a title as one plain space.
+    # The link survives with the title's words.
     assert [words(text) for text in link_titles(json.loads(read))] == [words(title)]
 
 

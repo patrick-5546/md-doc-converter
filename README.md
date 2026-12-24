@@ -9,8 +9,8 @@ and PDF.
 - **Excel and CSV to Markdown:** a table page per worksheet or CSV file, with
   cell contents kept literal.
 - **Markdown to HTML and PDF:** one file or a whole folder, with Mermaid
-  diagrams, KaTeX math, GitHub-style tables and code, heading bookmarks, page
-  numbers and optional header and footer text. The HTML is self-contained.
+  diagrams, KaTeX math, GitHub-style tables, alerts and code, heading bookmarks,
+  page numbers and optional header and footer text. The HTML is self-contained.
 
 Everything runs on your computer, and nothing is uploaded.
 

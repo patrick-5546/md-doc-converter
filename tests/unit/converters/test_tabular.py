@@ -36,9 +36,6 @@ from md_doc_converter.markdown.document import READER
 from md_doc_converter.markdown.tables import literal_cell, table_row
 from tests.support.packages import damage, encrypt
 
-# The tables must read the same with a GFM reader and with the renderer's.
-READERS = [pytest.param("gfm+raw_html", id="gfm"), pytest.param(READER, id="renderer")]
-
 
 class TableContents(HTMLParser):
     """The text of each cell, and the markup in cells other than line breaks and autolinks.
@@ -85,7 +82,7 @@ class TableContents(HTMLParser):
             self.current = None
 
 
-def rendered_table(markdown: str, pandoc: str, reader: str) -> TableContents:
+def rendered_table(markdown: str, pandoc: str, reader: str = READER) -> TableContents:
     """The cells, and any markup in them, of *markdown* as Pandoc's *reader* reads it."""
     result = subprocess.run(
         [pandoc, f"--from={reader}", "--to=html5", "--wrap=none"],
@@ -99,8 +96,7 @@ def rendered_table(markdown: str, pandoc: str, reader: str) -> TableContents:
     return table
 
 
-@pytest.mark.parametrize("reader", READERS)
-def test_literal_cells_do_not_create_markup_or_extra_columns(reader: str, pandoc: str) -> None:
+def test_literal_cells_do_not_create_markup_or_extra_columns(pandoc: str) -> None:
     values = [
         "<mask> &copy; `literal`",
         r"left\|right",
@@ -113,13 +109,13 @@ def test_literal_cells_do_not_create_markup_or_extra_columns(reader: str, pandoc
         "first\nsecond",
         r"\_literal\_ and \*literal\*",
         "\U00013460@0 and _x_\U000323b0",
-        "0@0@0< a@b_c@d a@b-c@d x@y@z.com",
+        "@name a@b.example",
     ]
     markdown = table_row(["Value"]) + "\n" + table_row(["---"]) + "\n"
     markdown += "\n".join(table_row([literal_cell(value)]) for value in values)
     markdown += "\n\n[ref]: https://example.test\n[0]: target\n"
     assert "| _ctl_s_ready |" in markdown
-    table = rendered_table(markdown, pandoc, reader)
+    table = rendered_table(markdown, pandoc)
     assert table.cells == values
     assert table.markup == []
 
@@ -127,24 +123,12 @@ def test_literal_cells_do_not_create_markup_or_extra_columns(reader: str, pandoc
 @pytest.mark.parametrize(
     ("text", "written"),
     [
-        pytest.param('it\'s "quoted"', 'it\\\'s \\"quoted\\"', id="quotes"),
-        pytest.param("user@example.com and @mention", "user@example.com and \\@mention", id="at"),
-        # Pandoc reads @word as an example reference, so an @ right after it starts a citation.
-        pytest.param(
-            "0@0@0 a@b_c@d a@b-c@d a@b@c@d a@b.c@d, e@f.com",
-            "0@0\\@0 a@b_c\\@d a@b-c\\@d a@b\\@c@d a@b.c@d, e@f.com",
-            id="at-after-example-reference",
-        ),
+        pytest.param("it's \"5' 3\" -- @a, x^2...", "it's \"5' 3\" -- @a, x^2...", id="as-typed"),
         pytest.param("12:30, :smile: and a:b:c", "12:30, \\:smile: and a\\:b:c", id="colons"),
         pytest.param("snake_case_name and _x_", "snake_case_name and _x\\_", id="underscores"),
         pytest.param("<b> & \u00a9", "&lt;b&gt; &amp; \u00a9", id="html"),
-        # Letters of Unicode 16 and 17, which Pandoc reads as symbols, and a letter of Unicode
-        # 3.2 that is a mark now.
-        pytest.param(
-            "\U00013460@0 \U000323b0@0 _x_\U00013460 \u1885@0",
-            "\U00013460\\@0 \U000323b0\\@0 _x\\_\U00013460 \u1885\\@0",
-            id="letters-unknown-to-pandoc",
-        ),
+        # A letter of Unicode 16, which Pandoc reads as a symbol.
+        pytest.param("_x_\U00013460", "_x\\_\U00013460", id="letter-unknown-to-pandoc"),
     ],
 )
 def test_literal_cells_escape_only_what_would_be_read_as_markup(text: str, written: str) -> None:
@@ -167,12 +151,11 @@ def shown(text: str) -> str:
     return unicodedata.normalize("NFC", re.sub(r" {2,}", " ", text))
 
 
-@pytest.mark.parametrize("reader", READERS)
 @given(values=st.lists(CELL_TEXT, min_size=1, max_size=8))
-def test_any_cell_text_reads_back_literally(reader: str, pandoc: str, values: list[str]) -> None:
+def test_any_cell_text_reads_back_literally(pandoc: str, values: list[str]) -> None:
     markdown = table_row(["Value"]) + "\n" + table_row(["---"]) + "\n"
     markdown += "\n".join(table_row([literal_cell(value)]) for value in values) + "\n"
-    table = rendered_table(markdown, pandoc, reader)
+    table = rendered_table(markdown, pandoc)
     assert [shown(cell) for cell in table.cells] == [shown(value) for value in values]
     assert table.markup == []
 
@@ -199,16 +182,13 @@ def write_csv(path: Path, rows: list[list[str]], delimiter: str) -> None:
         csv.writer(file, delimiter=delimiter).writerows(rows)
 
 
-@pytest.mark.parametrize("reader", READERS)
 @given(table=csv_tables(), delimiter=st.sampled_from(list(csv_to_md.DELIMITERS.values())))
-def test_any_csv_rows_read_back_through_both_readers(
-    reader: str, pandoc: str, table: list[list[str]], delimiter: str
-) -> None:
+def test_any_csv_rows_read_back(pandoc: str, table: list[list[str]], delimiter: str) -> None:
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "table.csv"
         write_csv(source, table, delimiter)
         markdown = csv_to_md.csv_to_md(source, delimiter)
-    contents = rendered_table(markdown, pandoc, reader)
+    contents = rendered_table(markdown, pandoc)
     # Every column has a name, so only the empty rows after the last that holds text go.
     header, *rows = table
     while rows and not any(rows[-1]):
@@ -233,10 +213,7 @@ def test_the_delimiter_is_detected_from_a_header_of_several_columns(
         assert csv_to_md.detect_delimiter(source.read_text(encoding="utf-8")) == delimiter
 
 
-@pytest.mark.parametrize("reader", READERS)
-def test_excel_csv_markdown_retains_literal_values(
-    reader: str, pandoc: str, tmp_path: Path
-) -> None:
+def test_excel_csv_markdown_retains_literal_values(pandoc: str, tmp_path: Path) -> None:
     workbook = openpyxl.Workbook()
     sheet = workbook.active
     assert sheet is not None
@@ -249,7 +226,7 @@ def test_excel_csv_markdown_retains_literal_values(
     workbook.save(source)
     workbook.close()
     excel_to_csv.excel_to_csv(str(source))
-    table = rendered_table(csv_to_md.csv_to_md(tmp_path / "Pins.csv"), pandoc, reader)
+    table = rendered_table(csv_to_md.csv_to_md(tmp_path / "Pins.csv"), pandoc)
     assert table.cells == values
     assert table.markup == []
 
