@@ -115,7 +115,8 @@ class Worksheet(NamedTuple):
 
 def _general(value: Decimal) -> str:
     """*value* as Excel's General format shows it: rounded to fit in 11 characters, or as a
-    number like 1.23457E+11 when it does not fit or is nonzero and nearer zero than 0.0001."""
+    number like 1.23457E+11 when it does not fit, or is nearer zero than 0.0001 and would have to
+    be rounded to fit."""
     if not value:
         return "0"
     sign, number = ("-" if value < 0 else ""), abs(value)
@@ -129,6 +130,11 @@ def _general(value: Decimal) -> str:
             if "." in text:
                 text = text.rstrip("0").rstrip(".")
             if text != "0" and len(text) <= _GENERAL_WIDTH:
+                return sign + text
+        elif exponent < 0:
+            # Excel keeps 15 digits of a number, which leaves 0.00001 of 0.1 * 0.0001.
+            text = format(Decimal(f"{number:.14E}").normalize(), "f")
+            if len(text) <= _GENERAL_WIDTH:
                 return sign + text
         mantissa, power = format(number, ".5E").split("E")
     if "." in mantissa:
