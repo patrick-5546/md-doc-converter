@@ -257,7 +257,8 @@ update by hand:
 - **npm packages:** edit `src/md_doc_converter/toolchain/package.json`, then run
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
-  which `setup` and `doctor` check. The manifest lists Mermaid, so that
+  which `setup` and `doctor` check, and the version in CI's `render-linux` job.
+  The manifest lists Mermaid, so that
   Dependabot updates it: Dependabot updates only the manifest's own npm
   packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
   leaves the major updates of Mermaid and its tidy-tree layout to a mermaid-cli
@@ -328,12 +329,12 @@ jobs:
 - `lint-and-core`: on Linux, macOS and Windows, lint, then the core suite, with
   the pinned Pandoc cached, GNU make from Homebrew on macOS and make from
   Chocolatey on Windows;
-- `render-linux`: on Linux, installs Node.js, LibreOffice and Poppler, runs
-  `setup` (cached) and the render suite;
-- `render-macos`: the same on macOS, with GNU make, LibreOffice and Poppler from
-  Homebrew;
-- `render-windows`: the same on Windows, with make, LibreOffice and Poppler from
-  Chocolatey;
+- `render-linux`: on Linux, installs the oldest Node.js that `setup` accepts,
+  LibreOffice and Poppler, runs `setup` (cached) and the render suite;
+- `render-macos`: the same on macOS, with a newer Node.js, and GNU make,
+  LibreOffice and Poppler from Homebrew;
+- `render-windows`: the same on Windows, with a newer Node.js, and make,
+  LibreOffice and Poppler from Chocolatey;
 - `build`: on Linux, builds the wheel and sdist, checks their contents and
   keeps them as the run's `dist` artifact, which a release publishes; the wheel
   is the same on every system;
