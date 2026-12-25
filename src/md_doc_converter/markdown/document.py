@@ -40,7 +40,11 @@ def _transformed(target: str, image: bool, transform: TargetTransform) -> str:
 
 
 class _HTMLTargets(HTMLParser):
-    """Edit only URL attribute values, retaining structural HTML verbatim."""
+    """Edit only URL attribute values, retaining structural HTML verbatim.
+
+    A srcset, which gives an image other files for some screens or for dark mode, goes, so that
+    the image shows its src, the one file that is embedded.
+    """
 
     def __init__(self, text: str, transform: TargetTransform) -> None:
         super().__init__(convert_charrefs=False)
@@ -56,7 +60,7 @@ class _HTMLTargets(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"pre", "code", "script", "style", "textarea", "xmp"}:
             self.literal_tags.append(tag)
-        if self.literal_tags or tag not in {"a", "img"}:
+        if self.literal_tags or tag not in {"a", "img", "source"}:
             return
         raw = self.get_starttag_text()
         if raw is None:
@@ -65,7 +69,10 @@ class _HTMLTargets(HTMLParser):
         start = self.line_offsets[line - 1] + column
         attribute = "src" if tag == "img" else "href"
         for match in re.finditer(r"""([^\s=<>/]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", raw):
-            if match.group(1).lower() != attribute:
+            name = match.group(1).lower()
+            if name == "srcset" and tag != "a":
+                self.edits.append((start + match.start(), start + match.end(), ""))
+            if name != attribute or tag == "source":
                 continue
             value = match.group(2)
             target = html.unescape(value[1:-1] if value.startswith(("'", '"')) else value)
