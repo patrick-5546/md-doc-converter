@@ -247,9 +247,10 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
             group = "," if "," in match["group"] else ""
             shortest = format(Decimal(f"1{match['zeros'][1:]}"), f"{group}f")
             number = format(size, f"0{len(shortest)}{group}.{decimals}f")
-    # Excel shows the minus sign before the text around the number, as in -€ 1.50.
+    # Excel shows the minus sign before the text around the number, as in -€ 1.50, but none when
+    # the number rounds to zero.
     shown = f"{before}{number}{after}".strip()
-    return f"-{shown}" if value < 0 and signed else shown
+    return f"-{shown}" if value < 0 and signed and re.search(r"[1-9]", number) else shown
 
 
 def _formatted_text(value: str, number_format: str) -> str | None:
