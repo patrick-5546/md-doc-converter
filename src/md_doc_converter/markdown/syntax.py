@@ -309,6 +309,14 @@ def _flanking(before: str | None, after: str | None, *, symbols: bool) -> tuple[
     return left, right
 
 
+def could_delimit(before: str | None, after: str | None) -> tuple[bool, bool]:
+    """Whether an emphasis delimiter between the characters *before* and *after* (None at a line's
+    start or end) could open, and could close, emphasis, by CommonMark's rules before or since
+    0.31."""
+    old, new = (_flanking(before, after, symbols=symbols) for symbols in (False, True))
+    return old[0] or new[0], old[1] or new[1]
+
+
 def emphasis_delimits(
     before: str | None, first: str, last: str, after: str | None, *, nested: bool = False
 ) -> bool:

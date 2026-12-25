@@ -9,34 +9,6 @@ import pytest
 from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.converters.docx import navigation as _navigation
 from md_doc_converter.converters.docx import normalization as _normalization
-from md_doc_converter.converters.docx import reference as _reference
-
-
-def test_signal_identifier_escapes_are_removed_only_from_prose(pandoc: str) -> None:
-    text = (
-        r"Signal \_ctl_s_ready and \_x." + "\n\n"
-        r"Inline `\_ctl_s_ready` stays literal." + "\n\n"
-        "```text\n" + r"\_ctl_s_ready" + "\n```\n\n"
-        "<pre>" + r"\_ctl_s_ready" + "</pre>\n\n"
-        "    " + r"\_ctl_s_ready" + "\n\n"
-        r"\_literal\_ and **bold** stay unchanged." + "\n"
-    )
-    assert _normalization.simplify_identifier_escapes(text, pandoc) == text.replace(
-        r"Signal \_ctl_s_ready and \_x.", "Signal _ctl_s_ready and _x."
-    )
-
-
-def test_identifier_escape_stays_when_needed_to_prevent_emphasis(pandoc: str) -> None:
-    text = r"\_ctl_s_ready and a closing_" + "\n"
-    assert _normalization.simplify_identifier_escapes(text, pandoc) == text
-
-
-def test_literal_backslash_before_identifier_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = r"Literal \\\_ctl_s_ready" + "\n"
-    command = mock.Mock()
-    monkeypatch.setattr(_reference, "run_command", command)
-    assert _normalization.simplify_identifier_escapes(text, "pandoc") == text
-    command.assert_not_called()
 
 
 def test_compact_table_formatting_preserves_literal_regions() -> None:
@@ -281,11 +253,48 @@ def test_stars_underscores_pipes_and_hashes_that_could_be_markup_stay_escaped(
     text = (
         r"\* not an item and \#1" + "\n\n"
         r"\# not a heading" + "\n\n"
-        r"5 \* 3 = 15 and 4 \* 2 = 8, x\_ and y\_" + "\n\n"
+        r"5 \* 3 = 15 and 4 \* 2 = 8, \_x and y\_" + "\n\n"
         "Lead\\\na\\|b\\\n-\\|-\n\n"
         r"see www.example.com/a_b\_ now" + "\n"
     )
     assert _normalization.drop_unneeded_escapes(text, pandoc) == (text, 0)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(r"Set \_start and \_end\_x.", id="only-opening"),
+        pytest.param(r"Set start\_ and end\_.", id="only-closing"),
+        pytest.param(r"Between x\_ and \_y, and \*p too.", id="closing-first"),
+        pytest.param(r"Name: \_\_\_\_\_\_\_\_", id="blank-to-fill-in"),
+        pytest.param(r"Between \$5 and \$10.", id="amounts"),
+        pytest.param(r"Set \$HOME and \$PATH.", id="variables"),
+        pytest.param(r"Set \_x, as `y_` and `*z*` show, in \*p.", id="beside-code"),
+        pytest.param(r"See \_x at <https://example.com/a>, for \$5.", id="beside-an-address"),
+    ],
+)
+def test_marks_that_nothing_could_pair_lose_their_escapes(text: str, pandoc: str) -> None:
+    shown = text.replace("\\", "")
+    dropped = _normalization.drop_unneeded_escapes(text + "\n", pandoc)
+    assert dropped == (shown + "\n", text.count("\\"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(r"\_\_init\_\_ runs", id="underscores"),
+        pytest.param(r"\_x and `code`\_.", id="after-code"),
+        pytest.param(r"From \$a to b\$ here", id="math"),
+        pytest.param(r"Pay \$5, then US\$ 7", id="math-on-github"),
+        pytest.param(r"Use \$HOME/\$USER", id="math-on-azure-devops"),
+        pytest.param(r"\$\$ alone", id="math-block"),
+        pytest.param(r"See www.example.com/\_x or a\_@example.com", id="addresses"),
+        # GitHub links www.example.com/a\, whose _ then opens emphasis.
+        pytest.param(r"See www.example.com/a\_, or x\_", id="after-an-address"),
+    ],
+)
+def test_marks_that_something_could_pair_stay_escaped(text: str, pandoc: str) -> None:
+    assert _normalization.drop_unneeded_escapes(text + "\n", pandoc) == (text + "\n", 0)
 
 
 @pytest.mark.parametrize(
