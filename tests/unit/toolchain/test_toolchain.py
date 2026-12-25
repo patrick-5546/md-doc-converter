@@ -582,6 +582,33 @@ def test_failed_install_leaves_no_stamp(
     assert not packages_current(tools)
 
 
+def test_an_earlier_browser_stays_until_the_new_one_is_installed(
+    fakes: FakeTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    npm = str(fakes.write() / "npm")
+    tools = Toolchain(tmp_path / "home")
+    pinned = tools.puppeteer_cache / BROWSER_PATH
+    build = pinned.parents[1]
+    earlier = build.with_name(f"{tools.system.browser_platform}-120.0.0.0")
+    executable = earlier / pinned.relative_to(build)
+    executable.parent.mkdir(parents=True)
+    executable.write_text("", encoding="utf-8")
+    # What an installation that was stopped leaves.
+    build.mkdir()
+    (build.parent / "download.zip").touch()
+
+    with monkeypatch.context() as patch:
+        patch.setenv("FAKE_TOOL_FAIL", "puppeteer")
+        with pytest.raises(install.SetupError, match="browser install failed"):
+            install.install_packages(tools, npm, force=False)
+    assert tools.browser_builds() == [executable]
+    assert list(build.parent.iterdir()) == [earlier]
+
+    assert install.install_packages(tools, npm, force=False)
+    assert tools.browser_builds() == [pinned]
+    assert list(build.parent.iterdir()) == [build]
+
+
 def test_a_browser_install_that_installs_nothing_fails(
     fakes: FakeTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
