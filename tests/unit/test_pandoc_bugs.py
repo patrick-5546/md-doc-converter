@@ -265,34 +265,6 @@ def test_gfm_writer_escapes_pipes_in_a_table_cell(pandoc: str, inline: JSONValue
     assert text(blocks).endswith("end")
 
 
-RUBY = (
-    "<w:r><w:ruby><w:rubyPr><w:hps w:val='10'/><w:hpsBaseText w:val='21'/></w:rubyPr>"
-    f"<w:rt>{run_of('ji')}</w:rt><w:rubyBase>{run_of('Base')}</w:rubyBase></w:ruby></w:r>"
-)
-
-
-@bug(12157)
-@pytest.mark.parametrize(
-    ("content", "shown"),
-    [
-        pytest.param(f'<w:dir w:val="rtl">{run_of("inside")}</w:dir>', ["inside"], id="dir"),
-        pytest.param(f'<w:bdo w:val="ltr">{run_of("inside")}</w:bdo>', ["inside"], id="bdo"),
-        pytest.param(RUBY, ["Base", "ji"], id="ruby"),
-    ],
-)
-def test_docx_reader_keeps_the_text_of_direction_and_ruby_elements(
-    pandoc: str, tmp_path: Path, content: str, shown: list[str]
-) -> None:
-    """ooxml.accept_view's unwrapping of w:dir and w:bdo, and prepare._mark_ruby with
-    transforms.write_ruby, work around this. If Pandoc keeps a guide only as text, keep writing
-    it as ruby HTML."""
-    document = word(
-        tmp_path / "text.docx", f"<w:p>{run_of('Start ')}{content}{run_of(' end')}</w:p>"
-    )
-    kept = text(read_docx(pandoc, document))
-    assert [part for part in shown if part in kept] == shown
-
-
 @bug(12221)
 @pytest.mark.parametrize(
     "lead",
@@ -314,51 +286,6 @@ def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> Non
     note: JSONValue = {"t": "Note", "c": [lines]}
     heading: JSONValue = {"t": "Header", "c": [1, ["", [], []], [string("Title"), note]]}
     assert found(read(pandoc, gfm(pandoc, heading)), "Note") == [note]
-
-
-@bug(12159)
-@pytest.mark.parametrize("typed", ["~~old~~", "~old~"])
-def test_gfm_writer_escapes_the_tildes_that_github_reads_as_strikethrough(
-    pandoc: str, typed: str
-) -> None:
-    """transforms.escape_tildes works around this."""
-    written = gfm(pandoc, paragraph(string("a"), SPACE, string(typed), SPACE, string("b")))
-    assert re.findall(r"\\?~", written) == ["\\~"] * typed.count("~")
-
-
-@bug(12166)
-@pytest.mark.parametrize(
-    "header", [pytest.param(False, id="body"), pytest.param(True, id="header")]
-)
-def test_docx_reader_keeps_the_cells_beyond_a_narrow_first_row(
-    pandoc: str, tmp_path: Path, header: bool
-) -> None:
-    """tables.pad_first_body_rows works around this. The first row is the table's first body
-    row, or, when every row is a header row, its first row."""
-
-    def row(*values: str) -> str:
-        properties = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
-        cells = "".join(f"<w:tc><w:p>{run_of(value)}</w:p></w:tc>" for value in values)
-        return f"<w:tr>{properties}{cells}</w:tr>"
-
-    grid = "<w:tblGrid>" + '<w:gridCol w:w="2000"/>' * 3 + "</w:tblGrid>"
-    body = f"<w:tbl>{grid}{row('a')}{row('b1', 'b2', 'b3')}</w:tbl><w:p/>"
-    assert text(read_docx(pandoc, word(tmp_path / "table.docx", body))) == "ab1b2b3"
-
-
-@bug(12167)
-def test_html_template_leaves_out_print_styles_without_document_css(pandoc: str) -> None:
-    """assets/style-overrides.css works around this, setting back the orphans and widows that
-    these styles set; md-to-html's other styles outweigh the rest of them."""
-    page = run(
-        pandoc,
-        "--standalone",
-        "--metadata=title=Notes",
-        "--metadata=document-css=false",
-        "--to=html",
-        text="Text.\n",
-    )
-    assert "orphans" not in page
 
 
 def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:

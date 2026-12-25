@@ -52,7 +52,7 @@ def complete_table_grids(root: ET.Element) -> None:
         grid = table.find(WORD + "tblGrid")
         columns = 0 if grid is None else len(grid.findall(WORD + "gridCol"))
         rows = table.findall(WORD + "tr")
-        width = max((_row_columns(row, after=True) for row in rows), default=0)
+        width = max((_row_columns(row) for row in rows), default=0)
         if width <= columns:
             continue
         if grid is None:
@@ -150,10 +150,10 @@ def drop_empty_rows(root: ET.Element) -> int:
     return removed
 
 
-def _row_columns(row: ET.Element, *, after: bool) -> int:
-    """The grid columns through a row's cells, from gridBefore, and its gridAfter if *after*."""
+def _row_columns(row: ET.Element) -> int:
+    """The grid columns of a row, with those that it skips before and after its cells."""
     total = 0
-    for name in ("gridBefore", "gridAfter") if after else ("gridBefore",):
+    for name in ("gridBefore", "gridAfter"):
         value = row.find(f"./{WORD}trPr/{WORD}{name}")
         text = "" if value is None else value.get(WORD + "val", "")
         total += int(text) if text.isdigit() else 0
@@ -162,53 +162,6 @@ def _row_columns(row: ET.Element, *, after: bool) -> int:
         text = "1" if span is None else span.get(WORD + "val", "1")
         total += int(text) if text.isdigit() and int(text) > 0 else 1
     return total
-
-
-def _first_body_row(table: ET.Element) -> ET.Element | None:
-    """The first row Pandoc does not read as a header row."""
-    rows = table.findall(WORD + "tr")
-    look = table.find(f"./{WORD}tblPr/{WORD}tblLook")
-    first = False
-    if look is not None:
-        flag, mask = look.get(WORD + "firstRow"), look.get(WORD + "val", "")
-        if flag is not None:
-            first = flag == "1"
-        elif re.fullmatch(r"[0-9A-Fa-f]+", mask):
-            first = bool(int(mask, 16) & 0x20)
-    previous_header = first
-    for row in rows[1:] if first else rows:
-        header = row.find(f"./{WORD}trPr/{WORD}tblHeader")
-        continued = any(
-            merge.get(WORD + "val", "continue") == "continue"
-            for merge in row.findall(f"./{WORD}tc/{WORD}tcPr/{WORD}vMerge")
-        )
-        if (header is not None and header.get(WORD + "val") != "0") or (
-            previous_header and continued
-        ):
-            previous_header = True
-            continue
-        return row
-    return None
-
-
-def pad_first_body_rows(root: ET.Element) -> None:
-    """Pad each table's first body row with empty cells to the table width.
-
-    Pandoc takes a table's columns from its first body row, or from its first row when every
-    row is a header row, and drops the cells beyond them in every row, header rows included
-    (https://github.com/jgm/pandoc/issues/12166).
-    """
-    for table in root.iter(WORD + "tbl"):
-        rows = table.findall(WORD + "tr")
-        body = _first_body_row(table)
-        if body is None and rows:
-            body = rows[0]
-        if body is None:
-            continue
-        width = max(_row_columns(row, after=True) for row in rows)
-        missing = width - _row_columns(body, after=False)
-        for _cell in range(missing):
-            ET.SubElement(ET.SubElement(body, WORD + "tc"), WORD + "p")
 
 
 def _canonicalize_row(row: ET.Element) -> None:

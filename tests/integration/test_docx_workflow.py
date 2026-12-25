@@ -1200,8 +1200,6 @@ def test_rows_wider_than_the_table_grid_keep_every_cell(convert: Converter, pand
 
 
 def test_a_narrow_first_body_row_keeps_every_table_cell(convert: Converter, pandoc: str) -> None:
-    # Pandoc takes a table's columns from its first body row, or from its first row when every
-    # row is a header row, and drops the rest, and pads short rows.
     title = row(cell("Title", colspan=2))
     result, report, warnings = convert.reported(
         [
@@ -4948,13 +4946,17 @@ def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
     convert: Converter,
 ) -> None:
     run = _ooxml.word_run
-    result, report, _warnings = convert.reported(
+    result, _stats = convert(
         [
             paragraph("Set ~mode~", "Heading1"),
             paragraph("Use ~~old~~ here."),
             paragraph_of(formatted(run("Range:"), "u", "single"), run(" 1~5 or 6~10")),
             paragraph_of(formatted(run("old ~5 ms"), "strike"), run(" new")),
+            paragraph_of(formatted(run("~5 ms"), "strike"), run(" new")),
             paragraph("Takes ~5 ms (~10 ms on battery)."),
+            paragraph_of(
+                formatted(run("Note:"), "b"), run(" see https://example.test/~user for more.")
+            ),
             table(
                 row(cell("From"), cell("To"), header=True),
                 row(cell("~5"), cell("6~")),
@@ -4968,10 +4970,11 @@ def test_typed_tildes_are_escaped_where_github_would_strike_text_between_them(
         "Use \\~\\~old\\~\\~ here.\n\n"
         "<u>Range:</u> 1\\~5 or 6\\~10\n\n"
         "~~old \\~5 ms~~ new\n\n"
+        "~~\\~5 ms~~ new\n\n"
         "Takes ~5 ms (~10 ms on battery).\n\n"
+        "**Note:** see <https://example.test/~user> for more.\n\n"
         "| From | To |\n| --- | --- |\n| ~5 | 6~ |\n| a\\~b\\~c | \\~\\~old\\~\\~ |\n"
     )
-    assert report.records["cleanup"].applied["tilde run(s) escaped"] == 11
 
 
 def test_urls_as_link_text_stay_one_link(convert: Converter, pandoc: str) -> None:
@@ -5428,9 +5431,13 @@ def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Convert
     for tag in ("dir", "bdo"):
         ET.SubElement(directions, W + tag, {W + "val": "ltr"}).append(_ooxml.word_run(f"in {tag} "))
     directions.append(_ooxml.word_run("end."))
+    code = paragraph_of(code_run("a"), _ooxml.word_run(" "))
+    ET.SubElement(code, W + "dir", {W + "val": "ltr"}).append(code_run("b"))
+    code.append(_ooxml.word_run(" c"))
     result, _report, warnings = convert.reported(
         [
             directions,
+            code,
             paragraph_of(
                 _ooxml.word_run("Read "), ruby("漢字", "かんじ"), _ooxml.word_run(" aloud.")
             ),
@@ -5443,6 +5450,7 @@ def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Convert
     )
     assert result == (
         "Start in dir in bdo end.\n\n"
+        "`a` `b` c\n\n"
         "Read <ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby> aloud.\n\n"
         "```text\nx = 字(じ);\n```\n\n"
         "| Term | Reading |\n| --- | --- |\n"

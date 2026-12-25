@@ -141,7 +141,7 @@ Command-line options override these environment variables.
 `$XDG_DATA_HOME/md-doc-converter` or `~/.local/share/md-doc-converter`, and on
 Windows `%LOCALAPPDATA%\md-doc-converter`:
 
-- `bin/pandoc` (`bin\pandoc.exe` on Windows): Pandoc 3.14, the version
+- `bin/pandoc` (`bin\pandoc.exe` on Windows): Pandoc 3.15, the version
   md-doc-converter is tested with, from its GitHub release, verified against a
   pinned SHA-256 checksum;
 - `node/`, for rendering: the Mermaid, KaTeX and Puppeteer npm packages from
@@ -167,9 +167,9 @@ toolchain, delete its directory; to remove the command, run
 
 npm uses your npm configuration, including proxies and registry mirrors; see
 [Package mirrors](#package-mirrors). On a host that cannot reach GitHub,
-download the archive for your platform, `pandoc-3.14-linux-amd64.tar.gz`,
-`pandoc-3.14-arm64-macOS.zip` or `pandoc-3.14-windows-x86_64.zip`, from the
-[Pandoc 3.14 release](https://github.com/jgm/pandoc/releases/tag/3.14)
+download the archive for your platform, `pandoc-3.15-linux-amd64.tar.gz`,
+`pandoc-3.15-arm64-macOS.zip` or `pandoc-3.15-windows-x86_64.zip`, from the
+[Pandoc 3.15 release](https://github.com/jgm/pandoc/releases/tag/3.15)
 another way into a folder and pass that folder to `setup`, which still verifies
 the archive's checksum:
 

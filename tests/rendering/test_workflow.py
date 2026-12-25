@@ -108,6 +108,8 @@ def test_word_to_html_and_pdf_next_to_the_canonical_markdown(tmp_path: Path) -> 
     assert external_url in [unquote(url) for url in re.findall(r'href="([^"]+)"', rendered)]
     # The HTML is self-contained: styles inlined, images embedded, nothing linked.
     assert ".table-cols table" in rendered
+    # Pandoc's own print styles, which would keep other lines together at a page break, are out.
+    assert "orphans" not in rendered
     assert "style-overrides.css" not in rendered
     assert re.search(r'<img\s[^>]*src="data:image/', rendered)
     assert not re.search(r'\ssrc="(?!data:)', rendered)

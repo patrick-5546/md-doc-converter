@@ -1725,7 +1725,6 @@ def _prepare_tables(
                 parents[table].remove(table)
                 omitted += 1
         report.applied("tables", "table(s) without cells omitted", omitted)
-    _tables.pad_first_body_rows(root)
 
 
 def _probe_bookmarks(root: ET.Element, names: list[str], probe: str) -> None:
@@ -1784,9 +1783,8 @@ def _plain_layout(root: ET.Element, styles: _Styles) -> None:
 
 
 def _mark_ruby(root: ET.Element, marker: str) -> None:
-    """Replace each Word phonetic guide, a w:ruby, which Pandoc drops with its text
-    (https://github.com/jgm/pandoc/issues/12157), with the runs of its base text and its guide,
-    between runs of *marker* for the tree."""
+    """Replace each Word phonetic guide, a w:ruby, which Pandoc reads as plain text, with the
+    runs of its base text and its guide, between runs of *marker* for the tree."""
     parents = {child: parent for parent in root.iter() for child in parent}
     for run in [node for node in root.iter(WORD + "r") if node.find(WORD + "ruby") is not None]:
         properties = run.find(WORD + "rPr")
