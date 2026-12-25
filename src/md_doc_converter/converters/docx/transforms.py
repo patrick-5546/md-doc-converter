@@ -456,8 +456,14 @@ def _written(inlines: list[JSONValue]) -> str:
 
 
 def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
-    """The character that *inlines* are written to start, or end, with; None for none."""
+    """The character that *inlines* are written to start, or end, with; None for none. For an
+    address in plain text, it is a bracket of the autolink that rewrite_references makes of it."""
     for value in inlines if start else reversed(inlines):
+        element = _tree.node(value)
+        if element["t"] == "Str" and (
+            pieces := _reference.linked_addresses(_tree.text(element["c"]))
+        ):
+            value = pieces[0 if start else -1]
         if written := _written([value]):
             return written[0 if start else -1]
     return None

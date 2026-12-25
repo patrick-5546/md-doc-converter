@@ -645,6 +645,19 @@ def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> N
     assert report.status("checks") == "applied"
 
 
+def test_emphasis_on_an_address_that_touches_a_letter_is_written_as_html(
+    convert: Converter,
+) -> None:
+    address = formatted(_ooxml.word_run("me@example.com"), "b")
+    result, _stats = convert(
+        [
+            paragraph_of(_ooxml.word_run("ask"), address, _ooxml.word_run("now")),
+            paragraph_of(_ooxml.word_run("ask "), copy.deepcopy(address), _ooxml.word_run(" now")),
+        ]
+    )
+    assert result == "ask<strong><me@example.com></strong>now\n\nask **<me@example.com>** now\n"
+
+
 def test_numbering_off_paragraphs_stay_with_the_list_item_before_them(convert: Converter) -> None:
     result, report, warnings = convert.reported(
         [

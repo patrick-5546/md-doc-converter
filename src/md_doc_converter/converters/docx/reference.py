@@ -39,6 +39,56 @@ ADDRESS = (
     r"|(?P<email>[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+))"
 )
 
+_BARE_ADDRESS = re.compile(r"(?<![\w./:@%+-])" + ADDRESS, re.IGNORECASE)
+
+
+def _address_without_trailing_punctuation(address: str) -> str:
+    """*address* without the punctuation GFM leaves outside an extended autolink."""
+    while address:
+        last = address[-1]
+        if (
+            last in ".,:;!?*_~'\""
+            or (last == ")" and address.count(")") > address.count("("))
+            or (last == "]" and address.count("]") > address.count("["))
+        ):
+            address = address[:-1]
+        else:
+            break
+    return address
+
+
+def linked_addresses(text: str) -> list[JSONValue] | None:
+    """*text* as Str and autolink Link inlines, or None without a bare address in it."""
+    pieces: list[JSONValue] = []
+    position = 0
+    for match in _BARE_ADDRESS.finditer(text):
+        url = match.group("url") is not None
+        address = _address_without_trailing_punctuation(match.group(0))
+        if url and not re.fullmatch(r"[A-Za-z]+://\S+", address):
+            continue
+        start, end = match.start(), match.start() + len(address)
+        # Angle brackets typed around an address in Word are what an autolink writes.
+        if start > position and text[start - 1] == "<" and text[end : end + 1] == ">":
+            start, end = start - 1, end + 1
+        if start > position:
+            pieces.append({"t": "Str", "c": text[position:start]})
+        pieces.append(
+            {
+                "t": "Link",
+                "c": [
+                    ["", ["uri" if url else "email"], []],
+                    [{"t": "Str", "c": address}],
+                    [address if url else "mailto:" + address, ""],
+                ],
+            }
+        )
+        position = end
+    if not pieces:
+        return None
+    if position < len(text):
+        pieces.append({"t": "Str", "c": text[position:]})
+    return pieces
+
 
 class HTMLTree(HTMLParser):
     """Parse converter HTML without treating void tags as XML containers."""
