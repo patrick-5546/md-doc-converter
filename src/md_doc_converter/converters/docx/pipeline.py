@@ -76,9 +76,7 @@ def _tree_markdown(
         f"converting {plural(stager.drawings, 'drawing')}" if stager.drawings else "",
     )
     with _diagnostics.transform(report, "images"):
-        images = _transforms.publish_images(
-            blocks, prepared, stager, paths, package.media_folder, report
-        )
+        images = _transforms.publish_images(blocks, prepared, stager, paths, report)
     _phase(report, "converting the document")
     _transforms.tidy_links(blocks)
     navigation = DocumentNavigation()

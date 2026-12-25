@@ -14,6 +14,10 @@ from xml.etree import ElementTree as ET
 
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx.models import (
+    DOCUMENT_PART,
+    NOTES_PARTS,
+    NUMBERING_PART,
+    STYLES_PART,
     ConversionPaths,
     PackageError,
     WordPackage,
@@ -33,7 +37,6 @@ _STRICT = (
 _START_TAG = re.compile(rb"""<[^!?/<>](?:[^<>"']|"[^"]*"|'[^']*')*>""")
 _NAMESPACE_NAME = re.compile(rb"""(\s(?:xmlns(?::[^\s=]+)?|Type|uri)\s*=\s*["'])""" + _STRICT)
 _STRICT_DOCUMENT = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
-_DOCUMENT = "word/document.xml"
 
 
 def _strict(parts: dict[str, bytes]) -> bool:
@@ -168,27 +171,27 @@ def read_package(paths: ConversionPaths) -> WordPackage:
         document = _part_of(
             parts,
             _ooxml.related_parts(package_relationships, "", "officeDocument"),
-            _DOCUMENT,
+            DOCUMENT_PART,
         )
         root = _ooxml.read_xml(document, parts[document])
         relationships = _relationships_of(document, parts)
-        names = {document: _DOCUMENT}
-        for kind in ("styles", "numbering", "footnotes", "endnotes"):
-            standard = f"word/{kind}.xml"
+        names = {document: DOCUMENT_PART}
+        for standard in (STYLES_PART, NUMBERING_PART, *NOTES_PARTS):
+            kind = PurePosixPath(standard).stem
             related = _ooxml.related_parts(relationships, document, kind)
             names[_part_of(parts, related, standard)] = standard
         entries, parts = _use_standard_names(entries, parts, names)
-        if document != _DOCUMENT:
+        if document != DOCUMENT_PART:
             for relation in package_relationships.iter(PACKAGE_REL + "Relationship"):
                 if relation.get("Type", "").endswith("/officeDocument"):
-                    relation.set("Target", _DOCUMENT)
+                    relation.set("Target", DOCUMENT_PART)
             parts["_rels/.rels"] = ET.tostring(
                 package_relationships, encoding="utf-8", xml_declaration=True
             )
-            relationships = _relationships_of(_DOCUMENT, parts)
+            relationships = _relationships_of(DOCUMENT_PART, parts)
         styles = (
-            _ooxml.read_xml("word/styles.xml", parts["word/styles.xml"])
-            if "word/styles.xml" in parts
+            _ooxml.read_xml(STYLES_PART, parts[STYLES_PART])
+            if STYLES_PART in parts
             else ET.Element(WORD + "styles")
         )
     except TooLarge as error:

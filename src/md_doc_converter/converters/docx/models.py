@@ -10,6 +10,13 @@ from xml.etree import ElementTree as ET
 
 from md_doc_converter.markdown import file_paths
 
+# The parts of a WordPackage, which names them as Word usually does.
+DOCUMENT_PART = "word/document.xml"
+STYLES_PART = "word/styles.xml"
+NUMBERING_PART = "word/numbering.xml"
+NOTES_PARTS = ("word/footnotes.xml", "word/endnotes.xml")
+MEDIA_FOLDER = "word/media"
+
 
 class ConversionError(RuntimeError):
     """Conversion, validation or recoverable publication failure."""
@@ -104,20 +111,6 @@ class WordPackage:
     root: ET.Element
     relationships: ET.Element
     styles: ET.Element
-    # The parts that the package's and the document's relationships name; these defaults are
-    # where Word puts them.
-    document_part: str = "word/document.xml"
-    styles_part: str = "word/styles.xml"
-    numbering_part: str = "word/numbering.xml"
-
-    @property
-    def relationships_part(self) -> str:
-        return relationships_part_of(self.document_part)
-
-    @property
-    def media_folder(self) -> str:
-        """Where Word keeps the document's images, such as word/media."""
-        return posixpath.join(posixpath.dirname(self.document_part), "media")
 
 
 @dataclass(frozen=True)

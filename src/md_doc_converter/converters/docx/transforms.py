@@ -821,7 +821,6 @@ def publish_images(
     prepared: PreparedDocument,
     stager: _media.ImageStager,
     paths: ConversionPaths,
-    media_folder: str,
     report: TransformReport,
 ) -> ImageCounts:
     """Publish each picture once, under its Word name, and show it by its published path,
@@ -844,7 +843,7 @@ def publish_images(
             published = stager.publish_data("", data, report, source.suffix)
         else:
             published = stager.publish(
-                "part:" + image.part, data, _media.media_name(image.part, media_folder), report
+                "part:" + image.part, data, _media.media_name(image.part), report
             )
         if published is None:
             unpublished.add(id(element))
