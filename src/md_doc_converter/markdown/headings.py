@@ -115,6 +115,19 @@ def combined_identifiers(
     return list(repeated)
 
 
+def tell_identifiers_apart(
+    blocks: Sequence[JSONValue], *, reader: str, api: JSONValue, pandoc: str = "pandoc"
+) -> None:
+    """Give the Header blocks in *blocks*, a page's that Pandoc's *reader* read, the identifiers
+    that GitHub gives them, if Pandoc gave two of them one, as in A, A and A-1."""
+    headers = header_blocks(blocks)
+    if len({header.identifier for header in headers}) == len(headers):
+        return
+    identifiers = combined_identifiers([headers], reader=reader, api=api, pandoc=pandoc)
+    for header, identifier in zip(headers, identifiers, strict=True):
+        header.set_identifier(identifier)
+
+
 def collect_headings(blocks: Sequence[JSONValue]) -> list[Heading]:
     """Collect heading identities from already-parsed Pandoc blocks."""
     return [_parse_header(header.node) for header in header_blocks(blocks)]
