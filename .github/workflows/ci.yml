@@ -12,8 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to a pull request supersedes its run in progress; runs on main all finish.
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push to a pull request supersedes its run in progress. Each other run has a group of
+  # its own: in a shared one, GitHub cancels the waiting run when another starts to wait.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
