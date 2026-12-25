@@ -1043,8 +1043,12 @@ def test_render_command_reports_preprocessing_errors(
 
 @pytest.mark.usefixtures("fake")
 def test_markdown_nested_too_deeply_is_reported_in_one_line(
-    source: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    source: Path,
+    tools: Toolchain,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setenv("MD_DOC_CONVERTER_HOME", str(tools.root))
     monkeypatch.setattr(render, "_prepare_markdown", mock.Mock(side_effect=RecursionError))
     assert render.main([str(source)], action="html") == 1
     message = "the Markdown nests quotes or lists too deeply to render"
