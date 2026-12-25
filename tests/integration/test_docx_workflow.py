@@ -2169,6 +2169,22 @@ def test_pipes_in_the_note_of_a_table_cell_are_not_escaped(convert: Converter) -
     assert result == ("| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Use `a|b` for $`x|y`$\n")
 
 
+def test_typed_dollar_signs_in_a_markdown_table_are_not_math(
+    convert: Converter, pandoc: str
+) -> None:
+    texts = ["from $x$ to $y$", "${HOME}/${USER}", "$A$1:$B$2", "a$$b$$c", "$5 to $10", "cost $5"]
+    result, report, warnings = convert.reported(
+        [table(row(cell("Text"), header=True), *(row(cell(text)) for text in texts), columns=1)]
+    )
+    assert result.count("\n| ") == len(texts) + 1
+    blocks = _reference.markdown_ast(result, pandoc, "test").ast["blocks"]
+    shown = _tree.stringify(blocks)
+    assert all(text in shown for text in texts)
+    assert not [element for element in _tree.walk(blocks) if element["t"] == "Math"]
+    assert report.status("checks") == "applied"
+    assert "warning" not in warnings
+
+
 def test_typed_dollar_signs_in_an_html_table_are_not_math(convert: Converter) -> None:
     priced = paragraph("$5 for ")
     formula = ET.SubElement(priced, M + "oMath")
