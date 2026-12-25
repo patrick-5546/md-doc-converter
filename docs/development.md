@@ -8,12 +8,14 @@ src/md_doc_converter/
   console.py                # what commands print: warnings by kind, errors, status
   resources.py, pandoc.py   # packaged file paths, version, typed Pandoc parsing
   executables.py            # the programs that it runs, found on PATH and never elsewhere
+  gitignore.py              # which entries of a folder input Git ignores
   media_types.py            # media types of the images and fonts that rendering embeds
   download.py               # downloads of images and stylesheet files, with limits
   markdown/                 # preprocessing, headings, code regions, literal cells,
                             # file paths as the URL paths of targets
   converters/
     excel.py, csv.py
+    packages.py             # checks on the ZIP packages that Word and Excel files are
     docx/                   # responsibility-based Word conversion stages
   rendering/                # HTML/PDF orchestration, page text CSS, PDF printer
   toolchain/                # setup, doctor, toolchain locations and environment
@@ -31,9 +33,10 @@ tests/
 reads the Word package, `prepare.py` writes the copy that Pandoc reads,
 `tree.py` reads it into Pandoc's document tree and writes GFM, `transforms.py`,
 `bookmarks.py`, `tables.py` and `media.py` rewrite the tree and publish the
-images, `navigation.py` settles heading IDs and links, `validation.py`
-checks the result, and `publication.py` and `diagnostics.py` write the outputs
-and the report. `rendering/pipeline.py` renders: `markdown/preprocess.py`
+images, `normalization.py` repairs the Markdown, `navigation.py` settles heading
+IDs and links, `validation.py` checks the result, and `publication.py` and
+`diagnostics.py` write the outputs and the report. The other modules there are
+the command line and what the stages share. `rendering/pipeline.py` renders: `markdown/preprocess.py`
 prepares the Markdown, Pandoc writes the HTML with `assets/pandoc-defaults.yaml`
 and its filters, and `rendering/print-pdf.mjs` prints a PDF. The docstrings
 tell how each part works.
