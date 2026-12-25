@@ -254,6 +254,17 @@ def test_emphasis_within_emphasis_prints_in_italic(tmp_path: Path) -> None:
     assert italic == ["outer", "inner", "outer"]
 
 
+def test_the_text_of_closed_details_is_printed(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    source.write_text(
+        "<details>\n<summary>Log</summary>\n\nReset held.\n\n</details>\n\nAfter.\n",
+        encoding="utf-8",
+    )
+    run(*CLI, "md-to-pdf", source, cwd=tmp_path)
+    printed = run("pdftotext", source.with_suffix(".pdf"), "-").split()
+    assert printed[:4] == ["Log", "Reset", "held.", "After."]
+
+
 def test_one_line_is_drawn_above_the_footnotes(tmp_path: Path) -> None:
     # As on GitHub; Pandoc's <hr> there would add a second.
     source = tmp_path / "note.md"
