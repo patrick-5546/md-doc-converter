@@ -1701,9 +1701,10 @@ def _omit_empty_tables(
 def _prepare_tables(
     root: ET.Element, numbers: dict[ET.Element, int], report: TransformReport
 ) -> None:
-    """Give Pandoc tables it reads whole: a row without cells, which shows nothing, breaks
-    the whole table, and a table without rows goes; a narrow first body row would narrow it.
-    A table that shows nothing goes first, so that nothing else reports on it."""
+    """Give Pandoc tables that it reads whole, without the rows and tables that show nothing.
+
+    A table that shows nothing goes first, so that nothing else reports on it.
+    """
     with transform(report, "tables"):
         _omit_empty_tables(root, numbers, report)
     for problem in _tables.canonicalize_horizontal_merges(root):

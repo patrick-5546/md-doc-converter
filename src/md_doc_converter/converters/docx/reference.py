@@ -418,8 +418,7 @@ def pandoc_html(markdown: str, pandoc: str) -> ET.Element:
                     f"--from={reader}",
                     "--to=html5",
                     "--wrap=none",
-                    # Equations stay TeX: the checks need none of them, and Pandoc cannot read back
-                    # all the TeX it writes from Word, such as \textit{\textbf{x}}.
+                    # Equations stay TeX: the checks need none of them.
                     "--math-method=mathjax",
                 ],
                 "Markdown integrity parsing",
