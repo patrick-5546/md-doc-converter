@@ -5246,27 +5246,124 @@ def test_a_part_name_that_windows_would_write_elsewhere_is_refused(source: Path,
     assert not source.with_suffix(".md").exists()
 
 
-def test_the_main_document_part_is_found_through_the_package_relationships(
-    source: Path, capsys: pytest.CaptureFixture[str]
+def _rename_parts(source: Path, names: dict[str, str]) -> None:
+    """Rename parts of the Word document *source*, by name, with their relationships. The
+    document's and the package's own relationships follow, as absolute targets."""
+    with zipfile.ZipFile(source) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    for part in ("_rels/.rels", "word/_rels/document.xml.rels"):
+        for old, new in names.items():
+            for target in (old, old.removeprefix("word/")):
+                parts[part] = parts[part].replace(
+                    f'Target="{target}"'.encode(), f'Target="/{new}"'.encode()
+                )
+    names = names | {
+        _models.relationships_part_of(old): _models.relationships_part_of(new)
+        for old, new in names.items()
+    }
+    with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in parts.items():
+            archive.writestr(names.get(name, name), data)
+
+
+@pytest.mark.parametrize(
+    ("names", "picture", "note"),
+    [
+        pytest.param({}, "image.png", "note.png", id="standard"),
+        pytest.param(
+            {
+                f"word/{name}.xml": f"word/{name}2.xml"
+                for name in ("document", "styles", "numbering", "footnotes", "endnotes")
+            },
+            "image.png",
+            "note.png",
+            id="other-names",
+        ),
+        pytest.param(
+            {
+                "word/styles.xml": "styles.xml",
+                "word/numbering.xml": "word/lists/numbering.xml",
+                "word/footnotes.xml": "notes/footnotes.xml",
+                "word/endnotes.xml": "notes/endnotes.xml",
+                "word/media/note.png": "notes/media/note.png",
+            },
+            "image.png",
+            "notes/media/note.png",
+            id="other-folders",
+        ),
+        pytest.param(
+            {
+                "word/document.xml": "doc/document.xml",
+                "word/media/image.png": "doc/media/image.png",
+            },
+            "doc/media/image.png",
+            "note.png",
+            id="document-in-another-folder",
+        ),
+    ],
+)
+def test_the_parts_of_a_document_are_found_by_its_relationships(
+    names: dict[str, str], picture: str, note: str, source: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Word names it word/document.xml, but generators may not; this package also targets its
-    # parts by absolute names, as the Open XML SDK can.
+    ended = paragraph("Ended")
+    ET.SubElement(ET.SubElement(ended, W + "r"), W + "endnoteReference", {W + "id": "1"})
+    footnotes = ET.Element(W + "footnotes")
+    ET.SubElement(footnotes, W + "footnote", {W + "id": "1"}).append(image("picture", alt="Note"))
+    endnotes = ET.Element(W + "endnotes")
+    ET.SubElement(endnotes, W + "endnote", {W + "id": "1"}).append(paragraph("Last"))
+    pictures = ET.Element(_ooxml.PACKAGE_REL + "Relationships")
+    ET.SubElement(
+        pictures,
+        _ooxml.PACKAGE_REL + "Relationship",
+        {"Id": "picture", "Type": R[1:-1] + "/image", "Target": "media/note.png"},
+    )
     write_docx(
         source,
-        [paragraph("Overview", "Heading1"), image()],
+        [
+            paragraph("Overview", "Heading1"),
+            numbered("Item"),
+            _noted(paragraph("Noted"), 1),
+            ended,
+            image(),
+            hyperlink("Site", relation="site"),
+        ],
         relations=(
-            ("styles", "styles", "/word/styles.xml", "Internal"),
-            ("image", "image", "/word/media/image.png", "Internal"),
+            *(
+                (kind, kind, f"{kind}.xml", "Internal")
+                for kind in ("styles", "numbering", "footnotes", "endnotes")
+            ),
+            ("image", "image", "media/image.png", "Internal"),
+            ("site", "hyperlink", "https://example.test/", "External"),
         ),
-        media={"image.png": PNG},
-        document="word/document2.xml",
+        media={"image.png": PNG, "note.png": PNG + b"note"},
+        extras={
+            "word/numbering.xml": numbering_xml(),
+            "word/footnotes.xml": _ooxml.word_xml_bytes(footnotes),
+            "word/_rels/footnotes.xml.rels": _ooxml.word_xml_bytes(pictures),
+            "word/endnotes.xml": _ooxml.word_xml_bytes(endnotes),
+        },
     )
-    stats = _pipeline.convert_docx(source)
-    assert _publication.requested_output(source, None).read_text(encoding="utf-8") == (
-        "# Overview\n\n![Diagram](.images/Synthetic%20Guide/image.png)\n"
+    _rename_parts(source, names)
+    _pipeline.convert_docx(source)
+    folder = ".images/Synthetic%20Guide"
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == (
+        "# Overview\n\n7. Item\n\nNoted[^1]\n\nEnded[^2]\n\n"
+        f"![Diagram]({folder}/{picture})\n\n[Site](https://example.test/)\n\n"
+        f"[^1]: ![Note]({folder}/{note})\n\n[^2]: Last\n"
     )
-    assert stats["image_occurrences"] == 1
     assert "warning" not in capsys.readouterr().err
+
+
+def test_a_part_that_the_relationships_do_not_name_is_not_read(source: Path) -> None:
+    unused = _footnotes("Unused")
+    write_docx(
+        source,
+        [_noted(paragraph("Text"), 1)],
+        relations=(("notes", "footnotes", "footnotes2.xml", "Internal"),),
+        extras={"word/footnotes2.xml": _footnotes("Shown")["word/footnotes.xml"], **unused},
+    )
+    _pipeline.convert_docx(source)
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == "Text[^1]\n\n[^1]: Shown\n"
 
 
 def test_a_package_that_expands_too_far_is_rejected_before_it_is_read(

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import ntpath
+import posixpath
 import re
 import stat
 import zipfile
@@ -31,6 +33,7 @@ _STRICT = (
 _START_TAG = re.compile(rb"""<[^!?/<>](?:[^<>"']|"[^"]*"|'[^']*')*>""")
 _NAMESPACE_NAME = re.compile(rb"""(\s(?:xmlns(?::[^\s=]+)?|Type|uri)\s*=\s*["'])""" + _STRICT)
 _STRICT_DOCUMENT = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
+_DOCUMENT = "word/document.xml"
 
 
 def _strict(parts: dict[str, bytes]) -> bool:
@@ -59,9 +62,64 @@ def _transitional(parts: dict[str, bytes]) -> dict[str, bytes]:
     }
 
 
+def _relationships_of(name: str, parts: dict[str, bytes]) -> ET.Element:
+    """The relationships of the part *name*."""
+    part = relationships_part_of(name)
+    if part not in parts:
+        return ET.Element(PACKAGE_REL + "Relationships")
+    return _ooxml.read_xml(part, parts[part])
+
+
 def _part_of(parts: dict[str, bytes], candidates: list[str], default: str) -> str:
     """The first candidate part in the package, else *default*."""
     return next((name for name in candidates if name in parts), default)
+
+
+def _absolute_images(data: bytes, source: str) -> bytes:
+    """The relationships *data* of the part *source* with its images' targets absolute, so that
+    they stay the same when the part moves to another folder."""
+    try:
+        relationships = _ooxml.read_xml(relationships_part_of(source), data)
+    except ET.ParseError:
+        return data
+    for relation in relationships.iter(PACKAGE_REL + "Relationship"):
+        target = relation.get("Target", "")
+        if (
+            relation.get("Type", "").endswith("/image")
+            and relation.get("TargetMode", "").casefold() != "external"
+            and not target.startswith("/")
+        ):
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
+            relation.set("Target", f"/{path}")
+    return ET.tostring(relationships, encoding="utf-8", xml_declaration=True)
+
+
+def _use_standard_names(
+    entries: list[zipfile.ZipInfo], parts: dict[str, bytes], names: dict[str, str]
+) -> tuple[list[zipfile.ZipInfo], dict[str, bytes]]:
+    """Rename the parts that *names* maps to the names that Word usually gives them, with their
+    relationships. Pandoc looks for most of them only by those names.
+
+    A part that has such a name but is not the one in use goes, since Word does not show it.
+    """
+    moved = {old: new for old, new in names.items() if old != new}
+    for old, new in list(moved.items()):
+        relationships = relationships_part_of(old)
+        moved[relationships] = relationships_part_of(new)
+        if relationships in parts and posixpath.dirname(old) != posixpath.dirname(new):
+            parts = {**parts, relationships: _absolute_images(parts[relationships], old)}
+    used: list[zipfile.ZipInfo] = []
+    renamed: dict[str, bytes] = {}
+    for entry in entries:
+        old = entry.filename
+        if old in moved:
+            entry = copy.copy(entry)
+            entry.filename = moved[old]
+        elif old in moved.values():
+            continue
+        used.append(entry)
+        renamed[entry.filename] = parts[old]
+    return used, renamed
 
 
 def read_package(paths: ConversionPaths) -> WordPackage:
@@ -100,8 +158,8 @@ def read_package(paths: ConversionPaths) -> WordPackage:
             reader = Reader(archive)
             raw = {entry.filename: b"".join(reader.pieces(entry)) for entry in entries}
             parts = _transitional(raw) if _strict(raw) else raw
-        # The package relationships name the main document part, which Word calls
-        # word/document.xml; the parts it uses are found through its own relationships.
+        # The package relationships name the main document part, and its own relationships the
+        # parts that it uses.
         package_relationships = (
             _ooxml.read_xml("_rels/.rels", parts["_rels/.rels"])
             if "_rels/.rels" in parts
@@ -110,26 +168,27 @@ def read_package(paths: ConversionPaths) -> WordPackage:
         document = _part_of(
             parts,
             _ooxml.related_parts(package_relationships, "", "officeDocument"),
-            "word/document.xml",
+            _DOCUMENT,
         )
         root = _ooxml.read_xml(document, parts[document])
-        relationships_part = relationships_part_of(document)
-        relationships = (
-            _ooxml.read_xml(relationships_part, parts[relationships_part])
-            if relationships_part in parts
-            else ET.Element(PACKAGE_REL + "Relationships")
-        )
-        styles_part, numbering_part = (
-            _part_of(
-                parts,
-                _ooxml.related_parts(relationships, document, kind),
-                f"word/{kind}.xml",
+        relationships = _relationships_of(document, parts)
+        names = {document: _DOCUMENT}
+        for kind in ("styles", "numbering", "footnotes", "endnotes"):
+            standard = f"word/{kind}.xml"
+            related = _ooxml.related_parts(relationships, document, kind)
+            names[_part_of(parts, related, standard)] = standard
+        entries, parts = _use_standard_names(entries, parts, names)
+        if document != _DOCUMENT:
+            for relation in package_relationships.iter(PACKAGE_REL + "Relationship"):
+                if relation.get("Type", "").endswith("/officeDocument"):
+                    relation.set("Target", _DOCUMENT)
+            parts["_rels/.rels"] = ET.tostring(
+                package_relationships, encoding="utf-8", xml_declaration=True
             )
-            for kind in ("styles", "numbering")
-        )
+            relationships = _relationships_of(_DOCUMENT, parts)
         styles = (
-            _ooxml.read_xml(styles_part, parts[styles_part])
-            if styles_part in parts
+            _ooxml.read_xml("word/styles.xml", parts["word/styles.xml"])
+            if "word/styles.xml" in parts
             else ET.Element(WORD + "styles")
         )
     except TooLarge as error:
@@ -144,6 +203,4 @@ def read_package(paths: ConversionPaths) -> WordPackage:
         zlib.error,
     ) as error:
         raise PackageError(f"Cannot read DOCX package {paths.source}: {error}") from error
-    return WordPackage(
-        entries, parts, root, relationships, styles, document, styles_part, numbering_part
-    )
+    return WordPackage(entries, parts, root, relationships, styles)
