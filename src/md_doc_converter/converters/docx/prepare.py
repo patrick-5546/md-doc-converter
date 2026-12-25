@@ -18,7 +18,7 @@ import urllib.parse
 import uuid
 import zipfile
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from itertools import chain
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
@@ -30,6 +30,10 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx.diagnostics import TransformReport, describe, transform
 from md_doc_converter.converters.docx.models import (
+    DOCUMENT_PART,
+    NOTES_PARTS,
+    NUMBERING_PART,
+    STYLES_PART,
     ConversionError,
     ConversionPaths,
     WordPackage,
@@ -98,8 +102,6 @@ _TEXT_TAGS = frozenset(
 )
 # Paragraph styles that Pandoc reads as metadata when they lead the document.
 _METADATA_STYLES = frozenset({"title", "subtitle", "author", "date", "abstract"})
-# The parts that Pandoc reads Word's footnotes and endnotes from, whatever the relationships say.
-_NOTES_PARTS = ("word/footnotes.xml", "word/endnotes.xml")
 _NOTE_REFERENCES = {
     WORD + "footnote": WORD + "footnoteReference",
     WORD + "endnote": WORD + "endnoteReference",
@@ -196,7 +198,7 @@ def _read_notes(package: WordPackage, report: TransformReport) -> list[_Part]:
     """The parts of Word's footnotes and endnotes. One that cannot be read, such as one nested
     too deeply, stays as it is, for Pandoc to read if it can."""
     notes: list[_Part] = []
-    for name in _NOTES_PARTS:
+    for name in NOTES_PARTS:
         if name not in package.parts:
             continue
         relationships_part = relationships_part_of(name)
@@ -528,11 +530,11 @@ def _list_numbering(
 ) -> tuple[frozenset[str], frozenset[str], dict[tuple[str, str], _ooxml.ListLevel], bytes | None]:
     """Word's numbered lists, those of them that show no number or bullet, the levels of each,
     and the numbering part rewritten if list-style links changed it."""
-    data = package.parts.get(package.numbering_part)
+    data = package.parts.get(NUMBERING_PART)
     if data is None:
         return frozenset(), frozenset(), {}, None
     try:
-        numbering = _ooxml.read_xml(package.numbering_part, data)
+        numbering = _ooxml.read_xml(NUMBERING_PART, data)
     except ET.ParseError as error:
         report.failed("lists", ConversionError(f"Cannot read Word numbering: {error}"))
         return frozenset(), frozenset(), {}, None
@@ -1029,7 +1031,7 @@ def _image_part(node: ET.Element, relations: dict[str, ET.Element], package: Wor
         raise ConversionError(
             f"External/missing Word media is not fetched: {relation.get('Target')!r}"
         )
-    name = _ooxml.part_name(package.document_part, relation.get("Target", ""))
+    name = _ooxml.part_name(DOCUMENT_PART, relation.get("Target", ""))
     if name not in package.parts:
         raise ConversionError(f"Missing Word media part {name!r}")
     if not package.parts[name]:
@@ -1086,8 +1088,6 @@ def _choose_note_pictures(
     the checks refuse."""
     parents = {child: parent for parent in part.root.iter() for child in parent}
     relations = {node.get("Id", ""): node for node in part.relationships}
-    # The targets of the notes' relationships are relative to the notes' part.
-    source = replace(package, document_part=part.name)
     for node in list(part.root.iter(DRAWING + "blip")):
         if next(node.iter(SVG_DRAWING + "svgBlip"), None) is None:
             continue
@@ -1098,7 +1098,7 @@ def _choose_note_pictures(
             else "image in a note"
         )
         try:
-            _select_image(node, relations, parents, source, report, where)
+            _select_image(node, relations, parents, package, report, where)
         except ConversionError as error:
             for attribute in (REL + "embed", REL + "link", REL + "id"):
                 node.attrib.pop(attribute, None)
@@ -1147,7 +1147,6 @@ def _prepare_images(
     units = _ooxml.image_units(root)
     descriptions = _media.image_descriptions(root, units, numbers)
     images: dict[str, PreparedImage] = {}
-    folder = posixpath.dirname(package.document_part)
     for unit, description in zip(units, descriptions, strict=True):
         where = f"image at paragraph {description.paragraph_index + 1}"
         shown: list[tuple[ET.Element, str]] = []
@@ -1162,7 +1161,7 @@ def _prepare_images(
             number = len(images) + 1
             name = f"{IMAGE_PREFIX}{number}{PurePosixPath(part).suffix.casefold()}"
             target = posixpath.join("media", name)
-            modified[posixpath.join(folder, target)] = package.parts[part]
+            modified[f"word/{target}"] = package.parts[part]
             identity = f"docxToMdImage{number}"
             ET.SubElement(
                 relationships,
@@ -1841,7 +1840,7 @@ def prepare_document(
     root = copy.deepcopy(package.root)
     relationships = copy.deepcopy(package.relationships)
     notes = _read_notes(package, report)
-    parts = [_Part(package.document_part, root, relationships), *notes]
+    parts = [_Part(DOCUMENT_PART, root, relationships), *notes]
     texts = [part.root for part in parts]
     styles = _Styles(package.styles)
     modified: dict[str, bytes] = {}
@@ -1914,7 +1913,7 @@ def prepare_document(
     boxed = _text_boxes_after_paragraphs(root, numbers, report)
     numbered, unlabeled, levels, numbering = _list_numbering(package, styles, report)
     if numbering is not None:
-        modified[package.numbering_part] = numbering
+        modified[NUMBERING_PART] = numbering
     with transform(report, "lists"):
         report.applied(
             "lists",
@@ -1997,10 +1996,8 @@ def prepare_document(
         _mark_ruby(text, ruby_marker)
     probe = "DOCXTOMDBOOKMARKS" + uuid.uuid4().hex.upper()
     _probe_bookmarks(root, bookmarks, probe)
-    modified[package.document_part] = _ooxml.word_xml_bytes(
-        root, package.parts[package.document_part]
-    )
-    modified[package.relationships_part] = ET.tostring(
+    modified[DOCUMENT_PART] = _ooxml.word_xml_bytes(root, package.parts[DOCUMENT_PART])
+    modified[relationships_part_of(DOCUMENT_PART)] = ET.tostring(
         relationships, encoding="utf-8", xml_declaration=True
     )
     for part in notes:
@@ -2008,14 +2005,10 @@ def prepare_document(
         modified[relationships_part_of(part.name)] = ET.tostring(
             part.relationships, encoding="utf-8", xml_declaration=True
         )
-    if styles.changed and package.styles_part in package.parts:
-        modified[package.styles_part] = _ooxml.word_xml_bytes(
-            styles.root, package.parts[package.styles_part]
-        )
+    if styles.changed and STYLES_PART in package.parts:
+        modified[STYLES_PART] = _ooxml.word_xml_bytes(styles.root, package.parts[STYLES_PART])
     elif styles.changed:
-        modified[package.styles_part] = ET.tostring(
-            styles.root, encoding="utf-8", xml_declaration=True
-        )
+        modified[STYLES_PART] = ET.tostring(styles.root, encoding="utf-8", xml_declaration=True)
     prepared = work / "prepared.docx"
     _write_package(package, prepared, modified)
     return PreparedDocument(

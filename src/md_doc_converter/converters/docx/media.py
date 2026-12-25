@@ -28,6 +28,8 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx.diagnostics import FATAL_ERRORS, TransformReport, describe
 from md_doc_converter.converters.docx.models import (
+    DOCUMENT_PART,
+    MEDIA_FOLDER,
     ConversionError,
     ConversionPaths,
     ImageDescription,
@@ -1242,10 +1244,10 @@ def _background_conversion(
     return lambda: context.run(convert)
 
 
-def media_name(part: str, folder: str) -> PurePosixPath:
-    """The name an image part is published under: relative to the media *folder* if in it."""
+def media_name(part: str) -> PurePosixPath:
+    """The name an image part is published under: relative to the media folder if in it."""
     name = PurePosixPath(part)
-    return name.relative_to(folder) if name.is_relative_to(folder) else name
+    return name.relative_to(MEDIA_FOLDER) if name.is_relative_to(MEDIA_FOLDER) else name
 
 
 class ImageStager:
@@ -1262,13 +1264,12 @@ class ImageStager:
         self._cache = work / "emf-cache"
         self._runs = 0
         self._parts: dict[str, str] = {}
-        self._media = package.media_folder
         # The document's EMF/WMF drawings by digest. Those that the body shows convert in the
         # background; any other, such as one in a footnote, when it is published.
         self._vectors: dict[str, tuple[bytes, str]] = {}
         # Its SVGs, until the first that could run a script is published.
         self._svgs: list[bytes] = []
-        shown = set(_ooxml.related_parts(package.relationships, package.document_part, "image"))
+        shown = set(_ooxml.related_parts(package.relationships, DOCUMENT_PART, "image"))
         background: dict[str, tuple[bytes, str]] = {}
         for name, data in package.parts.items():
             suffix = PurePosixPath(name).suffix.casefold()
@@ -1277,8 +1278,8 @@ class ImageStager:
             digest = hashlib.sha256(data).hexdigest()
             current = self._parts.get(digest)
             if current is None or (
-                PurePosixPath(name).is_relative_to(self._media)
-                and not PurePosixPath(current).is_relative_to(self._media)
+                PurePosixPath(name).is_relative_to(MEDIA_FOLDER)
+                and not PurePosixPath(current).is_relative_to(MEDIA_FOLDER)
             ):
                 self._parts[digest] = name
             if suffix in VECTOR_SUFFIXES:
@@ -1388,7 +1389,7 @@ class ImageStager:
     ) -> PurePosixPath | None:
         part = self._parts.get(hashlib.sha256(data).hexdigest())
         if part is not None:
-            return self.publish("part:" + part, data, media_name(part, self._media), report)
+            return self.publish("part:" + part, data, media_name(part), report)
         key = "data:" + hashlib.sha256(data).hexdigest()
         if key not in self._published:
             self._data += 1
