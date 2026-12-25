@@ -311,7 +311,8 @@ those that it tests. Once a Pandoc update fixes a bug, its test passes, which
 fails the suite: mark it `bug(N, fixed=True)` in the update's commit, which runs
 it as an ordinary test. Then remove the test, and the workaround or the part of
 it that only the bug needed, in a commit of its own, with a conversion or
-rendering test that shows Pandoc handling the case.
+rendering test that shows Pandoc handling the case. If Pandoc declines the
+report, remove only the test and the link, and keep the workaround.
 
 ## Continuous integration
 

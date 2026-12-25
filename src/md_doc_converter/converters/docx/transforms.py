@@ -497,9 +497,8 @@ def escape_note_colons(blocks: list[JSONValue]) -> None:
     """Keep a line that starts with a note and a colon, at the start of a paragraph or after a
     line break, from becoming a note definition.
 
-    Pandoc's GFM writer writes such a line as a definition
-    (https://github.com/jgm/pandoc/issues/12221), and so would the placeholders that stand for
-    the notes until the Markdown is written.
+    Pandoc's GFM writer writes such a line as a definition, and so would the placeholders that
+    stand for the notes until the Markdown is written.
     """
     for element in _outside_tables(blocks):
         if element["t"] not in {"Para", "Plain"}:

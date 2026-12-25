@@ -265,20 +265,6 @@ def test_gfm_writer_escapes_pipes_in_a_table_cell(pandoc: str, inline: JSONValue
     assert text(blocks).endswith("end")
 
 
-@bug(12221)
-@pytest.mark.parametrize(
-    "lead",
-    [pytest.param([], id="paragraph"), pytest.param([string("Term"), LINE_BREAK], id="line")],
-)
-def test_gfm_writer_keeps_a_line_starting_with_a_note_and_a_colon(
-    pandoc: str, lead: list[JSONValue]
-) -> None:
-    """transforms.escape_note_colons works around this."""
-    note: JSONValue = {"t": "Note", "c": [paragraph(string("Footnote"))]}
-    body = paragraph(*lead, note, string(":"), SPACE, string("Paragraph"))
-    assert read(pandoc, gfm(pandoc, body)) == [body]
-
-
 @bug(12158)
 def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> None:
     """transforms.keep_heading_note_breaks works around this."""
