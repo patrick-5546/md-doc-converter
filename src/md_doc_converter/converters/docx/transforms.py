@@ -671,7 +671,8 @@ def _write_as_html(blocks: list[JSONValue], convert: set[int]) -> None:
 
 def html_emphasis(blocks: list[JSONValue]) -> None:
     """Write as HTML, <strong>, <em> or <del>, the emphasis whose delimiters would not read as
-    such, as in "**Note:**next"; Pandoc writes them regardless.
+    such, as in "**Note:**next"; Pandoc writes them regardless
+    (https://github.com/jgm/pandoc/issues/11985).
 
     syntax.emphasis_delimits checks the characters around them by GitHub's rules and newer
     CommonMark's, which must both hold, and must past tildes too, which GitHub skips there, as in

@@ -1265,16 +1265,15 @@ def repair_fields(root: ET.Element) -> tuple[Counter[str], list[ET.Element]]:
     """Reduce the Word fields that Pandoc cannot close to their cached text; count by kind, and
     list the paragraphs where results that Word does not show, but that stay, start.
 
-    Pandoc ignores a field separator or end that does not match its open field. The field
-    then stays open, and each later numbered paragraph's text moves into the next
-    paragraph. Fields that never end, and fields spanning paragraphs, such as
-    a table of contents, are unwrapped to their cached text; hyperlink fields keep
-    their link. A field inside another field's instruction, which Word does not
+    Pandoc ignores a field separator or end that does not match its open field. The field then
+    stays open, and each later numbered paragraph's text moves into the next paragraph
+    (https://github.com/jgm/pandoc/issues/11938). Fields that never end, and fields spanning
+    paragraphs, such as a table of contents, are unwrapped to their cached text; hyperlink
+    fields keep their link. A field inside another field's instruction, which Word does not
     show, is removed, as are separators and ends outside any field. A field whose own code
-    names no field, as when it is empty or only switches, shows nothing in Word, so its
-    cached result goes too when it is in one paragraph. One that spans paragraphs, whose
-    removal would join them, or that a hyperlink splits, stays, and is listed when it shows
-    something.
+    names no field, as when it is empty or only switches, shows nothing in Word, so its cached
+    result goes too when it is in one paragraph. One that spans paragraphs, whose removal would
+    join them, or that a hyperlink splits, stays, and is listed when it shows something.
     """
     parents = {child: parent for parent in root.iter() for child in parent}
     fields, stray = _fields(root)

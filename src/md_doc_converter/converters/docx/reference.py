@@ -29,8 +29,9 @@ from md_doc_converter.pandoc import (
     messages,
 )
 
-# Without bare-URL autolinks, which would nest a link in a link whose text is a URL; docx-to-md
-# makes plain-text addresses autolinks itself (ADDRESS).
+# Without bare-URL autolinks, which would nest a link in a link whose text is a URL
+# (https://github.com/jgm/commonmark-hs/issues/97); docx-to-md makes plain-text addresses
+# autolinks itself (ADDRESS).
 DOCX_READER = "gfm-autolink_bare_uris+raw_html"
 # A web or e-mail address that docx-to-md writes as an autolink when it is plain text.
 ADDRESS = (
