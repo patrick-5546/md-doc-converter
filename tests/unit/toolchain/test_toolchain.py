@@ -534,6 +534,8 @@ def test_npm_packages_and_one_browser_install_from_the_bundled_lockfile_once(
         environment = call["environment"]
         assert isinstance(environment, dict)
         assert environment["PUPPETEER_CACHE_DIR"] == str(tools.puppeteer_cache)
+        # Node.js then uses the proxy in HTTPS_PROXY, as npm does by itself.
+        assert environment["NODE_USE_ENV_PROXY"] == ("1" if call["tool"] == "puppeteer" else None)
     assert [path.name for path in tools.puppeteer_cache.iterdir()] == ["chrome-headless-shell"]
     browser = checks.check_browser(tools)
     assert browser.status == "ok"

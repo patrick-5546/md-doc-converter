@@ -166,7 +166,9 @@ toolchain, delete its directory; to remove the command, run
 `uv tool uninstall md-doc-converter`.
 
 npm uses your npm configuration, including proxies and registry mirrors; see
-[Package mirrors](#package-mirrors). On a host that cannot reach GitHub,
+[Package mirrors](#package-mirrors). The browser comes from Google;
+downloading it through the proxy in `HTTPS_PROXY` takes at least Node.js 22.21,
+or 24.5 for Node.js 24. On a host that cannot reach GitHub,
 download the archive for your platform, `pandoc-3.15-linux-amd64.tar.gz`,
 `pandoc-3.15-arm64-macOS.zip` or `pandoc-3.15-windows-x86_64.zip`, from the
 [Pandoc 3.15 release](https://github.com/jgm/pandoc/releases/tag/3.15)

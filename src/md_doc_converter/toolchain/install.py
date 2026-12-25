@@ -170,7 +170,9 @@ def install_browser(tools: Toolchain, environment: dict[str, str], *, force: boo
         )
     try:
         command = [executables.resolve("node"), str(script), "browsers", "install", BROWSER]
-        subprocess.run(command, cwd=tools.node_dir, env=environment, check=True)
+        # Without this setting, Node.js ignores HTTPS_PROXY, which npm uses.
+        proxied = {"NODE_USE_ENV_PROXY": "1", **environment}
+        subprocess.run(command, cwd=tools.node_dir, env=proxied, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         raise SetupError(f"browser install failed: {error}") from error
     if installed := [browser for browser in tools.browser_builds() if browser not in earlier]:
