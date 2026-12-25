@@ -1433,6 +1433,29 @@ def test_csv_to_md_converts_every_csv_file_of_a_folder_outside_git(
     ]
 
 
+def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, content in (
+        ("a", b"Name\nx\n"),
+        ("b", b"Name\nx,y\n"),
+        ("c", b"\xb0\n"),
+        ("d", b"Z\nz"),
+    ):
+        (tmp_path / f"{name}.csv").write_bytes(content)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["csv-to-md", str(tmp_path)])
+
+    assert stopped.value.code == 1
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == ["a.md", "d.md"]
+    errors = capsys.readouterr().err.splitlines()
+    assert [error.partition(".csv: ")[0] for error in errors] == [
+        f"csv-to-md: error: {tmp_path / 'b'}",
+        f"csv-to-md: error: {tmp_path / 'c'}",
+    ]
+
+
 def test_an_unknown_delimiter_name_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stopped:
         main(["csv-to-md", "table.csv", "--delimiter", "pipe"])

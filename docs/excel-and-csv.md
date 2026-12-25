@@ -50,7 +50,8 @@ entries whose names begin with `.` are skipped, and so are Git-ignored files,
 unless Git ignores the folder itself. Each page has a heading from the file
 name, with hyphens as spaces, a note that it is generated, and the table,
 without the empty rows and columns around its text. Short rows are padded; rows
-wider than the header fail instead of silently dropping cells.
+wider than the header fail instead of silently dropping cells. In a folder, a
+file that fails is reported, and the others are still converted.
 
 CSV files are read as UTF-8, with or without the byte-order mark that Excel's
 "CSV UTF-8" format writes. Each file's delimiter is detected from its header

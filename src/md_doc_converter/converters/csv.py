@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from md_doc_converter import gitignore
-from md_doc_converter.console import Console, activated
+from md_doc_converter.console import Console, activated, active
 from md_doc_converter.markdown.tables import table_page, trim_empty_edges
 
 # The delimiters that detection chooses from, by name; on a tie the first wins.
@@ -123,8 +123,16 @@ def convert(
             raise ValueError(f"{other} and {csv_path} would both become {md_path}")
         pages.append((csv_path, md_path))
 
+    failed = False
     for csv_path, md_path in pages:
-        md_text = csv_to_md(csv_path, delimiter)
+        try:
+            md_text = csv_to_md(csv_path, delimiter)
+        except (OSError, ValueError) as error:
+            if not src.is_dir():
+                raise
+            active().error(str(error))
+            failed = True
+            continue
         if not md_text:
             print(f"Skipped (empty): {csv_path}")
             continue
@@ -135,6 +143,8 @@ def convert(
             md_path.parent.mkdir(parents=True, exist_ok=True)
             md_path.write_text(md_text, encoding="utf-8", newline="\n")
             print(f"Written: {md_path}")
+    if failed:
+        sys.exit(1)
 
 
 def main(argv: list[str] | None = None) -> None:
