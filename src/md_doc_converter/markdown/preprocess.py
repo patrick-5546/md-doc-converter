@@ -23,7 +23,7 @@ from md_doc_converter import executables
 from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.console import active, shown
 from md_doc_converter.download import DownloadError, download
-from md_doc_converter.gitignore import git_ignored
+from md_doc_converter.gitignore import git_environment, git_ignored
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.headings import combined_identifiers, header_blocks
@@ -891,6 +891,7 @@ def _git_toplevel(directory: Path) -> Path | None:
     try:
         proc = subprocess.run(
             [git, "-C", str(directory), "rev-parse", "--show-toplevel"],
+            env=git_environment(),
             capture_output=True,
             text=True,
             check=False,
