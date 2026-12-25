@@ -41,6 +41,9 @@ updates:
       # only with a mermaid-cli release that needs it.
       - dependency-name: mermaid
         update-types: ["version-update:semver-major"]
+      # A new major of the layout can need a new major of Mermaid, as 13 does.
+      - dependency-name: "@mermaid-js/layout-tidy-tree"
+        update-types: ["version-update:semver-major"]
       # npm refuses a Puppeteer outside the majors that mermaid-cli accepts as its peer, so
       # Puppeteer takes a new major only with a mermaid-cli release that accepts it.
       - dependency-name: puppeteer
