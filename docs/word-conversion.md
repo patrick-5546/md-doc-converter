@@ -137,7 +137,8 @@ bookmark, and the figure's alt text is its caption's title.
   the bookmark marks, or else to the section that holds it (reported).
 - Links to headings work on GitHub. On Azure DevOps Wiki, one does not work if
   its heading has punctuation or symbols other than `-` and `_`, has formatting,
-  or repeats an earlier heading (reported).
+  or repeats an earlier heading (reported); see
+  [Azure DevOps Wiki](#azure-devops-wiki).
 - For a bookmark in a footnote or endnote, that section is the one containing
   the note reference.
 - A table-of-contents entry or cross-reference whose bookmark starts before
@@ -176,7 +177,7 @@ bookmark, and the figure's alt text is its caption's title.
 - Equations are TeX: `` $`x`$ `` inline and a ```` ```math ```` block on their
   own line, as GitHub writes them.
 - With `--math dollars`, they are `$x$` and `$$x$$`, for renderers that read
-  only those, such as Azure DevOps Wiki.
+  only those.
 
 ### Text boxes
 
@@ -283,6 +284,26 @@ Every output is prepared and checked before any is replaced. If replacing one
 fails, the earlier outputs are restored; if that fails too, the message names
 the backups to recover them from. Run one conversion at a time for the same
 output.
+
+## Azure DevOps Wiki
+
+```sh
+md-doc-converter docx-to-md docs/spec.docx --target azure-devops
+```
+
+`--target azure-devops` writes the Markdown for Azure DevOps Wiki instead of
+GitHub:
+
+- Links to headings use the wiki's heading IDs, such as `#what's-new%3F` for
+  "What's new?".
+- Equations are written as with `--math dollars`, unless `--math` says
+  otherwise.
+
+The wiki gives repeated headings one ID, so a link to a later one cannot work
+(reported). `--qualify-duplicate-headings` makes the headings differ.
+
+`md-to-html` and `md-to-pdf` follow GitHub's heading IDs, so for them, convert
+without `--target`.
 
 ## Refused documents
 

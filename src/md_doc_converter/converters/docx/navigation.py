@@ -1,5 +1,5 @@
 """Qualify headings, lead links to the final headings and Word bookmarks to their sections, and
-report the links that do not work on Azure DevOps Wiki."""
+report the links that do not work on Azure DevOps Wiki, or write them for it."""
 
 from __future__ import annotations
 
@@ -9,9 +9,10 @@ import os
 import re
 import urllib.parse
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
+from typing import Literal
 from xml.etree import ElementTree as ET
 
 from md_doc_converter.converters.docx import diagnostics as _diagnostics
@@ -30,7 +31,11 @@ from md_doc_converter.converters.docx.models import (
 from md_doc_converter.converters.docx.tree import MathSyntax
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
+from md_doc_converter.markdown.syntax import transform_outside_code
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
+
+# Where the Markdown is read.
+Target = Literal["github", "azure-devops"]
 
 
 def qualify_duplicate_headings(markdown: str) -> tuple[str, list[HeadingChange]]:
@@ -481,12 +486,12 @@ def azure_devops_id(title: str) -> str:
     return urllib.parse.quote(title.lower().replace(" ", "-"), safe="!*'()")
 
 
-_ONLY_ON_GITHUB = "link that works on GitHub but not on Azure DevOps Wiki"
-
-
-def report_azure_devops_links(markdown: str, page: ET.Element, report: TransformReport) -> None:
-    """Report each link to a heading of *markdown*, whose HTML is *page*, that works on GitHub but
-    not on Azure DevOps Wiki."""
+def _azure_devops_links(
+    markdown: str, page: ET.Element
+) -> Iterator[tuple[ET.Element, str, str | None]]:
+    """Each link to a heading of *markdown*, whose HTML is *page*, that works on GitHub but not on
+    Azure DevOps Wiki: the link, the heading's ID, and the ID that the wiki has for it, or None if
+    an earlier heading has that too."""
     titles = [title for _level, title in _normalization.markdown_heading_lines(markdown).values()]
     identifiers = [
         node.get("id", "")
@@ -501,17 +506,67 @@ def report_azure_devops_links(markdown: str, page: ET.Element, report: Transform
         identifier = urllib.parse.unquote(target[1:])
         if not target.startswith("#") or identifier not in theirs:
             continue
-        if leads.get(azure_devops_id(identifier)) == identifier:
-            continue
-        other = theirs[identifier]
-        if leads[other] == identifier:
-            problem = f"works on Azure DevOps Wiki only as #{other}"
-        else:
+        if leads.get(azure_devops_id(identifier)) != identifier:
+            other = theirs[identifier]
+            yield link, identifier, other if leads[other] == identifier else None
+
+
+_ONLY_ON_GITHUB = "link that works on GitHub but not on Azure DevOps Wiki"
+_NOWHERE_ON_AZURE_DEVOPS = "link that cannot work on Azure DevOps Wiki"
+
+
+def report_azure_devops_links(
+    markdown: str, page: ET.Element, report: TransformReport, *, target: Target = "github"
+) -> None:
+    """Report each link to a heading of *markdown*, whose HTML is *page*, that does not work on
+    Azure DevOps Wiki, and that link_for_azure_devops does not change if that is the *target*."""
+    for link, _identifier, other in _azure_devops_links(markdown, page):
+        if other is None:
             problem = (
                 "cannot work on Azure DevOps Wiki, where the heading shares its ID with an "
                 "earlier one"
             )
+        elif target == "github":
+            problem = f"works on Azure DevOps Wiki only as #{other}"
+        else:
+            continue
         text = " ".join("".join(link.itertext()).split())
         report.warn(
-            f"Link {text!r} to {target} {problem}", kind=_ONLY_ON_GITHUB, section="markdown"
+            f"Link {text!r} to {link.get('href')} {problem}",
+            kind=_ONLY_ON_GITHUB if target == "github" else _NOWHERE_ON_AZURE_DEVOPS,
+            section="markdown",
         )
+
+
+# A link to a heading, in Markdown and in an HTML table, up to the end of its ID.
+_MARKDOWN_HEADING_LINK = re.compile(r"(?<!\\)(\]\(#)([^)\s]+)")
+_HTML_HEADING_LINK = re.compile(r'(<a href="#)([^"]+)')
+
+
+def link_for_azure_devops(markdown: str, page: ET.Element) -> str:
+    """Give each link to a heading of *markdown*, whose HTML is *page*, the ID that Azure DevOps
+    Wiki has for the heading, if it has one of its own."""
+    theirs = {
+        identifier: other
+        for _link, identifier, other in _azure_devops_links(markdown, page)
+        if other is not None
+    }
+
+    def fragment_of(match: re.Match[str]) -> str:
+        return theirs.get(urllib.parse.unquote(match[2]), match[2])
+
+    def in_html(match: re.Match[str]) -> str:
+        return match[1] + fragment_of(match)
+
+    def in_markdown(match: re.Match[str]) -> str:
+        fragment = fragment_of(match)
+        # Parentheses that do not pair up would end the link early.
+        if re.search(r"[()]", re.sub(r"\([^()]*\)", "", fragment)):
+            fragment = re.sub(r"([()])", r"\\\1", fragment)
+        return match[1] + fragment
+
+    return transform_outside_code(
+        markdown,
+        partial(_MARKDOWN_HEADING_LINK.sub, in_markdown),
+        transform_html=partial(_HTML_HEADING_LINK.sub, in_html),
+    )

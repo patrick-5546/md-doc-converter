@@ -53,13 +53,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--target",
+        choices=("github", "azure-devops"),
+        default="github",
+        help=(
+            "Where the Markdown is read, which decides how links to headings and equations are "
+            "written: on GitHub or on Azure DevOps Wiki (default: github)"
+        ),
+    )
+    parser.add_argument(
         "--math",
         choices=("github", "dollars"),
-        default="github",
         help=(
             "How to write equations: github, as $`x`$ and ```math blocks, which GitHub, GitLab "
             "and VS Code show; or dollars, as $x$ and $$x$$, for renderers that read only "
-            "those, such as Azure DevOps Wiki (default: github)"
+            "those (default: as --target reads them)"
         ),
     )
     parser.add_argument(
@@ -99,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                 keep_intermediates=args.keep_intermediates,
                 report=report,
                 math=args.math,
+                target=args.target,
             )
         except (ConversionError, OSError) as error:
             console.finish()

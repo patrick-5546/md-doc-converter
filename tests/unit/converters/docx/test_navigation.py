@@ -1,4 +1,4 @@
-"""The links to headings that work on GitHub but not on Azure DevOps Wiki."""
+"""The links to headings that work on GitHub but not on Azure DevOps Wiki, reported or rewritten."""
 
 from __future__ import annotations
 
@@ -75,3 +75,36 @@ def test_links_to_html_anchors_and_other_pages_are_not_reported_for_azure_devops
         "[^1]: A note.\n"
     )
     assert reported(markdown, pandoc) == []
+
+
+def test_links_to_headings_are_written_with_the_ids_of_azure_devops_wiki(pandoc: str) -> None:
+    code = '`[News](#whats-new)`\n\n```text\n[News](#whats-new)\n<a href="#wait">\n```\n'
+    markdown = (
+        "# What's new?\n\n# Wait...\n\n# Reset (cold)\n\n# a) First\n\n# Plain\n\n"
+        '[News](#whats-new) and [`Wait`](#wait "Now") \\[News\\](#whats-new)\n\n'
+        "| [Cold](#reset-cold) | [First](#a-first) |\n| --- | --- |\n"
+        "| [Plain](#plain) | [Page](other.md#wait) |\n\n"
+        '<table>\n<tr>\n<td><a href="#a-first">First</a> [News](#whats-new)</td>'
+        "\n</tr>\n</table>\n\n" + code
+    )
+    page = _reference.pandoc_html(markdown, pandoc)
+    assert _navigation.link_for_azure_devops(markdown, page) == (
+        "# What's new?\n\n# Wait...\n\n# Reset (cold)\n\n# a) First\n\n# Plain\n\n"
+        '[News](#what\'s-new%3F) and [`Wait`](#wait... "Now") \\[News\\](#whats-new)\n\n'
+        "| [Cold](#reset-(cold)) | [First](#a\\)-first) |\n| --- | --- |\n"
+        "| [Plain](#plain) | [Page](other.md#wait) |\n\n"
+        '<table>\n<tr>\n<td><a href="#a)-first">First</a> [News](#whats-new)</td>'
+        "\n</tr>\n</table>\n\n" + code
+    )
+
+
+def test_a_link_that_cannot_work_on_azure_devops_wiki_stays_and_is_reported(pandoc: str) -> None:
+    markdown = "# To do?\n\n# To do?\n\n[First](#to-do) [Second](#to-do-1)\n"
+    page = _reference.pandoc_html(markdown, pandoc)
+    report = TransformReport()
+    _navigation.report_azure_devops_links(markdown, page, report, target="azure-devops")
+    shared = "cannot work on Azure DevOps Wiki, where the heading shares its ID with an earlier one"
+    assert report.findings == [f"Link 'Second' to #to-do-1 {shared}"]
+    assert _navigation.link_for_azure_devops(markdown, page) == (
+        "# To do?\n\n# To do?\n\n[First](#to-do%3F) [Second](#to-do-1)\n"
+    )
