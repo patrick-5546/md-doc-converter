@@ -31,7 +31,7 @@ from md_doc_converter.converters.docx.models import (
 from md_doc_converter.converters.docx.tree import MathSyntax
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
-from md_doc_converter.markdown.syntax import transform_outside_code
+from md_doc_converter.markdown.syntax import split_lines, transform_outside_code
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
 
 # Where the Markdown is read.
@@ -42,7 +42,7 @@ def qualify_duplicate_headings(markdown: str) -> tuple[str, list[HeadingChange]]
     """Name, in each repeated heading, the headings of the sections that hold it, as few as tell
     the repeats apart, or else number the repeats; levels are kept. Return the Markdown and the
     changes."""
-    lines = markdown.splitlines()
+    lines = split_lines(markdown)
     headings = _normalization.markdown_heading_lines(markdown)
     order = list(headings)
     # A heading that holds every other heading, such as the title, tells none of them apart.

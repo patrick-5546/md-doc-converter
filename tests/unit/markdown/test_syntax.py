@@ -12,6 +12,13 @@ def prose(text: str) -> list[str]:
     return [lines[index] for index in sorted(_syntax.markdown_prose_lines(text))]
 
 
+def test_only_markdowns_line_endings_split_lines() -> None:
+    text = "a\u2028# b\fc\r\nd\re\n\nf"
+    assert _syntax.split_lines(text) == ["a\u2028# b\fc", "d", "e", "", "f"]
+    assert "".join(_syntax.split_lines(text, keepends=True)) == text
+    assert _syntax.split_lines("") == []
+
+
 def test_fenced_code_is_not_prose() -> None:
     lines = prose("* top\n  + nested\n```\n* literal\n```\n")
     assert "* top" in lines

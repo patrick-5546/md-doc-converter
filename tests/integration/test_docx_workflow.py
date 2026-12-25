@@ -613,6 +613,15 @@ def test_skipped_heading_levels_are_kept_and_reported(convert: Converter) -> Non
     assert report.status("checks") == "applied"
 
 
+def test_a_line_separator_in_word_text_starts_no_heading(convert: Converter) -> None:
+    # Word shows U+2028 in the middle of a line.
+    text = "First\u2028# second"
+    result, report, warnings = convert.reported([paragraph(text)])
+    assert result == f"{text}\n"
+    assert report.status("checks") == "applied"
+    assert "warning" not in warnings
+
+
 def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> None:
     result, report, _warnings = convert.reported(
         [

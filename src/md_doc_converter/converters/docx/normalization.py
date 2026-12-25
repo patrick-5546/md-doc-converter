@@ -24,7 +24,7 @@ def normalize_ordered_list_spacing(markdown: str) -> tuple[str, int]:
     to its content, such as later paragraphs, nested lists and code; they move left with the
     content, keeping their own indentation.
     """
-    lines = markdown.splitlines(keepends=True)
+    lines = _syntax.split_lines(markdown, keepends=True)
     fixes = 0
     for index in sorted(_syntax.markdown_prose_lines(markdown)):
         quote, line = _split_quote(lines[index])
@@ -63,7 +63,7 @@ def trim_trailing_whitespace(markdown: str) -> tuple[str, int]:
     raw HTML, whitespace-only lines, and a line break before a continuing line are unchanged,
     as is whitespace that protects a backslash from becoming a line break.
     """
-    lines = markdown.splitlines(keepends=True)
+    lines = _syntax.split_lines(markdown, keepends=True)
     prose = _syntax.markdown_prose_lines(markdown)
     fixes = 0
     for index in sorted(prose):
@@ -86,7 +86,7 @@ def trim_trailing_whitespace(markdown: str) -> tuple[str, int]:
 
 def compact_markdown_tables(markdown: str) -> str:
     """Restore compact, unaligned pipe tables after Pandoc serialization."""
-    lines = markdown.splitlines(keepends=True)
+    lines = _syntax.split_lines(markdown, keepends=True)
     previous_row = table_start = -2
     for index in sorted(_syntax.markdown_prose_lines(markdown)):
         quote, line = _split_quote(lines[index])
@@ -115,7 +115,7 @@ _NOTE_FENCE = re.compile(r" {4}(?:`{3}|~{3})")
 def space_note_fences(markdown: str) -> str:
     """Put a blank line between a footnote's definition and the fence that Pandoc writes on the
     next line, as Markdown linters want before fenced code; GFM reads the note the same."""
-    lines = markdown.splitlines(keepends=True)
+    lines = _syntax.split_lines(markdown, keepends=True)
     for index in sorted(_syntax.markdown_prose_lines(markdown), reverse=True):
         if (
             _BARE_NOTE.fullmatch(lines[index])
@@ -413,7 +413,7 @@ def normalize_final_newline(markdown: str) -> str:
 
 
 def markdown_heading_lines(markdown: str) -> dict[int, tuple[int, str]]:
-    lines = markdown.splitlines()
+    lines = _syntax.split_lines(markdown)
     result: dict[int, tuple[int, str]] = {}
     for index in sorted(_syntax.markdown_prose_lines(markdown)):
         # As in CommonMark, "##" alone is an empty heading.

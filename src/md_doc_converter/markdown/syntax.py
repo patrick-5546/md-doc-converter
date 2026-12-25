@@ -62,6 +62,13 @@ def transform_outside_inline_code(text: str, transform: Callable[[str], str]) ->
     return "".join(parts)
 
 
+def split_lines(markdown: str, *, keepends: bool = False) -> list[str]:
+    """markdown.splitlines(keepends), but only at Markdown's line endings, not at others that
+    Python knows, such as a form feed or U+2028."""
+    lines = re.findall(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+", markdown)
+    return lines if keepends else [line.rstrip("\r\n") for line in lines]
+
+
 def transform_outside_code(
     text: str,
     transform: Callable[[str], str],
@@ -74,7 +81,7 @@ def transform_outside_code(
     prose, starts, _tables, html = _scan(text)
     parts: list[str] = []
     block: list[str] = []
-    for index, line in enumerate(text.splitlines(keepends=True)):
+    for index, line in enumerate(split_lines(text, keepends=True)):
         if block and (index not in prose or index in starts):
             parts.append(transform_outside_inline_code("".join(block), transform))
             block.clear()
@@ -95,7 +102,7 @@ def separate_tables(text: str) -> tuple[str, int]:
     GitHub reads such a table, but Pandoc reads it as more of the text. A blank line would do too,
     but would make a list around the table loose.
     """
-    lines = text.splitlines(keepends=True)
+    lines = split_lines(text, keepends=True)
     tables = _scan(text)[2]
     for index, margin in tables.items():
         lines[index] = f"{margin}{EMPTY_COMMENT}\n{lines[index]}"
@@ -210,7 +217,7 @@ def _scan(markdown: str) -> tuple[set[int], set[int], dict[int, str], set[int]]:
     literal: re.Pattern[str] | None = None  # What ends the open code block or raw HTML.
     paragraph = ""  # The last line's text, if it is a paragraph's, which the next can go on with.
     table = False  # Whether the last line is a row of a pipe table.
-    for index, line in enumerate(markdown.splitlines()):
+    for index, line in enumerate(split_lines(markdown)):
         rest = line.expandtabs(4)
         held = 0
         for width in containers:
