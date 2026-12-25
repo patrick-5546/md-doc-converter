@@ -1363,6 +1363,8 @@ if sys.platform == "linux":
             id="semicolon-outnumbers-a-comma",
         ),
         pytest.param(b"Name\nalpha\n", "| Name |", id="one-column"),
+        pytest.param(b"sep=;\r\nName;a,b,c\r\nx;1\r\n", "| Name | a,b,c |", id="sep-line"),
+        pytest.param(b"\xef\xbb\xbfSEP=|\nName|Value\nx|1\n", "| Name | Value |", id="sep-bar"),
     ],
 )
 def test_csv_encoding_and_delimiter_are_detected(

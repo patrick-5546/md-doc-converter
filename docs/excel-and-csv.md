@@ -56,7 +56,8 @@ file that fails is reported, and the others are still converted.
 CSV files are read as UTF-8, with or without the byte-order mark that Excel's
 "CSV UTF-8" format writes. Each file's delimiter is detected from its header
 line: a comma, or a semicolon or tab, as Excel writes in some languages and
-regions. `--delimiter` selects one for every file.
+regions. A first line such as `sep=;`, which Excel reads as the delimiter and
+doesn't show, gives it instead. `--delimiter` selects one for every file.
 
 ## Cell contents
 
