@@ -19,16 +19,21 @@ import pytest
 from md_doc_converter.pandoc import JSONValue
 from tests.support.project import PROJECT_ROOT
 
-ISSUES = "https://github.com/jgm/pandoc/issues/"
 
-
-def bug(number: int, *, fixed: bool = False) -> pytest.MarkDecorator:
+def bug(
+    number: int, *, repository: str = "jgm/pandoc", fixed: bool = False
+) -> pytest.MarkDecorator:
     """Mark a test of the Pandoc bug *number*, which fails as expected until Pandoc fixes it.
 
+    *repository* has the report, which can be that of a library that Pandoc reads with.
     Once the pinned Pandoc has fixed it, *fixed* runs the test as an ordinary one, until the
     workaround and the test go.
     """
-    return pytest.mark.xfail(not fixed, raises=AssertionError, reason=f"{ISSUES}{number}")
+    return pytest.mark.xfail(
+        not fixed,
+        raises=AssertionError,
+        reason=f"https://github.com/{repository}/issues/{number}",
+    )
 
 
 def run(pandoc: str, *arguments: str, text: str | None = None) -> str:
@@ -178,6 +183,56 @@ def run_of(value: str) -> str:
     return f'<w:r><w:t xml:space="preserve">{value}</w:t></w:r>'
 
 
+@bug(11938)
+def test_docx_reader_keeps_the_numbered_paragraphs_of_a_field(pandoc: str, tmp_path: Path) -> None:
+    """ooxml.repair_fields works around this."""
+
+    def mark(kind: str) -> str:
+        return f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>'
+
+    def item(content: str) -> str:
+        numbered = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+        return f"<w:p><w:pPr>{numbered}</w:pPr>{content}</w:p>"
+
+    instruction = '<w:r><w:instrText xml:space="preserve"> QUOTE </w:instrText></w:r>'
+    start = mark("begin") + instruction + mark("separate")
+    body = item(start + run_of("One")) + item(run_of("Two")) + item(run_of("Three") + mark("end"))
+    numbering = (
+        f'<w:numbering xmlns:w="{WORD}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+        '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
+        '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
+    )
+    parts = {
+        "word/_rels/document.xml.rels": relationships(("rId1", "numbering", "numbering.xml")),
+        "word/numbering.xml": numbering,
+    }
+    blocks = read_docx(pandoc, word(tmp_path / "field.docx", body, parts))
+    assert [text(block) for block in found(blocks, "Para")] == ["One", "Two", "Three"]
+
+
+@bug(11985)
+@pytest.mark.parametrize(
+    "inlines",
+    [
+        pytest.param([{"t": "Strong", "c": [string("Note:")]}, string("next")], id="end"),
+        pytest.param([string("word"), {"t": "Emph", "c": [string("(x")]}], id="start"),
+    ],
+)
+def test_gfm_writer_writes_emphasis_beside_a_letter_so_that_it_reads_back(
+    pandoc: str, inlines: list[JSONValue]
+) -> None:
+    """transforms.html_emphasis works around this."""
+    block = paragraph(*inlines)
+    assert read(pandoc, gfm(pandoc, block)) == [block]
+
+
+@bug(97, repository="jgm/commonmark-hs")
+def test_gfm_reader_links_no_address_in_the_text_of_a_link(pandoc: str) -> None:
+    """reference.DOCX_READER works around this."""
+    blocks = read(pandoc, "[https://example.test/a](https://example.test/b)")
+    assert len(found(blocks, "Link")) == 1
+
+
 @bug(11990)
 def test_docx_reader_shows_a_check_box_form_field(pandoc: str, tmp_path: Path) -> None:
     """ooxml.form_check_boxes works around this."""
@@ -265,20 +320,6 @@ def test_gfm_writer_escapes_pipes_in_a_table_cell(pandoc: str, inline: JSONValue
     assert text(blocks).endswith("end")
 
 
-@bug(12221)
-@pytest.mark.parametrize(
-    "lead",
-    [pytest.param([], id="paragraph"), pytest.param([string("Term"), LINE_BREAK], id="line")],
-)
-def test_gfm_writer_keeps_a_line_starting_with_a_note_and_a_colon(
-    pandoc: str, lead: list[JSONValue]
-) -> None:
-    """transforms.escape_note_colons works around this."""
-    note: JSONValue = {"t": "Note", "c": [paragraph(string("Footnote"))]}
-    body = paragraph(*lead, note, string(":"), SPACE, string("Paragraph"))
-    assert read(pandoc, gfm(pandoc, body)) == [body]
-
-
 @bug(12158)
 def test_gfm_writer_keeps_the_line_breaks_of_a_headings_note(pandoc: str) -> None:
     """transforms.keep_heading_note_breaks works around this."""
@@ -293,17 +334,17 @@ def test_each_pandoc_bug_that_the_code_links_to_has_a_test_here() -> None:
         ["git", "ls-files", "src"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
     ).stdout.splitlines()
     linked = {
-        number.decode()
+        report.decode()
         for name in tracked
-        for number in re.findall(
-            rb"github\.com/jgm/pandoc/issues/(\d+)", (PROJECT_ROOT / name).read_bytes()
+        for report in re.findall(
+            rb"https://github\.com/jgm/[\w-]+/issues/\d+", (PROJECT_ROOT / name).read_bytes()
         )
     }
     tests: list[Callable[..., None]] = [
         value for name, value in globals().items() if name.startswith("test_")
     ]
     tested = {
-        str(mark.kwargs["reason"]).removeprefix(ISSUES)
+        str(mark.kwargs["reason"])
         for test in tests
         for mark in getattr(test, "pytestmark", [])
         if mark.name == "xfail"

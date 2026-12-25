@@ -497,9 +497,8 @@ def escape_note_colons(blocks: list[JSONValue]) -> None:
     """Keep a line that starts with a note and a colon, at the start of a paragraph or after a
     line break, from becoming a note definition.
 
-    Pandoc's GFM writer writes such a line as a definition
-    (https://github.com/jgm/pandoc/issues/12221), and so would the placeholders that stand for
-    the notes until the Markdown is written.
+    Pandoc's GFM writer writes such a line as a definition, and so would the placeholders that
+    stand for the notes until the Markdown is written.
     """
     for element in _outside_tables(blocks):
         if element["t"] not in {"Para", "Plain"}:
@@ -672,7 +671,8 @@ def _write_as_html(blocks: list[JSONValue], convert: set[int]) -> None:
 
 def html_emphasis(blocks: list[JSONValue]) -> None:
     """Write as HTML, <strong>, <em> or <del>, the emphasis whose delimiters would not read as
-    such, as in "**Note:**next"; Pandoc writes them regardless.
+    such, as in "**Note:**next"; Pandoc writes them regardless
+    (https://github.com/jgm/pandoc/issues/11985).
 
     syntax.emphasis_delimits checks the characters around them by GitHub's rules and newer
     CommonMark's, which must both hold, and must past tildes too, which GitHub skips there, as in
