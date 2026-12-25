@@ -123,6 +123,11 @@ em em em em {
   width: 100% !important;
 }
 
+/* Keep a row on one page; one taller than a page still splits. */
+.markdown-body tr {
+  break-inside: avoid;
+}
+
 /* All table cells: wrap at word boundaries; only break inside a word
    when the word itself is wider than the column (such as long URLs). */
 .markdown-body th,

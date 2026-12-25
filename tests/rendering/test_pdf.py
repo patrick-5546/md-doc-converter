@@ -265,6 +265,19 @@ def test_the_text_of_closed_details_is_printed(tmp_path: Path) -> None:
     assert printed[:4] == ["Log", "Reset", "held.", "After."]
 
 
+def test_a_table_row_stays_on_one_page(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    lines = "<br>x" * 5
+    rows = [f"| {number} | first{number}{lines}<br>last{number} |" for number in range(30)]
+    source.write_text("\n".join(["| Step | Notes |", "| --- | --- |", *rows]), encoding="utf-8")
+    run(*CLI, "md-to-pdf", source, cwd=tmp_path)
+    printed = run("pdftotext", source.with_suffix(".pdf"), "-").split("\f")
+    sheets = [set(page.split()) for page in printed]
+    assert len(printed) > 3
+    for number in range(30):
+        assert any({f"first{number}", f"last{number}"} <= sheet for sheet in sheets)
+
+
 def test_one_line_is_drawn_above_the_footnotes(tmp_path: Path) -> None:
     # As on GitHub; Pandoc's <hr> there would add a second.
     source = tmp_path / "note.md"

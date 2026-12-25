@@ -254,6 +254,7 @@ The shared styles provide:
   they wrap, so that PDF bookmarks show them as written;
 - text and monospace font stacks of fonts that Linux, macOS and Windows have;
 - image, table, code-block, and page-width overflow protection;
+- table rows kept whole across pages;
 - Mermaid diagram scaling;
 - reusable compact and fixed-width table classes;
 - the text of a closed `<details>` in the PDF.
