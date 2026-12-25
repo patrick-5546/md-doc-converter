@@ -281,7 +281,9 @@ def warn_missing_anchors(
     def _check(target: str, image: bool) -> str:
         if not image and target.startswith("#"):
             decoded = unquote(target[1:])
-            if decoded and decoded not in anchors and decoded not in warned:
+            # Browsers go to the top of the page for #top, in any case.
+            known = decoded.lower() in {"", "top"} or decoded in anchors
+            if not known and decoded not in warned:
                 warned.add(decoded)
                 active().warning(
                     f"broken anchor '{target}' (no matching heading or anchor)",
