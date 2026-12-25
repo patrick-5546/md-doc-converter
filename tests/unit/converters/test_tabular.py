@@ -752,6 +752,11 @@ def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
         (5.25, "[>=100]0;[<=-100]0.0", "5.25"),
         # Without a condition, the first section is for numbers above zero.
         (0, "0.0;[=-1]0.0;0.000", "0.000"),
+        # Of three sections, a second one without a condition is for negative numbers.
+        (0.5, "[>1]0.0;0.00;0.000", "0.500"),
+        (-5, "[>1]0.0;0.00;0.000", "-5"),
+        (5, "[<1]0.0;-0.00;0.000", "5.000"),
+        (-5, "[>1]0.0;-0.00;0.000", "-5.00"),
         # A section whose condition only negative numbers meet drops the minus sign.
         (-1, "0.0;[=-1]0.0;0.000", "-1"),
         (-150, "[>=100]0;[<=-100]0.0;0.000", "-150"),

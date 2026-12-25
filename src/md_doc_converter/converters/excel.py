@@ -179,10 +179,10 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
     as the "-" of an accounting format, would hide the zero, which is written as General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
-    the first of the first three sections whose condition it meets. A first section without a
-    condition has [>0], and a later one takes every number. A number that none takes, which
-    Excel shows as #####, is written as General. A section for negative numbers, such as one
-    with [<0], shows them without their minus sign too.
+    the first of the first three sections whose condition it meets. Without a condition, a first
+    section has [>0], and a second one has [<0] if a third takes the other numbers. A number that
+    none takes, which Excel shows as #####, is written as General. A section for negative
+    numbers, such as one with [<0], shows them without their minus sign too.
     """
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
@@ -193,6 +193,8 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
         return sections[0], True
     first = conditions[0] or (">", Decimal(0))
     second = conditions[1] if len(conditions) > 1 else None
+    if second is None and len(sections) > 2:
+        second = ("<", Decimal(0))
     if _meets(value, first):
         index, signed = 0, not _negative_only(first)
     elif len(sections) > 1 and _meets(value, second):
@@ -201,9 +203,7 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
             signed = not _negative_only(second)
         else:
             comparison, limit = first
-            signed = (
-                len(sections) > 2 or comparison == "=" or (comparison in {">", ">="} and limit >= 0)
-            )
+            signed = comparison == "=" or (comparison in {">", ">="} and limit >= 0)
     elif len(sections) > 2:
         index, signed = 2, True
     else:
