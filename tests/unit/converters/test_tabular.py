@@ -618,6 +618,7 @@ def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None
         (3, '"Rev "0', "Rev 3"),
         (-3, '"Rev "0', "-Rev 3"),
         (2.5, 'General" samples"', "2.5 samples"),
+        (2.5, "General%", "2.5%"),
         (1234.5, "$#,##0.00", "$1,234.50"),
         (25, "0°", "25°"),
         (0.05, "+0.0%;-0.0%", "+5.0%"),

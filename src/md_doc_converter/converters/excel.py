@@ -233,8 +233,10 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
     # A hyphen that joins words, as in "-bit" after a number, is not a minus sign.
     if value < 0 and not signed and "-" not in re.sub(r"\b-\b", "", f"{before} 0{after}"):
         return _general(value)
-    # Each percent sign outside quotes multiplies the number by 100.
-    size = abs(value) * 100 ** re.findall(_AROUND, match["before"] + match["after"]).count("%")
+    size = abs(value)
+    if not match["general"]:
+        # Each percent sign outside quotes multiplies the number by 100.
+        size *= 100 ** re.findall(_AROUND, match["before"] + match["after"]).count("%")
     decimals = len(match["decimals"] or match["places"] or "")
     with localcontext() as context:
         context.rounding = ROUND_HALF_UP
