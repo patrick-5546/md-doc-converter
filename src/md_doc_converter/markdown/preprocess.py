@@ -617,7 +617,7 @@ def collect_directory(
             # so a same-stem title page (topic.md beside topic/) stays with it.
             stem_map: dict[str, str] = {}
             for e in entries:
-                stem = e.removesuffix(".md") if e.lower().endswith(".md") else e
+                stem = e[:-3] if e.lower().endswith(".md") else e
                 if stem not in stem_map or (directory / e).is_dir():
                     stem_map[stem] = e
             ordered = []
@@ -660,9 +660,12 @@ def collect_directory(
                 continue
             full_path = directory / entry
             if full_path.is_dir():
-                sibling_md = directory / f"{entry}.md"
+                title = next(
+                    (e for e in entries if e.lower().endswith(".md") and e[:-3] == entry), None
+                )
+                sibling_md = directory / (title or f"{entry}.md")
                 sub_title: _CollectedMarkdown | None = None
-                if sibling_md.name in entries and sibling_md.is_file() and _inside(sibling_md):
+                if title and sibling_md.is_file() and _inside(sibling_md):
                     sub_title = _read_md(sibling_md)
                 if _first_reading(full_path):
                     parts.extend(_collect(full_path, sub_title))
@@ -670,7 +673,7 @@ def collect_directory(
                     # A skipped folder's title page is still a page.
                     parts.append(sub_title)
             elif full_path.is_file() and entry.lower().endswith(".md"):
-                stem = entry.removesuffix(".md") if entry.lower().endswith(".md") else entry
+                stem = entry[:-3]
                 if (stem in entries and (directory / stem).is_dir()) or not _inside(full_path):
                     continue
                 if title_content is None and not (explicit_order and parts):
