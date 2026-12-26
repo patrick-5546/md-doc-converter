@@ -637,10 +637,11 @@ def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> N
         ],
         relations=(("site", "hyperlink", "https://linked.example", "External"),),
     )
-    assert "Owner: Jane <jane@example.com>; see <https://example.com/spec>." in result
+    # The outer brackets are those typed in Word, which shows them.
+    assert "Owner: Jane <<jane@example.com>>; see <https://example.com/spec>." in result
     assert "<https://linked.example>" in result
     assert "| <https://cell.example/p> |" in result
-    assert "| Reviewer <reviewer@cell.example> |" in result
+    assert "| Reviewer <<reviewer@cell.example>> |" in result
     assert "  links: applied (1, 4 bare web or e-mail address(es) linked)" in report.summary()
     assert report.status("checks") == "applied"
 
