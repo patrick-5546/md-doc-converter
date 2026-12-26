@@ -138,7 +138,7 @@ def _convert_in_work(
         pandoc = executables.which("pandoc")
         if pandoc is None:
             raise ConversionError(NEEDS_PANDOC)
-        stager = _media.ImageStager(work, package)
+        stager = _media.ImageStager(work, package, wiki=target == "azure-devops")
         markdown, navigation, stats = _tree_markdown(
             paths, work, package, pandoc, stager, report, math, target
         )
@@ -183,12 +183,11 @@ def _convert_in_work(
             )
             for reason, detail in issues:
                 report.skipped("checks", reason, detail)
-            _navigation.report_azure_devops_links(markdown, page, report, target=target)
             if target == "azure-devops":
                 # Last, since the checks, md-to-html and md-to-pdf follow GitHub. The notes come
                 # first, since the wiki's IDs keep the markup in a heading.
                 markdown = _navigation.notes_for_azure_devops(markdown)
-                markdown = _navigation.link_for_azure_devops(markdown, page)
+                markdown = _navigation.link_for_azure_devops(markdown, page, report)
             report.complete("checks")
         stats.update(
             {
