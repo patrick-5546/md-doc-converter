@@ -174,7 +174,8 @@ bookmark, and the figure's alt text is its caption's title.
 - A note that a table which stays HTML refers to is a footnote too, except
   where Markdown cannot hold the paragraph that refers to it, such as a heading:
   there, the reference is a letter, and the note follows the table (reported).
-- GitHub, GitLab and `md-to-html` show them; VS Code's Markdown preview needs
+- GitHub, GitLab and `md-to-html` show them. Azure DevOps Wiki needs
+  [`--target azure-devops`](#azure-devops-wiki), and VS Code's Markdown preview
   the [Markdown Footnotes](https://marketplace.visualstudio.com/items?itemName=bierner.markdown-footnotes)
   extension.
 
@@ -309,12 +310,14 @@ GitHub:
   "What's new?".
 - Equations are written as with `--math dollars`, unless `--math` says
   otherwise.
+- Footnotes and endnotes, which the wiki has no Markdown for, become superscript
+  numbers, with each note's text after its number at the end of the page.
 
 The wiki gives repeated headings one ID, so a link to a later one cannot work
 (reported). `--qualify-duplicate-headings` makes the headings differ.
 
-`md-to-html` and `md-to-pdf` follow GitHub's heading IDs, so for them, convert
-without `--target`.
+`md-to-html` and `md-to-pdf` follow GitHub, so for them, convert without
+`--target`.
 
 ## Refused documents
 

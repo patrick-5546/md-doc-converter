@@ -63,8 +63,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=("github", "azure-devops"),
         default="github",
         help=(
-            "Where the Markdown is read, which decides how links to headings and equations are "
-            "written: on GitHub or on Azure DevOps Wiki (default: github)"
+            "Where the Markdown is read, which decides how links to headings, equations and "
+            "footnotes are written: on GitHub or on Azure DevOps Wiki (default: github)"
         ),
     )
     parser.add_argument(
