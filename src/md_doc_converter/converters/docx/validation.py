@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -107,7 +108,6 @@ def validate_outputs(
         issues.append((reason, detail))
 
     page = paths.output.name
-    output = paths.output.resolve()
     information = collect_references(root)
     duplicates = [anchor for anchor, count in Counter(information.anchors).items() if count > 1]
     if duplicates:
@@ -129,32 +129,41 @@ def validate_outputs(
                     "a Word bookmark has no valid section destination",
                     f"Word bookmark {name!r} has no valid section destination",
                 )
-    external_cache: dict[Path, set[str]] = {}
-    for target in information.images:
+    issues.extend(_image_issues(information.images, paths, staged_images))
+    issues.extend(_link_issues(information, paths, staged_images, pandoc))
+    return issues
+
+
+def _image_issues(
+    targets: Iterable[str], paths: ConversionPaths, staged_images: Path
+) -> Iterator[Issue]:
+    """The problems of the images that the Markdown shows."""
+    page = paths.output.name
+    for target in targets:
         try:
             local = _local_target(target, paths)
         except _AnotherShareError:
-            issue(_ANOTHER_SHARE, f"Image on another computer's share in {page}: {target}")
+            yield _ANOTHER_SHARE, f"Image on another computer's share in {page}: {target}"
             continue
         except ConversionError as error:
-            issue("an image source cannot be checked", f"Image in {page}: {error}")
+            yield "an image source cannot be checked", f"Image in {page}: {error}"
             continue
         if local is None:
-            issue(
+            yield (
                 "an image is remote or was not recovered",
                 f"Unrecovered/remote image in {page}: {target}",
             )
             continue
         destination, fragment = local
         if not destination.is_relative_to(paths.images):
-            issue(
+            yield (
                 "an image is outside the image directory",
                 f"Image outside the images folder in {page}: {target}",
             )
             continue
         staged = staged_images / destination.relative_to(paths.images)
         if not staged.is_file() or staged.is_symlink() or not staged.stat().st_size:
-            issue("an image file is missing", f"Missing retained image in {page}: {target}")
+            yield "an image file is missing", f"Missing retained image in {page}: {target}"
             continue
         if not fragment:
             continue
@@ -163,18 +172,27 @@ def validate_outputs(
         except ET.ParseError:
             found = False
         if not found:
-            issue(
+            yield (
                 "an image fragment does not resolve",
                 f"Missing SVG fragment in {page}: {target}",
             )
+
+
+def _link_issues(
+    information: DocumentReferences, paths: ConversionPaths, staged_images: Path, pandoc: str
+) -> Iterator[Issue]:
+    """The problems of the links in the Markdown to its own headings and to local files."""
+    page = paths.output.name
+    output = paths.output.resolve()
+    external_cache: dict[Path, set[str]] = {}
     for target in information.links:
         try:
             local = _local_target(target, paths)
         except _AnotherShareError:
-            issue(_ANOTHER_SHARE, f"Link to another computer's share in {page}: {target}")
+            yield _ANOTHER_SHARE, f"Link to another computer's share in {page}: {target}"
             continue
         except ConversionError as error:
-            issue("a link target cannot be checked", f"Link in {page}: {error}")
+            yield "a link target cannot be checked", f"Link in {page}: {error}"
             continue
         if local is None:
             continue
@@ -185,7 +203,7 @@ def validate_outputs(
         elif destination.is_relative_to(paths.images):
             staged = staged_images / destination.relative_to(paths.images)
             if not staged.is_file():
-                issue(
+                yield (
                     "a linked image file is missing",
                     f"Missing linked asset in {page}: {target}",
                 )
@@ -198,14 +216,14 @@ def validate_outputs(
                 anchors = set()
         else:
             if not destination.exists():
-                issue(
+                yield (
                     "a local link target does not exist",
                     f"Broken retained local link in {page}: {target}",
                 )
                 continue
             parsed = _reference.split_uri(target)
             if parsed.scheme or parsed.path.startswith("/"):
-                issue(
+                yield (
                     "a local link works only on this computer",
                     f"Link to an absolute path in {page}: {target}",
                 )
@@ -215,15 +233,14 @@ def validate_outputs(
                 try:
                     external_cache[destination] = _file_anchors(destination, target, pandoc)
                 except (ConversionError, OSError, UnicodeError, ET.ParseError) as error:
-                    issue(
+                    yield (
                         "a link fragment into a local file cannot be checked",
                         f"Link in {page}: {error}",
                     )
                     continue
             anchors = external_cache[destination]
         if fragment and fragment not in anchors:
-            issue(
+            yield (
                 "a link fragment does not resolve",
                 f"Unresolved retained fragment in {page}: {target}",
             )
-    return issues
