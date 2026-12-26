@@ -28,6 +28,7 @@ from tests.support.docx import (
     W,
     bookmark,
     cell,
+    field,
     formatted,
     hyperlink,
     image,
@@ -605,6 +606,8 @@ def test_absolute_local_links_on_the_same_drive_become_portable(
 ) -> None:
     asset = tmp_path / "Other File.txt"
     asset.touch()
+    # A field doubles each backslash of a Windows path.
+    in_field = str(asset).replace("\\", r"\\")
     output = tmp_path / "different" / "guide.md"
     result, report, _warnings = convert.reported(
         [
@@ -612,15 +615,25 @@ def test_absolute_local_links_on_the_same_drive_become_portable(
             hyperlink("Input", relation="source"),
             hyperlink("Output", relation="output"),
             hyperlink("File", relation="asset"),
+            hyperlink("File URL", relation="url"),
+            hyperlink("Word's file URL", relation="word"),
+            paragraph_of(*field(f' HYPERLINK "file:///{in_field}" ', "Field")),
         ],
         output=output,
         relations=(
             ("source", "hyperlink", url_path(str(convert.source)) + "#_Part", "External"),
             ("output", "hyperlink", url_path(str(output)) + "#_Part", "External"),
             ("asset", "hyperlink", url_path(str(asset)), "External"),
+            ("url", "hyperlink", asset.as_uri(), "External"),
+            # With backslashes on Windows, and four slashes on macOS.
+            ("word", "hyperlink", f"file:///{asset}", "External"),
         ),
     )
-    assert result == "# Part\n\n[Input](#part)\n\n[Output](#part)\n\n[File](../Other%20File.txt)\n"
+    assert result == (
+        "# Part\n\n[Input](#part)\n\n[Output](#part)\n\n[File](../Other%20File.txt)\n\n"
+        "[File URL](../Other%20File.txt)\n\n[Word's file URL](../Other%20File.txt)\n\n"
+        "[Field](../Other%20File.txt)\n"
+    )
     assert not report.records["checks"].skipped
 
 
@@ -835,6 +848,7 @@ def test_a_missing_local_target_keeps_its_path_wherever_the_markdown_goes(
         # resolved.
         "Escaped": "missing/a%2Fb.docx#Part%202",
         "Dotted": "./missing/../other/./notes.docx",
+        "URL": "file:///missing/notes.docx",
     }
     output = tmp_path / "wiki" / "pages" / "guide.md"
     result, report, _warnings = convert.reported(
@@ -846,7 +860,7 @@ def test_a_missing_local_target_keeps_its_path_wherever_the_markdown_goes(
     )
     for label, target in targets.items():
         assert f"[{label}]({target})" in result
-    assert "    issue (3): a local link target does not exist" in report.summary()
+    assert "    issue (4): a local link target does not exist" in report.summary()
 
 
 def test_malformed_uri_is_kept_and_reported(convert: Converter) -> None:

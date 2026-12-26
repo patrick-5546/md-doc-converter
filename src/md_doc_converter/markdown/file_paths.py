@@ -42,6 +42,19 @@ def file_path(path: str, *, windows: bool | None = None) -> str:
     return decoded.replace("/", "\\")
 
 
+def local_url_path(path: str, *, windows: bool | None = None) -> str | None:
+    r"""The URL path of the file on this computer that a file URL's *path* names, or None if there
+    is none, or if it may be on another computer's share.
+
+    Word writes file:///C:\docs\a.txt on Windows, and file:///docs/a.txt or file:////docs/a.txt
+    on macOS.
+    """
+    if not (WINDOWS if windows is None else windows):
+        return "/" + path.lstrip("/") if path.startswith("/") else None
+    path = path.replace("\\", "/")
+    return path if _URL_DRIVE.match(path) else None
+
+
 def root_relative(path: str, *, windows: bool | None = None) -> bool:
     r"""Whether the URL path *path* starts at a root that it does not name, as /docs/chart.png
     does: two slashes start a host, and on Windows, /C:/docs names a drive and /\server\share a

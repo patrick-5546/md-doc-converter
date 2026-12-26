@@ -43,9 +43,14 @@ def rebase_link(target: str, paths: ConversionPaths) -> str:
     on Windows from another drive or network share, names its absolute path.
     """
     parsed = _reference.split_uri(target)
-    if parsed.scheme or parsed.netloc or not parsed.path:
+    path: str | None = parsed.path
+    if parsed.scheme.casefold() == "file":
+        path = file_paths.local_url_path(parsed.path)
+    elif parsed.scheme:
         return target
-    target_path = paths.source_entry.parent / file_paths.file_path(parsed.path)
+    if parsed.netloc or not path:
+        return target
+    target_path = paths.source_entry.parent / file_paths.file_path(path)
     if paths.elsewhere(target_path):
         return target
     if target_path.resolve() == paths.source or _publication.same_file(target_path, paths.source):
