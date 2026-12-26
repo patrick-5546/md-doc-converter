@@ -165,6 +165,7 @@ def _convert_in_work(
         with _diagnostics.transform(report, "cleanup"):
             markdown, removed = _normalization.drop_unneeded_escapes(markdown, pandoc)
             report.applied("cleanup", "unneeded escape(s) removed", removed)
+            markdown = _normalization.span_dollars(markdown)
         _phase(report, "checking the Markdown")
         with _diagnostics.transform(report, "checks"):
             page = _reference.pandoc_html(markdown, pandoc)

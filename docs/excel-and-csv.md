@@ -93,7 +93,8 @@ them, as Excel's own CSV export writes them:
 Cell contents and page titles stay literal: backslashes, pipes, HTML-like text,
 entity names, code delimiters, and Markdown punctuation remain text, not
 formatting. Only GitHub still shows an emoji code such as `:smile:` as an emoji.
-Identifiers such as `_ctl_s_ready` stay readable. Cell newlines become `<br>`,
+A dollar sign that GitHub would read as math is written as
+`<span>&#36;</span>`. Identifiers such as `_ctl_s_ready` stay readable. Cell newlines become `<br>`,
 surrounding whitespace is trimmed, and tabs become spaces.
 
 A web address in a cell's text shows as typed. `excel-to-md` writes a cell's
