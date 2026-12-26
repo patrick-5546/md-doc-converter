@@ -344,5 +344,8 @@ def main(argv: list[str] | None = None) -> int:
     if render:
         print("Done. Run `md-doc-converter doctor` to check every prerequisite.")
     else:
-        print("Done: Pandoc is installed for conversion. Rendering needs a full `setup`.")
+        print(
+            "Done: Pandoc is installed for conversion; run `md-doc-converter doctor --no-render` "
+            "to check it. Rendering needs a full `setup`."
+        )
     return 0

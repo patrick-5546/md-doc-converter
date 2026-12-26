@@ -317,6 +317,30 @@ def test_doctor_lists_a_fix_for_each_missing_part(capsys: pytest.CaptureFixture[
     assert "Not ready to render" in report
 
 
+def test_doctor_checks_an_install_for_conversion_only(
+    fakes: FakeTools,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fakes.write()
+    shutil.rmtree(fakes.toolchain(tmp_path / "home").node_dir)
+    monkeypatch.setenv("MD_DOC_CONVERTER_HOME", str(tmp_path / "home"))
+    assert checks.main([]) == 1
+    capsys.readouterr()
+    assert checks.main(["--no-render"]) == 0
+    report = capsys.readouterr().out
+    assert "\nReady: conversion prerequisites are installed.\n" in report
+    for name in ("node", "npm", "npm packages", "browser"):
+        assert not re.search(rf"\n  \w+ +{name}  ", report)
+
+
+@pytest.mark.usefixtures("fakes", "home")
+def test_doctor_without_rendering_still_needs_pandoc(capsys: pytest.CaptureFixture[str]) -> None:
+    assert checks.main(["--no-render"]) == 1
+    assert "\nNot ready to convert: 1 problem(s) listed above.\n" in capsys.readouterr().out
+
+
 def test_fixes_install_with_the_package_manager_of_the_system() -> None:
     fixes = (checks.NODE_FIX, checks.LIBREOFFICE_FIX, checks.POPPLER_FIX)
     # Windows has winget, and macOS Homebrew, with Git from Apple's command line tools; on Linux,
