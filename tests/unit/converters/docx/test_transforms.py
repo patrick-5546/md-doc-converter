@@ -337,6 +337,22 @@ def test_a_line_break_at_either_end_of_a_links_text_goes_outside_it(pandoc: str)
     }
 
 
+def test_equations_that_azure_devops_wiki_cannot_draw_are_reported() -> None:
+    def equation(tex: str) -> _tree.Element:
+        return _tree.element("Math", [_tree.element("InlineMath"), tex])
+
+    drawn = [r"\frac{a}{b}", r"\nu + \notin", r"\begin{matrix} a & b \\ c & d \end{matrix}"]
+    refused = [r"\overset{a}{b} \overset{c}{d} \widehat{xy}", "5\n°"]
+    blocks: list[JSONValue] = [_tree.element("Para", [equation(tex) for tex in [*drawn, *refused]])]
+    report = TransformReport()
+    _transforms.report_azure_devops_equations(blocks, report)
+    shows = "shows as its source on Azure DevOps Wiki, which cannot draw"
+    assert report.findings == [
+        f"Equation {refused[0]!r} {shows} \\overset, \\widehat",
+        f"Equation '5 °' {shows} °",
+    ]
+
+
 def test_adjacent_code_spans_are_one(pandoc: str) -> None:
     blocks, api = read("<p><code>a(</code><code>b)</code> and <code>c</code></p>", pandoc)
     _transforms.merge_code(blocks)

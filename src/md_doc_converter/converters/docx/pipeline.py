@@ -95,6 +95,8 @@ def _tree_markdown(
     _transforms.escape_rules_and_underlines(blocks)
     _transforms.verify_emphasis(blocks, pandoc, api)
     _transforms.escape_note_colons(blocks)
+    if target == "azure-devops":
+        _transforms.report_azure_devops_equations(blocks, report)
     notes = _transforms.extract_notes(blocks, report)
     tables = _tables.TableCounts()
     _phase(report, "converting tables")

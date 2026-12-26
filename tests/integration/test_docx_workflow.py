@@ -1698,6 +1698,19 @@ def test_a_document_for_azure_devops_wiki_has_its_footnotes_as_text(source: Path
     )
 
 
+@pytest.mark.parametrize("target", ["github", "azure-devops"])
+def test_an_equation_that_azure_devops_wiki_cannot_draw_is_reported_only_for_it(
+    target: Literal["github", "azure-devops"], source: Path
+) -> None:
+    equation = paragraph("Set ")
+    formula = ET.SubElement(equation, M + "oMath")
+    ET.SubElement(ET.SubElement(formula, M + "r"), M + "t").text = "é"
+    write_docx(source, [equation])
+    report = _diagnostics.TransformReport()
+    _pipeline.convert_docx(source, target=target, report=report)
+    assert report.kinds["equation that Azure DevOps Wiki cannot draw"] == (target != "github")
+
+
 def test_markdown_caption_does_not_change_word_section_mapping(
     convert: Converter, pandoc: str
 ) -> None:

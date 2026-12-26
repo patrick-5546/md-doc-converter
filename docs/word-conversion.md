@@ -309,7 +309,9 @@ GitHub:
 - Links to headings use the wiki's heading IDs, such as `#what's-new%3F` for
   "What's new?".
 - Equations are written as with `--math dollars`, unless `--math` says
-  otherwise.
+  otherwise. The wiki draws them with an old version of KaTeX, so one with a
+  brace, an arrow or a wide hat over it, for example, or with a character
+  outside ASCII shows as its TeX (reported).
 - Footnotes and endnotes, which the wiki has no Markdown for, become superscript
   numbers, with each note's text after its number at the end of the page.
 - Phonetic guides are in parentheses after their text, since the wiki shows the
