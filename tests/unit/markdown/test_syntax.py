@@ -19,6 +19,46 @@ def test_only_markdowns_line_endings_split_lines() -> None:
     assert _syntax.split_lines("") == []
 
 
+SPAN = "<span>&#36;</span>"
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        (r"\$x\$", rf"{SPAN}x\$"),
+        (r"from \$x\$ to \$y\$", rf"from {SPAN}x\$ to {SPAN}y\$"),
+        (r"between \$5 and 10\$.", rf"between {SPAN}5 and 10\$."),
+        (r"(\$a\$)", rf"({SPAN}a\$)"),
+        (r"**b**\$a\$", rf"**b**{SPAN}a\$"),
+        (r"\$a \$b\$", rf"\$a {SPAN}b\$"),
+        (r"a \$\$x\$\$ b", rf"a {SPAN}{SPAN}x\$\$ b"),
+        (r"| a | \$a\$ |", rf"| a | {SPAN}a\$ |"),
+    ],
+)
+def test_a_dollar_sign_that_github_reads_as_math_gets_a_span(text: str, written: str) -> None:
+    """GitHub's Markdown API reads math in each text, and none in what is written."""
+    assert _syntax.literal_dollars(text) == written
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        r"\$5 and \$10",
+        r"sum \$A\$1 to \$B\$2",
+        r'set "\$a" to "\$b"',
+        r"US\$5 or 6\$",
+        r"a \$ b\$",
+        "\\$a\nb\\$",
+        r"`\$x\$`",
+        r"\$5 for $`x`$",
+        # The span would end the address, which GitHub links.
+        r"https://a.example/(\$x\$)",
+    ],
+)
+def test_a_dollar_sign_that_github_shows_as_typed_gets_no_span(text: str) -> None:
+    assert _syntax.literal_dollars(text) == text
+
+
 def test_fenced_code_is_not_prose() -> None:
     lines = prose("* top\n  + nested\n```\n* literal\n```\n")
     assert "* top" in lines

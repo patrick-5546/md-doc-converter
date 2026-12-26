@@ -41,8 +41,8 @@ from tests.support.packages import damage, encrypt
 
 
 class TableContents(HTMLParser):
-    """The text of each cell, the markup in cells other than line breaks and autolinks, and the
-    targets of all links in cells.
+    """The text of each cell, the markup in cells other than line breaks, autolinks and the spans
+    around dollar signs, and the targets of all links in cells.
 
     GFM links a web or e-mail address written as text, as GitHub does in prose; the cell still
     shows the text as written.
@@ -67,7 +67,7 @@ class TableContents(HTMLParser):
             elif tag == "a" and self.link is None:
                 self.link = (dict(attrs).get("href") or "", len(self.current))
                 self.targets.append(self.link[0])
-            else:
+            elif tag != "span" or attrs:
                 self.markup.append(tag)
 
     @override
@@ -133,6 +133,8 @@ def test_literal_cells_do_not_create_markup_or_extra_columns(pandoc: str) -> Non
         pytest.param("12:30, :smile: and a:b:c", "12:30, \\:smile: and a\\:b:c", id="colons"),
         pytest.param("snake_case_name and _x_", "snake_case_name and _x\\_", id="underscores"),
         pytest.param("<b> & \u00a9", "&lt;b&gt; &amp; \u00a9", id="html"),
+        pytest.param("$5 and $10", "\\$5 and \\$10", id="prices"),
+        pytest.param("a\n$x$", "a<br><span>&#36;</span>x\\$", id="github-math"),
         # A letter of Unicode 16, which Pandoc reads as a symbol.
         pytest.param("_x_\U00013460", "_x\\_\U00013460", id="letter-unknown-to-pandoc"),
     ],

@@ -6,6 +6,8 @@ import unicodedata
 from typing import Self
 from urllib.parse import quote
 
+from md_doc_converter.markdown.syntax import literal_dollars
+
 
 class LinkedText(str):  # noqa: FURB189 - it stands for its text wherever a cell's text does
     """The text of a cell that links to the URL *address*."""
@@ -46,6 +48,7 @@ def literal_cell(text: str) -> str:
     text = re.sub(r"_", _escape_closing_underscore, text)
     # An emoji code, such as :smile:. GitHub shows an emoji even so.
     text = re.sub(r":(?=[\w+-]+:)", lambda match: "\\" + match[0], text)
+    text = literal_dollars(text)
     return text.replace("\n", "<br>")
 
 
