@@ -20,6 +20,7 @@ from md_doc_converter.converters.docx.models import ConversionError, ConversionP
 from md_doc_converter.converters.docx.prepare import PreparedDocument
 from md_doc_converter.converters.docx.tables import EMPTY_ITEMS
 from md_doc_converter.converters.docx.tree import Element, JSONValue, MathSyntax
+from md_doc_converter.markdown import addresses as _addresses
 from md_doc_converter.markdown import syntax as _syntax
 from md_doc_converter.pandoc import decode_document
 
@@ -467,7 +468,7 @@ def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
     for value in inlines if start else reversed(inlines):
         element = _tree.node(value)
         if element["t"] == "Str" and (
-            pieces := _reference.linked_addresses(_tree.text(element["c"]))
+            pieces := _addresses.linked_addresses(_tree.text(element["c"]))
         ):
             value = pieces[0 if start else -1]
         if written := _written([value]):

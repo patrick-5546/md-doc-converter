@@ -8,9 +8,9 @@ and PDF.
   footnotes, equations and heading levels as Markdown can show them.
 - **Excel and CSV to Markdown:** a table page per worksheet or CSV file, with
   cell contents kept literal.
-- **Markdown to HTML and PDF:** one file or a whole folder, with Mermaid
-  diagrams, KaTeX math, GitHub-style tables, alerts and code, heading bookmarks,
-  page numbers and optional header and footer text. The HTML is self-contained.
+- **Markdown to HTML and PDF:** one file or a whole folder, as GitHub shows it,
+  with Mermaid diagrams and math. The HTML is self-contained, and a PDF has
+  bookmarks, page numbers and an optional header and footer.
 
 Everything runs on your computer, and nothing is uploaded.
 
@@ -81,11 +81,12 @@ Node.js, and `doctor --no-render` checks only what conversion needs.
 
 ```sh
 md-doc-converter docx-to-md docs/spec.docx      # docs/spec.md and docs/.images/spec/
+md-doc-converter docx-to-md docs                # the same for every Word document in docs/
 md-doc-converter md-to-html docs/spec.md        # docs/spec.html
 md-doc-converter md-to-pdf docs/spec.md --header "Design review"   # docs/spec.pdf
 md-doc-converter md-to-pdf docs                 # docs/docs.pdf, from every page in docs/
 md-doc-converter excel-to-md data/pins.xlsx     # one Markdown page per worksheet, beside it
-md-doc-converter csv-to-md data                 # one Markdown page beside each CSV
+md-doc-converter csv-to-md data                 # one Markdown page beside each CSV in data/
 ```
 
 Every command writes next to its input unless `-o` selects another location,
