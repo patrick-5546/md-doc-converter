@@ -48,9 +48,8 @@ class _HTMLTargets(HTMLParser):
         self.transform = transform
         self.edits: list[tuple[int, int, str]] = []
         self.literal_tags: list[str] = []
-        self.line_offsets = [0]
-        for line in text.splitlines(keepends=True):
-            self.line_offsets.append(self.line_offsets[-1] + len(line))
+        # HTMLParser counts only these line endings.
+        self.line_offsets = [0, *(ending.end() for ending in re.finditer(r"\n", text))]
 
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:

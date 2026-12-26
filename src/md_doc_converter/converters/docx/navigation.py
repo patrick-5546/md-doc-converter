@@ -31,7 +31,7 @@ from md_doc_converter.converters.docx.models import (
 from md_doc_converter.converters.docx.tree import MathSyntax
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
-from md_doc_converter.markdown.syntax import transform_outside_code
+from md_doc_converter.markdown.syntax import split_lines, transform_outside_code
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
 
 # Where the Markdown is read.
@@ -42,7 +42,7 @@ def qualify_duplicate_headings(markdown: str) -> tuple[str, list[HeadingChange]]
     """Name, in each repeated heading, the headings of the sections that hold it, as few as tell
     the repeats apart, or else number the repeats; levels are kept. Return the Markdown and the
     changes."""
-    lines = markdown.splitlines()
+    lines = split_lines(markdown)
     headings = _normalization.markdown_heading_lines(markdown)
     order = list(headings)
     # A heading that holds every other heading, such as the title, tells none of them apart.
@@ -129,56 +129,7 @@ def _rewrite_ast(value: JSONValue, rewrite: Callable[[str], str]) -> None:
 
 # A web or e-mail address in Word text that is not a link, which markdownlint's MD034
 # reports; trailing punctuation stays outside, as in GFM's extended autolinks.
-_BARE_ADDRESS = re.compile(r"(?<![\w./:@%+-])" + _reference.ADDRESS, re.IGNORECASE)
 _LINK_CONTEXTS = frozenset({"Link", "Image", "Code", "CodeBlock", "RawInline", "RawBlock", "Math"})
-
-
-def _address_without_trailing_punctuation(address: str) -> str:
-    """*address* without the punctuation GFM leaves outside an extended autolink."""
-    while address:
-        last = address[-1]
-        if (
-            last in ".,:;!?*_~'\""
-            or (last == ")" and address.count(")") > address.count("("))
-            or (last == "]" and address.count("]") > address.count("["))
-        ):
-            address = address[:-1]
-        else:
-            break
-    return address
-
-
-def _linked_addresses(text: str) -> list[JSONValue] | None:
-    """*text* as Str and autolink Link inlines, or None without a bare address in it."""
-    pieces: list[JSONValue] = []
-    position = 0
-    for match in _BARE_ADDRESS.finditer(text):
-        url = match.group("url") is not None
-        address = _address_without_trailing_punctuation(match.group(0))
-        if url and not re.fullmatch(r"[A-Za-z]+://\S+", address):
-            continue
-        start, end = match.start(), match.start() + len(address)
-        # Angle brackets typed around an address in Word are what an autolink writes.
-        if start > position and text[start - 1] == "<" and text[end : end + 1] == ">":
-            start, end = start - 1, end + 1
-        if start > position:
-            pieces.append({"t": "Str", "c": text[position:start]})
-        pieces.append(
-            {
-                "t": "Link",
-                "c": [
-                    ["", ["uri" if url else "email"], []],
-                    [{"t": "Str", "c": address}],
-                    [address if url else "mailto:" + address, ""],
-                ],
-            }
-        )
-        position = end
-    if not pieces:
-        return None
-    if position < len(text):
-        pieces.append({"t": "Str", "c": text[position:]})
-    return pieces
 
 
 def _link_bare_addresses(value: JSONValue) -> int:
@@ -189,7 +140,7 @@ def _link_bare_addresses(value: JSONValue) -> int:
         while index < len(value):
             item = value[index]
             if isinstance(item, dict) and item.get("t") == "Str":
-                pieces = _linked_addresses(_reference.json_string(item.get("c")))
+                pieces = _reference.linked_addresses(_reference.json_string(item.get("c")))
                 if pieces is not None:
                     value[index : index + 1] = pieces
                     linked += sum(
