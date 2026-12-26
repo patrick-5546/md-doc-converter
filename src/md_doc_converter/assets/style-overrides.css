@@ -83,6 +83,14 @@ em em em em {
   font-style: italic;
 }
 
+/* A closed <details> cannot be opened on paper. */
+@media print {
+  details::details-content {
+    content-visibility: visible;
+    block-size: auto;
+  }
+}
+
 /* github-markdown-css draws a line above the footnotes, as GitHub does; Pandoc adds another. */
 .markdown-body .footnotes > hr {
   display: none;
@@ -113,6 +121,11 @@ em em em em {
   display: table !important;
   table-layout: auto;
   width: 100% !important;
+}
+
+/* Keep a row on one page; one taller than a page still splits. */
+.markdown-body tr {
+  break-inside: avoid;
 }
 
 /* All table cells: wrap at word boundaries; only break inside a word

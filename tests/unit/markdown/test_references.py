@@ -248,6 +248,19 @@ def test_directory_normalization_keeps_distinct_footnote_bodies(
     assert "Duplicate" not in stderr
 
 
+def test_an_html_image_shows_its_src_whatever_the_screen(rendered: Render, pandoc: str) -> None:
+    source = """<picture>
+<source media="(prefers-color-scheme: light)" srcset="light.png">
+<img srcset='wide.png 2x, wider.png 3x' src="pic.png">
+</picture>
+"""
+    result = preprocess.preprocess(source, source_path="/docs/input.md")
+    assert rendered(result).images == [("/docs/pic.png", "")]
+    written = documents.markdown(pandoc, result)
+    assert "srcset" not in written
+    assert ".png 2x" not in written
+
+
 @pytest.mark.parametrize("separator", ["\f", "\v", "\x85", "\u2028"])
 def test_html_targets_are_rewritten_after_a_character_that_only_python_ends_a_line_at(
     rendered: Render, separator: str
