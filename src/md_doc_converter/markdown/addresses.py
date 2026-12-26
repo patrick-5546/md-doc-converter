@@ -7,8 +7,8 @@ import re
 from md_doc_converter.pandoc import JSONValue
 
 _ADDRESS = (
-    r"(?<![\w./:@%+-])(?:(?:https?|ftp)://[^\s<>\"'`]+"
-    r"|(?P<email>[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+))"
+    r"(?<![A-Za-z0-9])(?:https?|ftp)://[^\s<>\"'`]+"
+    r"|(?<![\w./:@%+-])(?P<email>[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)"
 )
 _BARE_ADDRESS = re.compile(_ADDRESS, re.IGNORECASE)
 # GitHub takes www. for an address only at the start of a text or after one of these.

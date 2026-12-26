@@ -34,6 +34,7 @@ def links(markdown: str) -> list[tuple[str, str]]:
     ("markdown", "address", "target"),
     [
         pytest.param("See https://a.test/x_y.", "https://a.test/x_y", None, id="web"),
+        pytest.param("Link:https://a.test", "https://a.test", None, id="after-a-colon"),
         pytest.param("(https://a.test/x_(y))", "https://a.test/x_(y)", None, id="parentheses"),
         pytest.param("**www.a.test**, or", "www.a.test", "http://www.a.test", id="www"),
         pytest.param("ask me@a.test.", "me@a.test", "mailto:me@a.test", id="e-mail"),
