@@ -302,7 +302,10 @@ def test_extra_cells_fail_before_existing_output_is_changed(tmp_path: Path) -> N
     output = source.with_suffix(".md")
     output.write_text("existing markdown", encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, "-m", "md_doc_converter", "csv-to-md", str(source)],
+        [
+            *(sys.executable, "-m", "md_doc_converter"),
+            *("csv-to-md", str(source), "--replace-generated"),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -832,7 +835,7 @@ def values_csv(
     source = folder / "values.xlsx"
     workbook.save(source)
     workbook.close()
-    excel_to_csv.excel_to_csv(str(source))
+    excel_to_csv.excel_to_csv(str(source), replace_generated=True)
     with (folder / "Values.csv").open(newline="", encoding="utf-8") as stream:
         header, *rows = csv.reader(stream)
     assert header == ["Shown"]
@@ -894,6 +897,54 @@ def test_only_the_cells_that_a_worksheet_stores_are_read(
         .endswith("| Signal | Width |\n| --- | --- |\n| ready | 1 |\n")
     )
     assert shown.call_count < 10
+
+
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+@pytest.mark.parametrize(
+    ("cells", "named"),
+    [
+        pytest.param(["XFD1000"], "XFD1000", id="one-stray"),
+        pytest.param(["B1048576", "XFD2"], "B1048576 and XFD2", id="two-strays"),
+    ],
+)
+def test_a_worksheet_whose_text_is_far_apart_is_refused(
+    tmp_path: Path, command: str, cells: list[str], named: str
+) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Far"
+    for cell in ("A1", *cells):
+        sheet[cell] = "x"
+    source = tmp_path / "far.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    with pytest.raises(SystemExit) as stopped:
+        main([command, str(source)])
+
+    assert stopped.value.code == (
+        f"{command}: error: the text of worksheet 'Far' is too far apart, with more than "
+        f"5,000,000 empty cells between; clear its farthest cells, {named}, if they are strays"
+    )
+    assert list(tmp_path.iterdir()) == [source]
+
+
+def test_only_the_empty_cells_of_a_worksheet_are_limited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(excel_to_csv, "_MAX_EMPTY_CELLS", 2)
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Full"
+    for row in (["a", "b", "c"], ["d", None, "f"], ["g", "h", None]):
+        sheet.append(row)
+    source = tmp_path / "full.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-csv", str(source)]) == 0
 
 
 def test_a_worksheet_of_many_rows_is_read_in_seconds(tmp_path: Path) -> None:
@@ -1205,6 +1256,139 @@ def test_a_workbook_with_an_encrypted_part_is_reported(tmp_path: Path, command: 
     assert not (tmp_path / "out").exists()
 
 
+def save_sheets(path: Path, *names: str) -> Path:
+    """Save a workbook with a worksheet of one cell for each of *names*."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook = openpyxl.Workbook()
+    workbook.remove(workbook.worksheets[0])
+    for name in names:
+        workbook.create_sheet(name).append([f"{name} in {path.stem}"])
+    workbook.save(path)
+    workbook.close()
+    return path
+
+
+@pytest.mark.parametrize(
+    ("command", "suffix"), [("excel-to-md", ".md"), ("excel-to-csv", ".csv")], ids=["md", "csv"]
+)
+def test_the_workbooks_of_a_folder_are_converted_beside_themselves_or_in_the_output_folder(
+    tmp_path: Path, command: str, suffix: str
+) -> None:
+    source = tmp_path / "data"
+    save_sheets(source / "pins.xlsx", "Pins")
+    save_sheets(source / "sub" / "rails.XLSX", "Pins", "Rails")
+    save_sheets(source / "macros.xlsm", "Macros")
+    # Not workbooks to convert: a lock file, a hidden file, a template, and other files.
+    (source / "~$pins.xlsx").write_bytes(b"\x05owner")
+    save_sheets(source / ".cache" / "old.xlsx", "Old")
+    save_sheets(source / "blank.xltx", "Blank")
+    (source / "notes.txt").write_text("notes", encoding="utf-8")
+    expected = [f"Macros{suffix}", f"Pins{suffix}", f"sub/Pins{suffix}", f"sub/Rails{suffix}"]
+
+    output = tmp_path / "out"
+    assert main([command, str(source), "-o", str(output)]) == 0
+    assert main([command, str(source)]) == 0
+
+    for folder in (output, source):
+        written = sorted(folder.rglob(f"*{suffix}"))
+        assert [path.relative_to(folder).as_posix() for path in written] == expected
+    assert "Pins in rails" in (output / "sub" / f"Pins{suffix}").read_text(encoding="utf-8")
+
+
+def test_the_workbooks_that_git_ignores_are_skipped_in_a_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("*.xlsx\n", encoding="utf-8")
+    save_sheets(tmp_path / "ignored.xlsx", "Ignored")
+
+    assert main(["excel-to-md", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == (
+        "No Excel workbooks found once Git-ignored files are skipped; "
+        "--no-respect-gitignore includes them.\n"
+    )
+    assert main(["excel-to-md", str(tmp_path), "--no-respect-gitignore"]) == 0
+    assert (tmp_path / "Ignored.md").is_file()
+
+
+def test_messages_name_the_workbook_of_a_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(excel_to_csv, "_MAX_EMPTY_CELLS", 2)
+    save_workbook(tmp_path / "a.xlsx")
+    (tmp_path / "b.xlsx").write_bytes(b"PK not a zip")
+    for name, cell, number_format in (("c", "C3", "General"), ("d", "A2", "# ?/?")):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.worksheets[0]
+        sheet["A1"], sheet[cell] = "Name", 1.5
+        sheet[cell].number_format = number_format
+        workbook.save(tmp_path / f"{name}.xlsx")
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["excel-to-md", str(tmp_path)])
+
+    assert stopped.value.code == 1
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == [
+        "Clocks-&-Resets.md",
+        "Pin-Assignments.md",
+        "Sheet.md",
+    ]
+    printed = capsys.readouterr()
+    assert f"Skipped (empty): {tmp_path / 'a.xlsx'}: Empty\n" in printed.out
+    damaged, far, unread = printed.err.splitlines()
+    assert damaged.startswith(f"excel-to-md: error: not an Excel workbook: {tmp_path / 'b.xlsx'} (")
+    assert far.startswith(f"excel-to-md: error: {tmp_path / 'c.xlsx'}: the text of worksheet ")
+    assert unread.startswith(
+        f"excel-to-md: warning: {tmp_path / 'd.xlsx'}: 'Sheet'!A2: unsupported number format "
+    )
+
+
+def test_a_folder_whose_workbooks_would_write_one_file_is_refused(tmp_path: Path) -> None:
+    first = save_sheets(tmp_path / "a.xlsx", "Pins", "Rails")
+    # Files whose names differ only in case are one file on Windows and macOS.
+    second = save_sheets(tmp_path / "b.xlsm", "rails")
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["excel-to-md", str(tmp_path), "--replace-generated"])
+
+    assert stopped.value.code == (
+        f"excel-to-md: error: {first} and {second} would both write {tmp_path / 'rails.md'}; "
+        "convert each on its own, with its own -o"
+    )
+    assert not list(tmp_path.glob("*.md"))
+
+
+def test_no_workbook_of_a_folder_is_written_when_one_file_exists(tmp_path: Path) -> None:
+    save_sheets(tmp_path / "a.xlsx", "Pins")
+    save_sheets(tmp_path / "sub" / "b.xlsx", "Rails")
+    existing = tmp_path / "sub" / "Rails.md"
+    existing.write_text("by hand", encoding="utf-8")
+
+    with pytest.raises(SystemExit, match=re.escape(f"output already exists: {existing}; use ")):
+        main(["excel-to-md", str(tmp_path)])
+    assert list(tmp_path.rglob("*.md")) == [existing]
+
+    assert main(["excel-to-md", str(tmp_path), "--replace-generated"]) == 0
+    assert existing.read_text(encoding="utf-8").startswith("# Rails\n")
+    assert (tmp_path / "Pins.md").is_file()
+
+
+def test_the_other_worksheets_of_a_folder_are_written_after_one_cannot_be(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    save_sheets(tmp_path / "a.xlsx", "Pins")
+    save_sheets(tmp_path / "b.xlsx", "Rails")
+    (tmp_path / "Pins.md").mkdir()
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["excel-to-md", str(tmp_path), "--replace-generated"])
+
+    assert stopped.value.code == 1
+    printed = capsys.readouterr()
+    assert printed.out == f"Written: {tmp_path / 'Rails.md'}\n"
+    assert printed.err.startswith(f"excel-to-md: error: {tmp_path / 'a.xlsx'}: ")
+
+
 def test_csv_to_md_converts_the_csv_files_that_git_does_not_ignore(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1353,7 +1537,9 @@ if sys.platform == "linux":
         )
 
         with pytest.raises(
-            SystemExit, match=f"^csv-to-md: error: {first} and {second} would both become {page}$"
+            SystemExit,
+            match=f"^csv-to-md: error: {first} and {second} would both write {page}; "
+            "convert each on its own, with its own -o$",
         ):
             main(["csv-to-md", str(tmp_path)])
 
@@ -1471,6 +1657,80 @@ def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
         f"csv-to-md: error: {tmp_path / 'b'}",
         f"csv-to-md: error: {tmp_path / 'c'}",
     ]
+
+
+def test_csv_to_md_converts_the_other_files_of_a_folder_after_a_page_cannot_be_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / f"{name}.csv").write_text("Name\nvalue\n", encoding="utf-8")
+    # Like a page that another program holds on Windows, it cannot be opened for writing.
+    (tmp_path / "b.md").mkdir()
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["csv-to-md", str(tmp_path), "--replace-generated"])
+
+    assert stopped.value.code == 1
+    printed = capsys.readouterr()
+    assert printed.out == f"Written: {tmp_path / 'a.md'}\nWritten: {tmp_path / 'c.md'}\n"
+    assert re.fullmatch(r"csv-to-md: error: \[Errno \d+\] .*b\.md'\n", printed.err)
+
+
+@pytest.mark.parametrize(
+    ("command", "suffix"),
+    [
+        pytest.param(["excel-to-md"], ".md", id="excel-to-md"),
+        pytest.param(["excel-to-md", "--dry-run"], ".md", id="excel-to-md-dry-run"),
+        pytest.param(["excel-to-csv"], ".csv", id="excel-to-csv"),
+        pytest.param(["csv-to-md"], ".md", id="csv-to-md"),
+        pytest.param(["csv-to-md", "--dry-run"], ".md", id="csv-to-md-dry-run"),
+    ],
+)
+def test_existing_files_are_replaced_only_on_request(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: list[str], suffix: str
+) -> None:
+    """None of the files is written when one of them exists."""
+    source = tmp_path / "in"
+    source.mkdir()
+    names = ["First", "Second", "Third"]
+    if command[0] == "csv-to-md":
+        for name in names:
+            (source / f"{name}.csv").write_text("Name\nvalue\n", encoding="utf-8")
+    else:
+        workbook = openpyxl.Workbook()
+        workbook.remove(workbook.worksheets[0])
+        for name in names:
+            workbook.create_sheet(name).append(["Name"])
+        source /= "book.xlsx"
+        workbook.save(source)
+    output = tmp_path / "out"
+    output.mkdir()
+    first, second, third = (output / f"{name}{suffix}" for name in names)
+    second.write_text("by hand", encoding="utf-8")
+    arguments = [*command, str(source), "-o", str(output)]
+
+    with pytest.raises(SystemExit) as stopped:
+        main(arguments)
+    assert stopped.value.code == (
+        f"{command[0]}: error: output already exists: {second}; "
+        "use --replace-generated to replace it"
+    )
+    assert capsys.readouterr().out == ""
+    assert list(output.iterdir()) == [second]
+
+    third.write_text("by hand", encoding="utf-8")
+    with pytest.raises(SystemExit) as stopped:
+        main(arguments)
+    assert stopped.value.code == (
+        f"{command[0]}: error: 2 outputs already exist; use --replace-generated to replace them:"
+        f"\n  {second}\n  {third}"
+    )
+
+    assert main([*arguments, "--replace-generated"]) == 0
+    listed = capsys.readouterr().out.splitlines()
+    assert [line.partition(": ")[2] for line in listed] == [str(first), str(second), str(third)]
+    replaced = second.read_text(encoding="utf-8") != "by hand"
+    assert replaced == ("--dry-run" not in command)
 
 
 def test_an_unknown_delimiter_name_is_refused(capsys: pytest.CaptureFixture[str]) -> None:

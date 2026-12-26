@@ -150,7 +150,7 @@ def test_bare_addresses_in_prose_become_autolinks_and_nothing_else_changes() -> 
     )
     assert linked == [5]
     assert "# About <https://a.example>\n" in result
-    assert "Mail <me@b.example>, see <https://c.example/x_(y)>. or <d@e.example>." in result
+    assert "Mail <me@b.example>, see <https://c.example/x_(y)>. or \\<<d@e.example>\\>." in result
     # Text between inline HTML tags is still Markdown prose.
     assert "<span><https://raw.example></span>" in result
     for unchanged in (

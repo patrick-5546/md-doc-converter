@@ -118,8 +118,13 @@ heading, is text. A page is also prepared, so that:
 - HTML comments are left out of the HTML, as GitHub and Azure DevOps leave them
   out of their pages.
 
-Unlike GitHub, bit-field notation that would define a link reference, such as
-`[1:0]: Mode` at the start of a line, renders as text.
+Known differences from GitHub:
+
+- `#123`, `@name` and commit hashes are not links, since they lead somewhere
+  only in a repository.
+- Maps and 3D models, in `geojson`, `topojson` and `stl` code blocks, stay code.
+- Bit-field notation that would define a link reference, such as `[1:0]: Mode`
+  at the start of a line, stays text.
 
 ## Images and documents from elsewhere
 
