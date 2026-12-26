@@ -1,7 +1,6 @@
 """Convert CSV files to Markdown pages, as docs/excel-and-csv.md describes.
 
-gitignore.py decides which Git-ignored entries a folder input skips, and markdown/tables.py
-writes each page.
+folders.py finds the files of a folder input, and markdown/tables.py writes each page.
 """
 
 import argparse
@@ -13,7 +12,7 @@ from pathlib import Path
 
 from md_doc_converter import gitignore
 from md_doc_converter.console import Console, activated, active
-from md_doc_converter.converters import outputs
+from md_doc_converter.converters import folders, outputs
 from md_doc_converter.markdown.tables import table_page, trim_empty_edges
 
 # The delimiters that detection chooses from, by name; on a tie the first wins.
@@ -71,24 +70,6 @@ def csv_to_md(csv_path: Path, delimiter: str | None = None) -> str:
         raise ValueError(f"{csv_path}: {error}") from error
 
 
-def find_csv_files(folder: Path, skip_ignored: bool) -> tuple[list[Path], bool]:
-    """The CSV files in *folder* and its subfolders, sorted, and whether skipping what Git
-    ignores, with *skip_ignored*, left out a CSV file or a folder. Links to folders are not
-    followed."""
-    found: list[Path] = []
-    left_out = False
-    for directory, folders, files in folder.walk():
-        folders[:] = [name for name in folders if not name.startswith(".")]
-        names = [
-            name for name in files if not name.startswith(".") and name.lower().endswith(".csv")
-        ]
-        ignored = gitignore.git_ignored([*folders, *names], directory) if skip_ignored else set()
-        left_out = left_out or bool(ignored)
-        folders[:] = [name for name in folders if name not in ignored]
-        found.extend(directory / name for name in names if name not in ignored)
-    return sorted(found), left_out
-
-
 def convert(
     input_path: str,
     output_dir: str | None = None,
@@ -104,21 +85,17 @@ def convert(
     left_out = False
     if src.is_dir():
         skip_ignored = gitignore.skips_ignored(respect_gitignore, src)
-        csv_files, left_out = find_csv_files(src, skip_ignored)
+        csv_files, left_out = folders.find(src, (".csv",), skip_ignored)
     else:
         csv_files = [src]
 
     if not csv_files:
-        hint = " once Git-ignored files are skipped; --no-respect-gitignore includes them"
-        print(f"No CSV files found{hint if left_out else ''}.")
+        print(folders.none_found("CSV files", left_out))
         return
 
     pages: list[tuple[Path, Path]] = []
-    sources: dict[Path, Path] = {}
     for csv_path in csv_files:
-        out = Path(output_dir) if output_dir else csv_path.parent
-        if output_dir and src.is_dir():
-            out /= csv_path.parent.relative_to(src)
+        out = folders.output_folder(csv_path, src, Path(output_dir) if output_dir else None)
         md_path = out / f"{csv_path.stem}.md"
         # Such as a Markdown file given by mistake. Resolved, the paths match through folders
         # that writing would make; samefile matches another name for the input, such as one in
@@ -127,11 +104,8 @@ def convert(
             md_path.exists() and md_path.samefile(csv_path)
         ):
             raise ValueError(f"{csv_path}: its page would replace it")
-        # Such as a.csv and a.CSV, where the file system tells case apart.
-        other = sources.setdefault(md_path.resolve(), csv_path)
-        if other != csv_path:
-            raise ValueError(f"{other} and {csv_path} would both become {md_path}")
         pages.append((csv_path, md_path))
+    outputs.refuse_shared(pages)
     if not replace_generated:
         outputs.refuse_existing(md_path for _csv_path, md_path in pages)
 

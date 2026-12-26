@@ -15,6 +15,7 @@ src/md_doc_converter/
                             # file paths as the URL paths of targets
   converters/
     excel.py, csv.py
+    folders.py, outputs.py  # the files of a folder input, checks of the files to write
     packages.py             # checks on the ZIP packages that Word and Excel files are
     docx/                   # responsibility-based Word conversion stages
   rendering/                # HTML/PDF orchestration, page text CSS, PDF printer
