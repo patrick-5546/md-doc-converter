@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import itertools
 import os
 import re
 import urllib.parse
@@ -486,6 +487,45 @@ def report_azure_devops_links(
             kind=_ONLY_ON_GITHUB if target == "github" else _NOWHERE_ON_AZURE_DEVOPS,
             section="markdown",
         )
+
+
+# A footnote's reference, or math, which holds none.
+_NOTE_REFERENCE = re.compile(
+    r"(?<!\\)(?:(?P<dollars>\$\$?)(?:\\.|[^\\$])+(?P=dollars)|\[\^(?P<number>\d+)\])", re.DOTALL
+)
+_NOTE_DEFINITION = re.compile(r"\[\^(\d+)\]:[ \t]*")
+# What a line can start with that is Markdown only at the start of the line.
+_BLOCK_START = re.compile(r"(?:[-*+]|\d+[.)]|#+)(?:[ \t]|$)|[|>]|```|~~~|\$\$|<(?:table|div|pre)\b")
+
+
+def notes_for_azure_devops(markdown: str) -> str:
+    """Write the footnotes of *markdown*, which Azure DevOps Wiki shows as their source, as
+    superscript numbers, and their text, each after its number, below a line at the end."""
+
+    def number(match: re.Match[str]) -> str:
+        return match[0] if match["number"] is None else f"<sup>{match['number']}</sup>"
+
+    superscripts = partial(_NOTE_REFERENCE.sub, number)
+    lines = split_lines(markdown)
+    # The notes are defined last, and the rest of each one's text is indented.
+    starts: list[int] = []
+    for index in reversed(range(len(lines))):
+        if _NOTE_DEFINITION.match(lines[index]):
+            starts.insert(0, index)
+        elif lines[index] and not lines[index].startswith("    "):
+            break
+    if not starts:
+        return markdown
+    notes: list[str] = []
+    for start, end in itertools.pairwise([*starts, len(lines)]):
+        definition = _NOTE_DEFINITION.match(lines[start])
+        assert definition is not None
+        first = lines[start][definition.end() :]
+        separator = "\n\n" if _BLOCK_START.match(first) else " "
+        rest = [line.removeprefix("    ") for line in lines[start + 1 : end]]
+        notes.append(f"<sup>{definition[1]}</sup>{separator}" + "\n".join([first, *rest]).rstrip())
+    text = "\n".join([*lines[: starts[0]], "---", "", "\n\n".join(notes), ""])
+    return transform_outside_code(text, superscripts, transform_html=superscripts)
 
 
 # A link to a heading, in Markdown and in an HTML table, up to the end of its ID.

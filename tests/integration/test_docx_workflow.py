@@ -1677,6 +1677,26 @@ def test_a_document_for_azure_devops_wiki_has_its_links_and_equations(
     assert not any("Azure DevOps" in finding for finding in report.findings)
 
 
+def test_a_document_for_azure_devops_wiki_has_its_footnotes_as_text(source: Path) -> None:
+    write_docx(
+        source,
+        [
+            _noted(bookmark("_New", "News", "Heading1"), 1),
+            _noted(hyperlink("See", anchor="_New"), 2),
+        ],
+        extras=_footnotes("First note", "Second note"),
+    )
+    report = _diagnostics.TransformReport()
+    _pipeline.convert_docx(source, target="azure-devops", report=report)
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == (
+        "# News<sup>1</sup>\n\n"
+        "[See](#news%3Csup%3E1%3C%2Fsup%3E)<sup>2</sup>\n\n"
+        "---\n\n"
+        "<sup>1</sup> First note\n\n"
+        "<sup>2</sup> Second note\n"
+    )
+
+
 def test_markdown_caption_does_not_change_word_section_mapping(
     convert: Converter, pandoc: str
 ) -> None:

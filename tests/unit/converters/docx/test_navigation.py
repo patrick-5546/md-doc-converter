@@ -98,6 +98,33 @@ def test_links_to_headings_are_written_with_the_ids_of_azure_devops_wiki(pandoc:
     )
 
 
+def test_footnotes_are_superscripts_and_text_on_azure_devops_wiki() -> None:
+    markdown = (
+        "# Title[^1]\n\n"
+        "Text[^2] and[^1] `[^1]` \\[^1\\] $x[^2]$.\n\n"
+        "<table><tr><td>Cell[^12]</td></tr></table>\n\n"
+        "[^1]: First.\n\n"
+        "    More, see[^2].\n\n"
+        "[^2]: - Item\n    - Item\n\n"
+        "[^12]: ```text\n    [^1]: code\n    ```\n"
+    )
+    assert _navigation.notes_for_azure_devops(markdown) == (
+        "# Title<sup>1</sup>\n\n"
+        "Text<sup>2</sup> and<sup>1</sup> `[^1]` \\[^1\\] $x[^2]$.\n\n"
+        "<table><tr><td>Cell<sup>12</sup></td></tr></table>\n\n"
+        "---\n\n"
+        "<sup>1</sup> First.\n\n"
+        "More, see<sup>2</sup>.\n\n"
+        "<sup>2</sup>\n\n- Item\n- Item\n\n"
+        "<sup>12</sup>\n\n```text\n[^1]: code\n```\n"
+    )
+
+
+def test_a_page_without_footnotes_stays_as_it_is_for_azure_devops_wiki() -> None:
+    markdown = "Typed \\[^1\\]\n\n```text\n[^1]: code\n```\n"
+    assert _navigation.notes_for_azure_devops(markdown) == markdown
+
+
 def test_a_link_that_cannot_work_on_azure_devops_wiki_stays_and_is_reported(pandoc: str) -> None:
     markdown = "# To do?\n\n# To do?\n\n[First](#to-do) [Second](#to-do-1)\n"
     page = _reference.pandoc_html(markdown, pandoc)

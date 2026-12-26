@@ -181,7 +181,9 @@ def _convert_in_work(
                 report.skipped("checks", reason, detail)
             _navigation.report_azure_devops_links(markdown, page, report, target=target)
             if target == "azure-devops":
-                # Last, since the checks, md-to-html and md-to-pdf follow GitHub's IDs.
+                # Last, since the checks, md-to-html and md-to-pdf follow GitHub. The notes come
+                # first, since the wiki's IDs keep the markup in a heading.
+                markdown = _navigation.notes_for_azure_devops(markdown)
                 markdown = _navigation.link_for_azure_devops(markdown, page)
             report.complete("checks")
         stats.update(
