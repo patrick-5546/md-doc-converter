@@ -90,6 +90,12 @@ def test_image_parent_symlink_cannot_escape_containment(
         _publication.validate_paths(source, None, replace_generated=True)
 
 
+def test_a_missing_input_is_reported(tmp_path: Path) -> None:
+    # Such as a folder's name with a typing mistake, which has no .docx.
+    with pytest.raises(_models.ConversionError, match=r"^not found: .*dcos$"):
+        _publication.validate_paths(tmp_path / "dcos", None)
+
+
 def test_output_must_be_markdown(source: Path, tmp_path: Path) -> None:
     with pytest.raises(_models.ConversionError, match=r"filename ending in \.md"):
         _publication.validate_paths(source, tmp_path / "output.txt")

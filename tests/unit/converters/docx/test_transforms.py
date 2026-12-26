@@ -337,13 +337,38 @@ def test_a_line_break_at_either_end_of_a_links_text_goes_outside_it(pandoc: str)
     }
 
 
+def test_equations_that_azure_devops_wiki_cannot_draw_are_reported() -> None:
+    def equation(tex: str) -> _tree.Element:
+        return _tree.element("Math", [_tree.element("InlineMath"), tex])
+
+    drawn = [r"\frac{a}{b}", r"\nu + \notin", r"\begin{matrix} a & b \\ c & d \end{matrix}"]
+    refused = [r"\overset{a}{b} \overset{c}{d} \widehat{xy}", "5\n°"]
+    blocks: list[JSONValue] = [_tree.element("Para", [equation(tex) for tex in [*drawn, *refused]])]
+    report = TransformReport()
+    _transforms.report_azure_devops_equations(blocks, report)
+    shows = "shows as its source on Azure DevOps Wiki, which cannot draw"
+    assert report.findings == [
+        f"Equation {refused[0]!r} {shows} \\overset, \\widehat",
+        f"Equation '5 °' {shows} °",
+    ]
+
+
 def test_adjacent_code_spans_are_one(pandoc: str) -> None:
     blocks, api = read("<p><code>a(</code><code>b)</code> and <code>c</code></p>", pandoc)
     _transforms.merge_code(blocks)
     assert gfm(blocks, api, pandoc) == "`a(b)` and `c`\n"
 
 
-def test_marked_phonetic_guides_are_html_ruby_and_parentheses_in_code(pandoc: str) -> None:
+@pytest.mark.parametrize(
+    ("html", "written"),
+    [
+        pytest.param(True, "<ruby>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby>", id="html"),
+        pytest.param(False, "字(じ)", id="text"),
+    ],
+)
+def test_marked_phonetic_guides_are_html_ruby_or_text_and_text_in_code(
+    html: bool, written: str, pandoc: str
+) -> None:
     _blocks, api = read("", pandoc)
     marker = "RUBY1"
     guide = f"{marker}B字{marker}Gじ{marker}E"
@@ -354,10 +379,8 @@ def test_marked_phonetic_guides_are_html_ruby_and_parentheses_in_code(pandoc: st
         ),
         _tree.element("CodeBlock", [_tree.attributes(), f"x = {guide}"]),
     ]
-    _transforms.write_ruby(blocks, marker)
-    assert gfm(blocks, api, pandoc) == (
-        "Read <ruby>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby>.\n\n    x = 字(じ)\n"
-    )
+    _transforms.write_ruby(blocks, marker, html=html)
+    assert gfm(blocks, api, pandoc) == f"Read {written}.\n\n    x = 字(じ)\n"
 
 
 def test_code_blocks_are_fenced_text_with_straight_quotes(pandoc: str) -> None:

@@ -8,9 +8,9 @@ and PDF.
   footnotes, equations and heading levels as Markdown can show them.
 - **Excel and CSV to Markdown:** a table page per worksheet or CSV file, with
   cell contents kept literal.
-- **Markdown to HTML and PDF:** one file or a whole folder, with Mermaid
-  diagrams, KaTeX math, GitHub-style tables, alerts and code, heading bookmarks,
-  page numbers and optional header and footer text. The HTML is self-contained.
+- **Markdown to HTML and PDF:** one file or a whole folder, as GitHub shows it,
+  with Mermaid diagrams and math. The HTML is self-contained, and a PDF has
+  bookmarks, page numbers and an optional header and footer.
 
 Everything runs on your computer, and nothing is uploaded.
 
@@ -19,7 +19,7 @@ Everything runs on your computer, and nothing is uploaded.
 - Linux x86_64, macOS arm64 (Apple silicon) or Windows x86_64.
 - Python 3.15. uv installs it if needed; on a host that cannot reach GitHub,
   where uv downloads Python from, install Python 3.15 another way.
-- [Node.js](https://nodejs.org/) 22.13 or newer, with npm, for rendering.
+- [Node.js](https://nodejs.org/) 22.21 or newer, with npm, for rendering.
 - Optional: LibreOffice 7.4 or newer (`libreoffice` or `soffice`, or where its
   installer puts it on macOS and Windows) and Poppler (`pdftocairo`, `pdfinfo`
   and `pdftotext`) to convert EMF and WMF drawings and some SVG images in Word
@@ -81,11 +81,12 @@ Node.js, and `doctor --no-render` checks only what conversion needs.
 
 ```sh
 md-doc-converter docx-to-md docs/spec.docx      # docs/spec.md and docs/.images/spec/
+md-doc-converter docx-to-md docs                # the same for every Word document in docs/
 md-doc-converter md-to-html docs/spec.md        # docs/spec.html
 md-doc-converter md-to-pdf docs/spec.md --header "Design review"   # docs/spec.pdf
 md-doc-converter md-to-pdf docs                 # docs/docs.pdf, from every page in docs/
 md-doc-converter excel-to-md data/pins.xlsx     # one Markdown page per worksheet, beside it
-md-doc-converter csv-to-md data                 # one Markdown page beside each CSV
+md-doc-converter csv-to-md data                 # one Markdown page beside each CSV in data/
 ```
 
 Every command writes next to its input unless `-o` selects another location,
@@ -166,8 +167,9 @@ toolchain, delete its directory; to remove the command, run
 `uv tool uninstall md-doc-converter`.
 
 npm uses your npm configuration, including proxies and registry mirrors; see
-[Package mirrors](#package-mirrors). On a host that cannot reach GitHub,
-download the archive for your platform, `pandoc-3.15-linux-amd64.tar.gz`,
+[Package mirrors](#package-mirrors). The browser comes from Google,
+through the proxy in `HTTPS_PROXY` if it is set. On a host that cannot reach
+GitHub, download the archive for your platform, `pandoc-3.15-linux-amd64.tar.gz`,
 `pandoc-3.15-arm64-macOS.zip` or `pandoc-3.15-windows-x86_64.zip`, from the
 [Pandoc 3.15 release](https://github.com/jgm/pandoc/releases/tag/3.15)
 another way into a folder and pass that folder to `setup`, which still verifies

@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # Without the macOS jobs; docs/development.md says why.
   pull_request:
+  # With the macOS jobs, for a branch that needs them.
+  workflow_dispatch:
   # The release workflow runs these checks on the tagged commit, and publishes the build job's
   # files.
   workflow_call:
@@ -12,8 +15,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to a pull request supersedes its run in progress; runs on main all finish.
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push to a pull request supersedes its run in progress. Each other run has a group of
+  # its own: in a shared one, GitHub cancels the waiting run when another starts to wait.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -28,14 +32,10 @@ jobs:
       # Each job's name gives its system's family, which stays the same when the runner changes;
       # a job's name cannot read runner.os.
       matrix:
-        include:
-          - os: Linux
-            runner: ubuntu-26.04
-          - os: macOS
-            runner: macos-26
-          - os: Windows
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        os: [Linux, macOS, Windows]
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macOS' }}
+    runs-on: ${{ fromJSON('{"Linux":"ubuntu-26.04","macOS":"macos-26","Windows":"windows-2025"}')[matrix.os] }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,7 +117,8 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          # The oldest that setup accepts; the other systems' jobs use a newer one.
+          node-version: 22.21.0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Cache the toolchain
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -132,6 +133,7 @@ jobs:
 
   render-macos:
     name: Rendering tests (macOS)
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -157,7 +159,7 @@ jobs:
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: lts/*
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Cache the toolchain
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -184,7 +186,7 @@ jobs:
         run: choco install --yes --no-progress make libreoffice-fresh poppler
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: lts/*
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Cache the toolchain
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -244,14 +246,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: Linux
-            runner: ubuntu-26.04
-          - os: macOS
-            runner: macos-26
-          - os: Windows
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        os: [Linux, macOS, Windows]
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macOS' }}
+    runs-on: ${{ fromJSON('{"Linux":"ubuntu-26.04","macOS":"macos-26","Windows":"windows-2025"}')[matrix.os] }}
     timeout-minutes: 10
     defaults:
       run:

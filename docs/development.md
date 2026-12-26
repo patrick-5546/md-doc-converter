@@ -8,12 +8,15 @@ src/md_doc_converter/
   console.py                # what commands print: warnings by kind, errors, status
   resources.py, pandoc.py   # packaged file paths, version, typed Pandoc parsing
   executables.py            # the programs that it runs, found on PATH and never elsewhere
+  gitignore.py              # which entries of a folder input Git ignores
   media_types.py            # media types of the images and fonts that rendering embeds
   download.py               # downloads of images and stylesheet files, with limits
   markdown/                 # preprocessing, headings, code regions, literal cells,
                             # file paths as the URL paths of targets
   converters/
     excel.py, csv.py
+    folders.py, outputs.py  # the files of a folder input, checks of the files to write
+    packages.py             # checks on the ZIP packages that Word and Excel files are
     docx/                   # responsibility-based Word conversion stages
   rendering/                # HTML/PDF orchestration, page text CSS, PDF printer
   toolchain/                # setup, doctor, toolchain locations and environment
@@ -31,9 +34,10 @@ tests/
 reads the Word package, `prepare.py` writes the copy that Pandoc reads,
 `tree.py` reads it into Pandoc's document tree and writes GFM, `transforms.py`,
 `bookmarks.py`, `tables.py` and `media.py` rewrite the tree and publish the
-images, `navigation.py` settles heading IDs and links, `validation.py`
-checks the result, and `publication.py` and `diagnostics.py` write the outputs
-and the report. `rendering/pipeline.py` renders: `markdown/preprocess.py`
+images, `normalization.py` repairs the Markdown, `navigation.py` settles heading
+IDs and links, `validation.py` checks the result, and `publication.py` and
+`diagnostics.py` write the outputs and the report. The other modules there are
+the command line and what the stages share. `rendering/pipeline.py` renders: `markdown/preprocess.py`
 prepares the Markdown, Pandoc writes the HTML with `assets/pandoc-defaults.yaml`
 and its filters, and `rendering/print-pdf.mjs` prints a PDF. The docstrings
 tell how each part works.
@@ -85,9 +89,9 @@ tell how each part works.
   one. A release's notes list the pull requests by title; label each for what
   it changes for users, as [Releasing](#releasing) describes. A ruleset on
   `main` refuses direct pushes, force pushes and deleting the branch, and
-  requires every CI check but macOS's to pass and every conversation to be
-  resolved before merging; a repository admin may merge a pull request whose
-  checks have not passed.
+  requires every CI check to pass and every conversation to be resolved before
+  merging; a repository admin may merge a pull request whose checks have not
+  passed.
 
 ## Documentation
 
@@ -121,7 +125,7 @@ tell how each part works.
 
 Development needs Linux x86_64, macOS arm64 or Windows x86_64,
 [uv](https://docs.astral.sh/uv/), GNU make 4 or newer and Git, plus Node.js
-22.13 or newer for the render suite, and LibreOffice 7.4 or newer and Poppler
+22.21 or newer for the render suite, and LibreOffice 7.4 or newer and Poppler
 for its drawing tests. uv installs Python (version from `.python-version`) and
 the locked dependencies in `uv.lock`. The `Makefile` runs each task through uv
 and sets `MD_DOC_CONVERTER_HOME` to `.toolchain/` in the checkout unless it is
@@ -225,10 +229,11 @@ fixtures are synthetic documents built by `tests/support`. Independent cases are
 pytest-randomly runs the tests in a random order, printed as `--randomly-seed`
 in the header, so no test depends on another; `--randomly-seed=N` repeats an
 order, and `-p no:randomly` turns it off. Properties of the escaping that keeps
-text literal, such as table cells, CSV rows, link titles and page header text,
-are [Hypothesis](https://hypothesis.readthedocs.io/) tests, which read the
-generated text back through Pandoc's GFM reader. They run 50 examples each;
-`HYPOTHESIS_PROFILE=thorough` runs 1,000. The Word conversions that
+text literal, such as table cells, CSV rows, link titles, page header text and
+the text of Word documents, are [Hypothesis](https://hypothesis.readthedocs.io/)
+tests, which read the generated text back through Pandoc's GFM reader. They run
+50 examples each, or 5 where each converts a Word document;
+`HYPOTHESIS_PROFILE=thorough` runs 20 times as many. The Word conversions that
 `tests/integration/test_docx_workflow.py` runs in-process also check their
 Markdown with rumdl, against the rules in `tests/support/converted.rumdl.toml`.
 
@@ -254,7 +259,8 @@ update by hand:
 - **npm packages:** edit `src/md_doc_converter/toolchain/package.json`, then run
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
-  which `setup` and `doctor` check. The manifest lists Mermaid, so that
+  which `setup` and `doctor` check, and the version in CI's `render-linux` job.
+  The manifest lists Mermaid, so that
   Dependabot updates it: Dependabot updates only the manifest's own npm
   packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
   leaves the major updates of Mermaid and its tidy-tree layout to a mermaid-cli
@@ -318,19 +324,22 @@ report, remove only the test and the link, and keep the workaround.
 
 `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests, and
 for each release on the tagged commit (see [Releasing](#releasing)); a
-newer push to a pull request cancels its run in progress. Actions are pinned by
-commit SHA, checkouts keep no credentials, and each job has a time limit. The
-jobs:
+newer push to a pull request cancels its run in progress. The macOS jobs don't
+run on pull requests: a macOS runner can take long to start, and they rarely
+fail where Linux and Windows pass. To run them for a branch, such as one that
+changes how programs are found on macOS, start the workflow from the Actions tab
+or with `gh workflow run ci.yml --ref BRANCH`. Actions are pinned by commit SHA,
+checkouts keep no credentials, and each job has a time limit. The jobs:
 
 - `lint-and-core`: on Linux, macOS and Windows, lint, then the core suite, with
   the pinned Pandoc cached, GNU make from Homebrew on macOS and make from
   Chocolatey on Windows;
-- `render-linux`: on Linux, installs Node.js, LibreOffice and Poppler, runs
-  `setup` (cached) and the render suite;
-- `render-macos`: the same on macOS, with GNU make, LibreOffice and Poppler from
-  Homebrew;
-- `render-windows`: the same on Windows, with make, LibreOffice and Poppler from
-  Chocolatey;
+- `render-linux`: on Linux, installs the oldest Node.js that `setup` accepts,
+  LibreOffice and Poppler, runs `setup` (cached) and the render suite;
+- `render-macos`: the same on macOS, with a newer Node.js, and GNU make,
+  LibreOffice and Poppler from Homebrew;
+- `render-windows`: the same on Windows, with a newer Node.js, and make,
+  LibreOffice and Poppler from Chocolatey;
 - `build`: on Linux, builds the wheel and sdist, checks their contents and
   keeps them as the run's `dist` artifact, which a release publishes; the wheel
   is the same on every system;
@@ -343,9 +352,7 @@ job runs its checks with bash on all of them.
 
 The ruleset on `main` requires each Linux and Windows job's check by its name,
 such as "Lint and core tests (Linux)", so renaming, adding or removing a job
-also changes the ruleset's required checks, in the repository's settings. The
-macOS jobs are not required, since one can wait a long time for a runner, or
-be cancelled without one.
+also changes the ruleset's required checks, in the repository's settings.
 
 `.github/workflows/links.yml` runs `make links` weekly and on demand, since
 links to other sites can break without any change here. It also runs on pull

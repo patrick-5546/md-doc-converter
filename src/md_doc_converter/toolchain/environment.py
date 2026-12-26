@@ -24,8 +24,8 @@ HOME_VARIABLE = "MD_DOC_CONVERTER_HOME"
 MANIFEST_DIR = Path(__file__).resolve().parent
 MANIFESTS = ("package.json", "package-lock.json")
 STAMP_NAME = ".md-doc-converter-stamp"
-# mermaid-cli 12 needs Node.js 22.13.
-NODE_MINIMUM = (22, 13, 0)
+# Node.js 22.21 is the first 22 that can download the browser through a proxy.
+NODE_MINIMUM = (22, 21, 0)
 # Converted Markdown depends on the Pandoc version; the tests expect this one.
 PANDOC_VERSION = "3.15"
 # The one browser that setup installs, shared by Mermaid and the PDF printer.
