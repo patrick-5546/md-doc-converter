@@ -300,7 +300,9 @@ GitHub:
 - Links to headings use the wiki's heading IDs, such as `#what's-new%3F` for
   "What's new?".
 - Equations are written as with `--math dollars`, unless `--math` says
-  otherwise.
+  otherwise. The wiki draws them with an old version of KaTeX, so one with a
+  brace, an arrow or a wide hat over it, for example, or with a character
+  outside ASCII shows as its TeX (reported).
 
 The wiki gives repeated headings one ID, so a link to a later one cannot work
 (reported). `--qualify-duplicate-headings` makes the headings differ.

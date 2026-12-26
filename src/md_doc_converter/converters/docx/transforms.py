@@ -1052,6 +1052,32 @@ def tidy_lists(blocks: list[JSONValue], report: TransformReport) -> None:
     _tree.rewrite(blocks, block=block, skip=frozenset({"Table"}))
 
 
+# What the old KaTeX of Azure DevOps Wiki does not know of what Pandoc can write for Word's
+# equations: these commands, and every character outside ASCII.
+_NOT_ON_AZURE_DEVOPS = re.compile(
+    r"\\(?:(?:over|under)(?:set|brace|bracket|paren|group|(?:left|right|leftright)arrow)|stackrel|substack"
+    r"|wide(?:hat|tilde|check)|mathring|d?dddot|x(?:left|right)arrow|boxed|[bx]?cancel|not|tag|[bp]?mod"
+    r"|text(?:rm|it|bf|tt|sf|normal)|boldsymbol|mathbfit|operatorname|math(?:op|bin|rel|ord|open|close|inner)|middle"
+    r"|[hv]phantom|[hm]space|pounds|slash|iiiint|Alpha)(?![A-Za-z])"
+    r"|[^\x00-\x7f]"
+)
+
+
+def report_azure_devops_equations(blocks: list[JSONValue], report: TransformReport) -> None:
+    """Report each equation of *blocks* that Azure DevOps Wiki shows as its TeX."""
+    for element in _tree.walk(blocks):
+        if element["t"] != "Math":
+            continue
+        tex = " ".join(_tree.text(_tree.items(element["c"])[1]).split())
+        if unknown := dict.fromkeys(_NOT_ON_AZURE_DEVOPS.findall(tex)):
+            report.warn(
+                f"Equation {tex!r} shows as its source on Azure DevOps Wiki, which cannot draw "
+                + ", ".join(unknown),
+                kind="equation that Azure DevOps Wiki cannot draw",
+                section="markdown",
+            )
+
+
 @dataclass
 class Notes:
     """Word's footnotes and endnotes, by number, each referred to by a placeholder until the

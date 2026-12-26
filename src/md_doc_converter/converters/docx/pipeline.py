@@ -50,6 +50,7 @@ def _tree_markdown(
     stager: _media.ImageStager,
     report: TransformReport,
     math: _tree.MathSyntax,
+    target: _navigation.Target,
 ) -> tuple[str, DocumentNavigation, dict[str, int]]:
     """The Markdown of the prepared document as Pandoc reads it, with each transform applied."""
     prepared = _prepare.prepare_document(package, paths, work, report)
@@ -93,6 +94,8 @@ def _tree_markdown(
     _transforms.escape_rules_and_underlines(blocks)
     _transforms.verify_emphasis(blocks, pandoc, api)
     _transforms.escape_note_colons(blocks)
+    if target == "azure-devops":
+        _transforms.report_azure_devops_equations(blocks, report)
     notes = _transforms.extract_notes(blocks, report)
     tables = _tables.TableCounts()
     _phase(report, "converting tables")
@@ -136,7 +139,7 @@ def _convert_in_work(
             raise ConversionError(_NEEDS_PANDOC)
         stager = _media.ImageStager(work, package)
         markdown, navigation, stats = _tree_markdown(
-            paths, work, package, pandoc, stager, report, math
+            paths, work, package, pandoc, stager, report, math, target
         )
         with _diagnostics.transform(report, "cleanup"):
             # Pandoc pads ordered list markers to four columns; Markdown linters expect one space.
