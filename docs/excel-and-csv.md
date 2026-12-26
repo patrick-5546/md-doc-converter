@@ -3,7 +3,8 @@
 ```sh
 md-doc-converter excel-to-md data/pins.xlsx    # a page in data/ for each worksheet
 md-doc-converter excel-to-csv data/pins.xlsx   # a CSV file in data/ for each worksheet
-md-doc-converter csv-to-md data                # a page beside each CSV in data/ and its subfolders
+md-doc-converter csv-to-md data/pins.csv       # data/pins.md
+md-doc-converter excel-to-md data              # the same for every workbook in data/
 ```
 
 Each worksheet or CSV file becomes a Markdown page that holds its table, written
@@ -14,6 +15,22 @@ writing.
 If any of those files exists, the command names it and writes nothing. To
 convert again, or to replace another file of that name, pass
 `--replace-generated`.
+
+## Folders
+
+Given a folder, each command converts every file of its kind in the folder and
+its subfolders: those whose names end in `.csv`, or in `.xlsx` or `.xlsm`, in
+any case. It writes beside each one or, with `-o`, in the same subfolder of the
+`-o` folder. A file that fails is reported, and the others are still converted.
+
+As in a [folder that is rendered](rendering.md#folder-input), entries whose
+names begin with `.` are skipped, and so are Git-ignored files, unless Git
+ignores the folder itself. The lock files that Office keeps beside open
+documents, such as `~$pins.xlsx`, are skipped too.
+
+A worksheet's file is named after the worksheet alone. If workbooks in one
+folder have worksheets of the same name, the command names them and writes
+nothing; convert each workbook on its own, with its own `-o`.
 
 ## Workbooks
 
@@ -49,15 +66,10 @@ For clean output, each worksheet should:
 
 ## CSV files
 
-`csv-to-md` converts one CSV file, or every file in a folder and its subfolders
-whose name ends in `.csv`, in any case; for a folder, `-o` keeps the relative
-subfolders. As in a [folder that is rendered](rendering.md#folder-input),
-entries whose names begin with `.` are skipped, and so are Git-ignored files,
-unless Git ignores the folder itself. Each page has a heading from the file
-name, with hyphens as spaces, a note that it is generated, and the table,
-without the empty rows and columns around its text. Short rows are padded; rows
-wider than the header fail instead of silently dropping cells. In a folder, a
-file that fails is reported, and the others are still converted.
+Each page has a heading from the file name, with hyphens as spaces, a note that
+it is generated, and the table, without the empty rows and columns around its
+text. Short rows are padded; rows wider than the header fail instead of silently
+dropping cells.
 
 CSV files are read as UTF-8, with or without the byte-order mark that Excel's
 "CSV UTF-8" format writes. Each file's delimiter is detected from its header

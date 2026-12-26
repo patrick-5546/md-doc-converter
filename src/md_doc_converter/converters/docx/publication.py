@@ -65,7 +65,7 @@ def requested_output(input_path: Path, output_path: Path | None) -> Path:
     return output_path if output_path is not None else input_path.with_suffix(".md")
 
 
-def _image_directory(output: Path) -> Path:
+def image_directory(output: Path) -> Path:
     return output.parent / ".images" / unicodedata.normalize("NFC", output.stem)
 
 
@@ -148,6 +148,8 @@ def validate_paths(
     replace_generated: bool = False,
     keep_intermediates: Path | None = None,
 ) -> ConversionPaths:
+    if not input_path.exists():
+        raise ConversionError(f"not found: {input_path}")
     if input_path.suffix.casefold() != ".docx":
         raise ConversionError(f"Input must be a DOCX file: {input_path}")
     if not input_path.is_file():
@@ -166,7 +168,7 @@ def validate_paths(
         source,
         source_entry,
         output_entry,
-        _image_directory(output_entry),
+        image_directory(output_entry),
         intermediates,
         output_path is not None,
         replace_generated,
@@ -177,7 +179,7 @@ def validate_paths(
 
 def _validate_destinations(paths: ConversionPaths, *, intermediates_empty: bool) -> None:
     output, images = paths.output, paths.images
-    if images != _image_directory(output):
+    if images != image_directory(output):
         raise ConversionError("The image destination must derive from the Markdown output")
     related = (paths.source, paths.source_entry, output, images)
     if is_link(output.parent / ".images") or _entry_path(images) != images:

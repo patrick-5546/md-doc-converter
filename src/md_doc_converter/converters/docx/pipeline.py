@@ -32,7 +32,7 @@ from md_doc_converter.converters.docx.models import (
     WordPackage,
 )
 
-_NEEDS_PANDOC = "Word conversion needs Pandoc, which is not installed; run md-doc-converter setup"
+NEEDS_PANDOC = "Word conversion needs Pandoc, which is not installed; run md-doc-converter setup"
 
 
 def _phase(report: TransformReport, name: str, status: str = "") -> None:
@@ -50,13 +50,15 @@ def _tree_markdown(
     stager: _media.ImageStager,
     report: TransformReport,
     math: _tree.MathSyntax,
+    target: _navigation.Target,
 ) -> tuple[str, DocumentNavigation, dict[str, int]]:
     """The Markdown of the prepared document as Pandoc reads it, with each transform applied."""
     prepared = _prepare.prepare_document(package, paths, work, report)
     tree = _tree.read_docx(prepared.path, work / "pandoc-media", pandoc)
     blocks, api = _tree.items(tree["blocks"]), tree["pandoc-api-version"]
     _transforms.drop_counters(blocks, prepared.counter_marker)
-    _transforms.write_ruby(blocks, prepared.ruby_marker)
+    # Azure DevOps Wiki shows the tags of HTML ruby as text.
+    _transforms.write_ruby(blocks, prepared.ruby_marker, html=target == "github")
     with _diagnostics.transform(report, "lists"):
         _transforms.place_list_content(blocks, prepared.list_marker, report)
     with _diagnostics.transform(report, "symbols"):
@@ -93,6 +95,8 @@ def _tree_markdown(
     _transforms.escape_rules_and_underlines(blocks)
     _transforms.verify_emphasis(blocks, pandoc, api)
     _transforms.escape_note_colons(blocks)
+    if target == "azure-devops":
+        _transforms.report_azure_devops_equations(blocks, report)
     notes = _transforms.extract_notes(blocks, report)
     tables = _tables.TableCounts()
     _phase(report, "converting tables")
@@ -133,10 +137,10 @@ def _convert_in_work(
         package = _package.read_package(paths)
         pandoc = executables.which("pandoc")
         if pandoc is None:
-            raise ConversionError(_NEEDS_PANDOC)
+            raise ConversionError(NEEDS_PANDOC)
         stager = _media.ImageStager(work, package)
         markdown, navigation, stats = _tree_markdown(
-            paths, work, package, pandoc, stager, report, math
+            paths, work, package, pandoc, stager, report, math, target
         )
         with _diagnostics.transform(report, "cleanup"):
             # Pandoc pads ordered list markers to four columns; Markdown linters expect one space.
@@ -181,7 +185,9 @@ def _convert_in_work(
                 report.skipped("checks", reason, detail)
             _navigation.report_azure_devops_links(markdown, page, report, target=target)
             if target == "azure-devops":
-                # Last, since the checks, md-to-html and md-to-pdf follow GitHub's IDs.
+                # Last, since the checks, md-to-html and md-to-pdf follow GitHub. The notes come
+                # first, since the wiki's IDs keep the markup in a heading.
+                markdown = _navigation.notes_for_azure_devops(markdown)
                 markdown = _navigation.link_for_azure_devops(markdown, page)
             report.complete("checks")
         stats.update(
