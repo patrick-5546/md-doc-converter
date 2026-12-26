@@ -114,7 +114,7 @@ def install_packages(tools: Toolchain, npm: str, *, force: bool) -> bool:
         print(f"npm packages: up to date in {tools.node_modules}")
         if check_browser(tools).status == "ok":
             return False
-        install_browser(tools, environment)
+        install_browser(tools, environment, force=force)
         return True
     try:
         tools.node_dir.mkdir(parents=True, exist_ok=True)
@@ -133,7 +133,7 @@ def install_packages(tools: Toolchain, npm: str, *, force: bool) -> bool:
         subprocess.run(command, cwd=tools.node_dir, env=environment, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         raise SetupError(f"npm ci failed: {error}") from error
-    install_browser(tools, environment)
+    install_browser(tools, environment, force=force)
     try:
         write_stamp(tools)
     except OSError as error:
@@ -141,12 +141,27 @@ def install_packages(tools: Toolchain, npm: str, *, force: bool) -> bool:
     return True
 
 
-def install_browser(tools: Toolchain, environment: dict[str, str]) -> None:
+def _keep_builds(tools: Toolchain, browsers: list[Path]) -> None:
+    """Remove all that Puppeteer's cache holds but the builds of *browsers*."""
+    kept = {browser.parents[1] for browser in browsers}
+    kept |= {build.parent for build in kept}
+    for path in [*tools.puppeteer_cache.glob("*"), *tools.puppeteer_cache.glob(f"{BROWSER}/*")]:
+        if path in kept:
+            continue
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def install_browser(tools: Toolchain, environment: dict[str, str], *, force: bool) -> None:
     """Install the chrome-headless-shell build that the installed Puppeteer pins.
 
-    Mermaid and the PDF printer share it; builds from earlier installations are removed.
+    Mermaid and the PDF printer share it. Unless *force* is set, Puppeteer downloads nothing
+    when it finds that build, and an earlier one stays until the new one is installed.
     """
-    shutil.rmtree(tools.puppeteer_cache, ignore_errors=True)
+    earlier = [] if force else tools.browser_builds()
+    _keep_builds(tools, earlier)
     print(f"browser: installing {BROWSER} into {tools.puppeteer_cache}", flush=True)
     script = tools.node_script("puppeteer", "puppeteer")
     if script is None:
@@ -155,9 +170,13 @@ def install_browser(tools: Toolchain, environment: dict[str, str]) -> None:
         )
     try:
         command = [executables.resolve("node"), str(script), "browsers", "install", BROWSER]
-        subprocess.run(command, cwd=tools.node_dir, env=environment, check=True)
+        # Without this setting, Node.js ignores HTTPS_PROXY, which npm uses.
+        proxied = {"NODE_USE_ENV_PROXY": "1", **environment}
+        subprocess.run(command, cwd=tools.node_dir, env=proxied, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         raise SetupError(f"browser install failed: {error}") from error
+    if installed := [browser for browser in tools.browser_builds() if browser not in earlier]:
+        _keep_builds(tools, installed)
     if check_browser(tools).status != "ok":
         raise SetupError(
             f"Puppeteer did not install {BROWSER} into {tools.puppeteer_cache}; check that "

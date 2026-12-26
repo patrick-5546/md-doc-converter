@@ -8,12 +8,14 @@ src/md_doc_converter/
   console.py                # what commands print: warnings by kind, errors, status
   resources.py, pandoc.py   # packaged file paths, version, typed Pandoc parsing
   executables.py            # the programs that it runs, found on PATH and never elsewhere
+  gitignore.py              # which entries of a folder input Git ignores
   media_types.py            # media types of the images and fonts that rendering embeds
   download.py               # downloads of images and stylesheet files, with limits
   markdown/                 # preprocessing, headings, code regions, literal cells,
                             # file paths as the URL paths of targets
   converters/
     excel.py, csv.py
+    packages.py             # checks on the ZIP packages that Word and Excel files are
     docx/                   # responsibility-based Word conversion stages
   rendering/                # HTML/PDF orchestration, page text CSS, PDF printer
   toolchain/                # setup, doctor, toolchain locations and environment
@@ -31,9 +33,10 @@ tests/
 reads the Word package, `prepare.py` writes the copy that Pandoc reads,
 `tree.py` reads it into Pandoc's document tree and writes GFM, `transforms.py`,
 `bookmarks.py`, `tables.py` and `media.py` rewrite the tree and publish the
-images, `navigation.py` settles heading IDs and links, `validation.py`
-checks the result, and `publication.py` and `diagnostics.py` write the outputs
-and the report. `rendering/pipeline.py` renders: `markdown/preprocess.py`
+images, `normalization.py` repairs the Markdown, `navigation.py` settles heading
+IDs and links, `validation.py` checks the result, and `publication.py` and
+`diagnostics.py` write the outputs and the report. The other modules there are
+the command line and what the stages share. `rendering/pipeline.py` renders: `markdown/preprocess.py`
 prepares the Markdown, Pandoc writes the HTML with `assets/pandoc-defaults.yaml`
 and its filters, and `rendering/print-pdf.mjs` prints a PDF. The docstrings
 tell how each part works.
@@ -121,7 +124,7 @@ tell how each part works.
 
 Development needs Linux x86_64, macOS arm64 or Windows x86_64,
 [uv](https://docs.astral.sh/uv/), GNU make 4 or newer and Git, plus Node.js
-22.13 or newer for the render suite, and LibreOffice 7.4 or newer and Poppler
+22.21 or newer for the render suite, and LibreOffice 7.4 or newer and Poppler
 for its drawing tests. uv installs Python (version from `.python-version`) and
 the locked dependencies in `uv.lock`. The `Makefile` runs each task through uv
 and sets `MD_DOC_CONVERTER_HOME` to `.toolchain/` in the checkout unless it is
@@ -254,7 +257,8 @@ update by hand:
 - **npm packages:** edit `src/md_doc_converter/toolchain/package.json`, then run
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
-  which `setup` and `doctor` check. The manifest lists Mermaid, so that
+  which `setup` and `doctor` check, and the version in CI's `render-linux` job.
+  The manifest lists Mermaid, so that
   Dependabot updates it: Dependabot updates only the manifest's own npm
   packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
   leaves the major updates of Mermaid and its tidy-tree layout to a mermaid-cli
@@ -325,12 +329,12 @@ jobs:
 - `lint-and-core`: on Linux, macOS and Windows, lint, then the core suite, with
   the pinned Pandoc cached, GNU make from Homebrew on macOS and make from
   Chocolatey on Windows;
-- `render-linux`: on Linux, installs Node.js, LibreOffice and Poppler, runs
-  `setup` (cached) and the render suite;
-- `render-macos`: the same on macOS, with GNU make, LibreOffice and Poppler from
-  Homebrew;
-- `render-windows`: the same on Windows, with make, LibreOffice and Poppler from
-  Chocolatey;
+- `render-linux`: on Linux, installs the oldest Node.js that `setup` accepts,
+  LibreOffice and Poppler, runs `setup` (cached) and the render suite;
+- `render-macos`: the same on macOS, with a newer Node.js, and GNU make,
+  LibreOffice and Poppler from Homebrew;
+- `render-windows`: the same on Windows, with a newer Node.js, and make,
+  LibreOffice and Poppler from Chocolatey;
 - `build`: on Linux, builds the wheel and sdist, checks their contents and
   keeps them as the run's `dist` artifact, which a release publishes; the wheel
   is the same on every system;
