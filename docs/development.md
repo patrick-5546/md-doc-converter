@@ -260,14 +260,8 @@ update by hand:
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
   which `setup` and `doctor` check, and the version in CI's `render-linux` job.
-  Dependabot leaves out the major updates of Mermaid and its tidy-tree layout,
-  which move together, by hand: npm refuses a Mermaid outside the majors that
-  the layout and ZenUML's package accept. A test checks that every package
-  resolves from `registry.npmjs.org`. Keep in the manifest:
-  - the override that gives every package the math filter's KaTeX, so that
-    Mermaid draws math as KaTeX's stylesheet expects;
-  - a direct dependency on each package that `assets/mermaid-render.mjs` loads
-    beside Mermaid.
+  Dependabot leaves out the major updates of Mermaid. A test checks that every
+  package resolves from `registry.npmjs.org`.
 - **Pandoc:** update `PANDOC_VERSION` in `toolchain/environment.py` and the
   checksums in `PANDOC_ARCHIVES` in `toolchain/install.py`, one for each
   platform's release archive, which

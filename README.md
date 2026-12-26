@@ -31,6 +31,9 @@ Everything runs on your computer, and nothing is uploaded.
   which may not fit where Calibri did. On macOS, LibreOffice has its own
   Carlito, but rendering draws text in Calibri in another font unless Calibri is
   installed.
+- Optional, on Linux: the Liberation fonts (`fonts-liberation`), which have
+  Arial's metrics. Without them, Arial or Arimo, a long label in a Mermaid
+  diagram may not fit its box.
 
 `md-doc-converter setup` installs the rest, including Pandoc for Word
 conversion and rendering; see [Toolchain](#toolchain). Excel and CSV conversion
@@ -150,7 +153,7 @@ Windows `%LOCALAPPDATA%\md-doc-converter`:
   scripts or optional packages, which none needs;
 - `puppeteer/`, for rendering: chrome-headless-shell, the build of headless
   Chrome that the locked Puppeteer pins and downloads from Google's Chrome for
-  Testing, which Mermaid and the PDF printer share.
+  Testing, which prints the PDFs.
 
 md-doc-converter looks in the toolchain's `bin/` first, so it uses this Pandoc
 even when another one is installed. Without it, md-doc-converter uses the

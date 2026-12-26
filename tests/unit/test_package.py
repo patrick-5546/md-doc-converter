@@ -29,7 +29,6 @@ SHARED_LAYERS = (
 FEATURES = ("md_doc_converter.converters", "md_doc_converter.rendering")
 ASSETS = (
     "pandoc-defaults.yaml",
-    "mermaid-config.json",
     "alerts.lua",
     "mermaid.lua",
     "mermaid-render.mjs",

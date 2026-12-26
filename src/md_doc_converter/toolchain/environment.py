@@ -27,7 +27,7 @@ STAMP_NAME = ".md-doc-converter-stamp"
 NODE_MINIMUM = (22, 21, 0)
 # Converted Markdown depends on the Pandoc version; the tests expect this one.
 PANDOC_VERSION = "3.15"
-# The one browser that setup installs, shared by Mermaid and the PDF printer.
+# The browser that setup installs, for the PDF printer.
 BROWSER = "chrome-headless-shell"
 
 

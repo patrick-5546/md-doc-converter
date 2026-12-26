@@ -60,8 +60,7 @@
 }
 
 /* Page-margin boxes inherit the root font, outside .markdown-body. Linux fonts come first, then
-   Windows's; macOS has Arial and Menlo. mermaid-config.json gives Mermaid diagrams' labels the
-   same fonts. */
+   Windows's; macOS has Arial and Menlo. */
 html,
 .markdown-body {
   font-family: "Noto Sans", "Liberation Sans", "DejaVu Sans", "Segoe UI", Arial, sans-serif;
@@ -108,9 +107,11 @@ em em em em {
    to 75% of its natural size, then cap at page width. `zoom` scales the
    intrinsic size first; the max-width percentage clamps anything still wider
    than the page, so an oversized diagram fills the page rather than 75% of it.
+   Mermaid draws no background, and its colors are for a white one.
    Applies to both the HTML and the PDF, which Chrome prints. */
 .markdown-body img.mermaid-diagram {
   zoom: 0.75;
+  background-color: white;
   max-width: 100%;
   height: auto;
 }

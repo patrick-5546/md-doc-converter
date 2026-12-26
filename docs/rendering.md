@@ -152,17 +152,15 @@ is printed with JavaScript off, and the browser loads nothing but the HTML.
 
 Each `mermaid` code block becomes an image of its diagram, drawn by
 [Mermaid](https://github.com/mermaid-js/mermaid) and embedded in the HTML.
-Diagrams use Mermaid's defaults, such as the ELK layout for flowcharts and
-state, class and ER diagrams, except that their labels use the text's sans-serif
-fonts, so that a PDF's diagram text can be found and copied. A diagram can
-choose others in its front matter, for example the dagre layout of earlier
-Mermaid versions, or another font with `fontFamily`:
+Diagrams use Mermaid's defaults. A diagram can choose others in its front
+matter, for example the ELK layout, `theme: classic` for the colors of earlier
+Mermaid versions, or with `fontFamily`, another font that is installed:
 
 ````markdown
 ```mermaid
 ---
 config:
-  layout: dagre
+  layout: elk
 ---
 flowchart LR
   Request --> Response
@@ -171,11 +169,17 @@ flowchart LR
 
 Diagrams are shown at 75% of their natural size, and no wider than the page. A
 diagram that Mermaid cannot draw stops the render with Mermaid's message and
-the diagram's position, such as `Mermaid diagram 2 of 3 (flowchart LR)`.
+the diagram's position, such as `Mermaid diagram 2 of 3 (flowchart LR)`. What
+Mermaid leaves out, such as a setting that it doesn't know or an image from a
+file, is a warning.
 
-Mermaid draws diagrams without the network, even with `--download-images`: an
-image that a diagram shows by URL is not shown, and an image shape whose image
-is a URL stops the render.
+HTML works in labels for simple formatting, such as `<b>`, `<sub>` and `<br>`;
+other tags show as written. `fa:fa-car` shows a
+[Font Awesome](https://fontawesome.com/search?ic=free) icon, with `fab:` for
+brands and `far:` for the regular style.
+
+Diagrams load nothing from the network, even with `--download-images`: an image
+shape whose image has a web address stops the render.
 
 A diagram's alt text, which screen readers read and the PDF keeps, is its
 accessible title and description, given with `accTitle` and `accDescr`; or else

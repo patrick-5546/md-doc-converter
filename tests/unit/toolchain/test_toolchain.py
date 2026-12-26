@@ -491,6 +491,7 @@ def test_html_needs_no_pdf_printer(fakes: FakeTools, tmp_path: Path) -> None:
     fakes.write()
     tools = fakes.toolchain(tmp_path / "home")
     shutil.rmtree(tools.node_modules / "puppeteer")
+    shutil.rmtree(tools.puppeteer_cache)
     assert checks.render_problems(tools, pdf=False) == []
     assert "missing puppeteer" in checks.render_problems(tools, pdf=True)[0]
     shutil.rmtree(tools.node_modules / "katex")

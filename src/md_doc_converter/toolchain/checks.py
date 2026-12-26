@@ -72,7 +72,7 @@ SETUP_FIX = "Run `md-doc-converter setup`"
 REINSTALL_FIX = "Run `md-doc-converter setup --force`"
 # Rendering's main packages: Mermaid for diagrams, KaTeX for math, and the GitHub Markdown
 # stylesheet.
-RENDER_PACKAGES = ("mermaid", "katex", "github-markdown-css")
+RENDER_PACKAGES = ("@mermaid-js/mermaid-max", "katex", "github-markdown-css")
 # The PDF printer's package.
 PDF_PACKAGE = "puppeteer"
 
@@ -313,7 +313,7 @@ def render_checks(tools: Toolchain, *, pdf: bool) -> list[Check]:
         check_pandoc(),
         check_node(),
         check_packages(tools, pdf=pdf),
-        check_browser(tools),
+        *([check_browser(tools)] if pdf else []),
     ]
 
 

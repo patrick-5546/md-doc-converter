@@ -32,7 +32,7 @@ VERSIONS = {
 # The files that rendering reads from the installed npm packages, by path in node_modules, with
 # the script of the npm command that md-doc-converter runs, which the fake node runs.
 PACKAGE_FILES = {
-    "mermaid/package.json": "{}",
+    "@mermaid-js/mermaid-max/package.json": "{}",
     "puppeteer/package.json": json.dumps({"bin": {"puppeteer": "lib/puppeteer/node/cli.js"}}),
     "puppeteer/lib/puppeteer/node/cli.js": "fake:puppeteer",
     "katex/package.json": "{}",

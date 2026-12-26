@@ -12,8 +12,8 @@ completes, but not of pandoc's ``--to=json`` runs; and writes the files that the
 - node runs a script that holds ``fake:<command>`` as that command, recorded under its name;
   renders each formula that katex-render.mjs reads as its TeX in a katex tag, marked if
   displayed; draws each diagram that mermaid-render.mjs reads as its text in an svg tag, or one
-  that is SVG as it is, and fails on a diagram that contains ``FAIL``; and otherwise writes a
-  placeholder PDF, as the PDF printer would;
+  that is SVG as it is, warns of one that contains ``WARN``, and fails on one that contains
+  ``FAIL``; and otherwise writes a placeholder PDF, as the PDF printer would;
 - npm installs the package files that rendering reads, with the script of Puppeteer's command
   line;
 - puppeteer installs a browser executable.
@@ -88,11 +88,18 @@ def _mermaid(record: dict[str, object]) -> None:
     record["diagrams"] = diagrams
     for number, diagram in enumerate(diagrams, start=1):
         if "FAIL" in diagram:
-            print(json.dumps({"failed": number, "message": "Error: Parse error on line 2"}))
+            message = "Error at line 2:\n2 |  FAIL\n  |  ^\nExpected: text"
+            print(json.dumps({"failed": number, "message": message}))
             return
     # A diagram that is already SVG, such as one that names its type, is its own image.
-    svgs = [text if text.startswith("<svg") else f"<svg>{text}</svg>" for text in diagrams]
-    print(json.dumps({"svgs": svgs}))
+    drawn = [
+        {
+            "svg": text if text.startswith("<svg") else f"<svg>{text}</svg>",
+            "warnings": ["The setting is\nignored."] if "WARN" in text else [],
+        }
+        for text in diagrams
+    ]
+    print(json.dumps({"diagrams": drawn}))
 
 
 def _katex(record: dict[str, object]) -> None:

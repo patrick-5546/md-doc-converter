@@ -9,7 +9,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import subprocess
 from collections.abc import Callable
 
@@ -117,7 +116,16 @@ def test_a_failing_diagram_is_named_with_the_mermaid_message(convert: Convert) -
     )
     assert result.returncode != 0
     assert "Mermaid diagram 2 of 2 (graph TD) could not be rendered:" in result.stderr
-    assert "Error: Parse error on line 2" in result.stderr
+    # The renderer joins the lines of a message, so one that points at the line above is left out.
+    assert "Error at line 2:\n2 |  FAIL\nExpected: text" in result.stderr
+
+
+def test_what_mermaid_leaves_out_is_a_warning(convert: Convert) -> None:
+    result = convert("```mermaid\npie\n```\n\n```mermaid\nflowchart LR\n  WARN\n```\n")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        "[WARNING] Mermaid diagram 2 of 2 (flowchart LR): The setting is ignored.\n"
+    )
 
 
 def test_a_failing_script_is_reported(convert: Convert, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,7 +176,7 @@ def test_a_failing_script_is_reported(convert: Convert, monkeypatch: pytest.Monk
             id="type",
         ),
         pytest.param(
-            '<svg aria-roledescription="flowchart-v2"><title>Tooltip</title></svg>',
+            '<svg aria-roledescription="flowchart"><title>Tooltip</title></svg>',
             "Flowchart",
             id="type-not-a-tooltip",
         ),
@@ -187,13 +195,3 @@ def test_images_have_alt_text(convert: Convert, diagram: str, alt: str) -> None:
     assert result.returncode == 0, result.stderr
     [image] = images(json.loads(result.stdout))
     assert image["alt"] == alt
-
-
-def test_diagram_labels_use_the_text_fonts() -> None:
-    # Mermaid's own font, which each diagram would embed, prints in Chrome's PDFs without the
-    # text of some of its letters, so that diagram labels could not be found or copied.
-    css = asset_path("style-overrides.css").read_text(encoding="utf-8")
-    body = re.search(r"^html,\n\.markdown-body \{\n  font-family: ([^;]+);$", css, re.MULTILINE)
-    assert body is not None
-    config = json.loads(asset_path("mermaid-config.json").read_text(encoding="utf-8"))
-    assert config["fontFamily"] == config["themeVariables"]["fontFamily"] == body[1]

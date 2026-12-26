@@ -1,4 +1,4 @@
-"""Mermaid diagrams drawn by the installed Mermaid, with the packages that it loads."""
+"""Mermaid diagrams drawn by the installed Mermaid."""
 
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ from tests.support.suites import poppler
 from tests.support.web_server import WebServer
 
 CLI = (sys.executable, "-m", "md_doc_converter")
-# One diagram of each common type. Their labels hold letters, such as "l" and "0", that Chrome
-# prints without their text in Mermaid's own font, so labels are drawn in the text's fonts.
+# One diagram of each common type.
 DIAGRAMS = """# Diagrams
 
 ```mermaid
@@ -112,15 +111,15 @@ def figure_alt_texts(pdf: Path) -> list[str]:
     return found
 
 
-def diagrams(markdown: str, directory: Path) -> list[str]:
-    """Render *markdown* to HTML; return the SVG of each Mermaid diagram in it."""
+def rendered(markdown: str, directory: Path) -> tuple[list[str], str]:
+    """Render *markdown* to HTML; return the SVG of each Mermaid diagram in it, and the messages."""
     source = directory / "page.md"
     source.write_text(markdown, encoding="utf-8")
     result = subprocess.run(
         [*CLI, "md-to-html", str(source)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    return svgs(source.with_suffix(".html").read_text(encoding="utf-8"))
+    return svgs(source.with_suffix(".html").read_text(encoding="utf-8")), result.stderr
 
 
 @pytest.fixture(scope="module")
@@ -151,10 +150,7 @@ def pdf_text(pdf: Path) -> str:
 
 
 def test_diagram_labels_are_text_in_the_pdf(printed: Printed) -> None:
-    # Diagrams embed no font of their own: their labels use the text's fonts.
-    images = svgs(printed.html)
-    assert len(images) == 4
-    assert not [svg for svg in images if "@font-face" in svg]
+    assert len(svgs(printed.html)) == 4
     text = pdf_text(printed.pdf)
     assert [label for label in LABELS if label not in text] == []
 
@@ -165,62 +161,62 @@ def test_diagrams_have_alt_text_in_the_html_and_the_pdf(printed: Printed) -> Non
     assert sorted(figure_alt_texts(printed.pdf)) == sorted(ALT_TEXTS)
 
 
-def test_math_in_a_diagram_is_drawn_with_katex(tmp_path: Path) -> None:
-    # Mermaid and the math filter share one KaTeX, whose stylesheet the diagram keeps.
-    [svg] = diagrams('```mermaid\nflowchart LR\n  A["$$x^2 + y_i$$"] --> B[Plain]\n```\n', tmp_path)
-    assert "<math" in svg
-    assert "$$" not in svg
-    assert ".katex {" in svg
+def test_what_mermaid_leaves_to_other_packages_is_drawn(tmp_path: Path) -> None:
+    # Mermaid warns of what it cannot draw without a package, and draws the diagram without it.
+    flowchart = "flowchart LR\n  A --> B"
+    sources = [
+        *(f"---\nconfig:\n  layout: {name}\n---\n{flowchart}" for name in ("elk", "grid")),
+        "---\nconfig:\n  layout: tidy-tree\n---\nmindmap\n  Root\n    Leaf",
+        f"---\nconfig:\n  look: handDrawn\n---\n{flowchart}",
+        "zenuml\n  Client->Server: request()",
+        'flowchart LR\n  A["$$x^2 + y_i$$"] --> B[fa:fa-car Größe] --> C[fab:fa-github Code]',
+        "flowchart LR\n  D[far:fa-bell Bell] --> E[fas:fa-home Home]",
+    ]
+    drawn, messages = rendered("\n\n".join(f"```mermaid\n{s}\n```" for s in sources), tmp_path)
+    assert len(drawn) == len(sources)
+    assert "warning" not in messages
+    assert not [svg for svg in drawn if "$$" in svg or "fa-" in svg]
+    assert "Größe" in drawn[-2]
 
 
-def test_a_diagram_embeds_the_fonts_that_it_uses(tmp_path: Path) -> None:
-    icons, journey, plain = diagrams(
-        "```mermaid\nflowchart LR\n  A[fa:fa-car Größe] --> B[End]\n```\n\n"
-        "```mermaid\njourney\n  title Day\n  section Work\n    Write: 5: Me\n```\n\n"
-        "```mermaid\nflowchart LR\n  A --> B\n```\n",
+def test_every_type_of_diagram_has_its_natural_size(tmp_path: Path) -> None:
+    # Mermaid makes some types as wide as the page by default.
+    drawn, _messages = rendered(
+        '```mermaid\npie\n  "A" : 1\n```\n\n'
+        "```mermaid\nblock-beta\n  columns 2\n  a b\n```\n\n"
+        '```mermaid\nC4Context\n  Person(a, "User")\n```\n',
         tmp_path,
     )
-    fonts = re.compile(r'@font-face \{ font-family: "([^"]+)"[^}]*url\("data:font/woff2;base64,')
-    assert set(fonts.findall(icons)) == {"Font Awesome 7 Free"}
-    assert ".fa-car" in icons
-    assert "Größe" in icons
-    assert set(fonts.findall(journey)) == {"Open Sans"}
-    assert "@font-face" not in plain
+    sizes = [re.findall(r'\s(?:width|height)="([^"]*)"', svg.split(">")[0]) for svg in drawn]
+    assert [len(size) for size in sizes] == [2, 2, 2]
+    assert all(float(length) > 0 for size in sizes for length in size)
 
 
-def test_zenuml_diagrams_are_drawn(tmp_path: Path) -> None:
-    # ZenUML's optional canvas package, which setup does not install, draws only in Node.js.
-    [svg] = diagrams(
-        "```mermaid\nzenuml\n  title Order\n  Client->Server: request()\n```\n", tmp_path
-    )
-    assert 'aria-roledescription="zenuml"' in svg
-    assert "request" in svg
-
-
-def test_diagrams_request_no_url(web: WebServer, tmp_path: Path) -> None:
-    [svg] = diagrams(
+def test_diagrams_load_nothing(web: WebServer, tmp_path: Path) -> None:
+    [svg], messages = rendered(
         "```mermaid\n---\nconfig:\n"
         f'  themeCSS: ".node rect {{ fill: url({web.url}/theme.png); }}"\n'
+        "  themeVariables:\n"
+        f'    primaryColor: "url({web.url}/color.png)"\n'
         "---\nflowchart LR\n"
-        f"  A[\"<img src='{web.url}/label.png'> Start\"] --> B[End]\n```\n",
+        f"  A[\"<img src='{web.url}/label.png'> Start\"] --> B[End]\n"
+        '  C@{ img: "file:///shape.png", label: "Shape", w: 40, h: 40 }\n```\n',
         tmp_path,
     )
     assert "Start" in svg
+    assert not re.search(r"url\((?!#)|<image|<img", svg)
     assert web.requests == []
+    warning = "page.md: Mermaid diagram 1 of 1 (flowchart LR): "
+    assert f'{warning}Config key "themeCSS"' in messages
+    assert f'{warning}The image "file:///shape.png" was removed' in messages
 
 
-@pytest.mark.parametrize("scheme", ["http", "file"])
-def test_an_image_shape_cannot_show_an_image_by_url(
-    scheme: str, web: WebServer, tmp_path: Path
-) -> None:
-    # Mermaid sizes the shape from its image, which it cannot load.
+def test_an_image_shape_cannot_show_an_image_by_url(web: WebServer, tmp_path: Path) -> None:
     web.files["/shape.png"] = (PNG, "image/png")
-    (tmp_path / "shape.png").write_bytes(PNG)
-    folder = web.url if scheme == "http" else tmp_path.as_uri()
     source = tmp_path / "page.md"
     source.write_text(
         "```mermaid\nflowchart LR\n"
-        f'  A@{{ img: "{folder}/shape.png", label: "Shape", pos: "t", w: 40, h: 40 }}\n```\n',
+        f'  A@{{ img: "{web.url}/shape.png", label: "Shape", pos: "t", w: 40, h: 40 }}\n```\n',
         encoding="utf-8",
     )
     result = subprocess.run(
@@ -228,18 +224,5 @@ def test_an_image_shape_cannot_show_an_image_by_url(
     )
     assert result.returncode == 1
     assert "Mermaid diagram 1 of 1 (flowchart LR) could not be rendered:" in result.stderr
+    assert f"must be a data: URL, not {web.url}/shape.png" in result.stderr
     assert web.requests == []
-
-
-MINDMAP = "mindmap\n  root((Root))\n    Alpha\n      One\n      Two\n    Beta\n      Three\n"
-
-
-def test_the_tidy_tree_layout_is_installed(tmp_path: Path) -> None:
-    # Without its package, Mermaid draws its default layout instead, and reports nothing.
-    tidy, default = diagrams(
-        f"```mermaid\n---\nconfig:\n  layout: tidy-tree\n---\n{MINDMAP}```\n\n"
-        f"```mermaid\n{MINDMAP}```\n",
-        tmp_path,
-    )
-    view_box = re.compile(r'viewBox="([^"]*)"')
-    assert view_box.findall(tidy)[0] != view_box.findall(default)[0]

@@ -1,11 +1,9 @@
 -- Render Mermaid diagrams, the `mermaid` code blocks, as SVG images.
 --
--- mermaid-render.mjs draws all of a document's diagrams in one run of MD_DOC_CONVERTER_NODE,
--- Node.js, with one browser, and a document without diagrams runs none. Each block becomes a
+-- mermaid-render.mjs draws all of a document's diagrams, with Mermaid's defaults, in one run of
+-- MD_DOC_CONVERTER_NODE, Node.js, and a document without diagrams runs none. Each block becomes a
 -- paragraph holding an image of its diagram, embedded as a data URI and tagged with the
--- mermaid-diagram class that style-overrides.css scales. Mermaid's defaults apply, except
--- mermaid-config.json's label fonts and, for the diagram types that it lists, its unlimited
--- width, which style-overrides.css then limits.
+-- mermaid-diagram class that style-overrides.css scales.
 
 local RENDERER = pandoc.path.join({ pandoc.path.directory(PANDOC_SCRIPT_FILE), "mermaid-render.mjs" })
 local IMAGE_CLASS = "mermaid-diagram"
@@ -19,12 +17,12 @@ local DIAGRAM_TYPES = {
   cynefin = "Cynefin diagram",
   er = "Entity relationship diagram",
   eventmodeling = "Event model",
-  ["flowchart-elk"] = "Flowchart",
-  ["flowchart-v2"] = "Flowchart",
+  flowchart = "Flowchart",
   gantt = "Gantt chart",
   gitGraph = "Git graph",
   ishikawa = "Ishikawa diagram",
   journey = "User journey",
+  json = "Data tree",
   kanban = "Kanban board",
   mindmap = "Mind map",
   packet = "Packet diagram",
@@ -72,7 +70,8 @@ local function describe(diagram, index, count)
   return string.format("Mermaid diagram %d of %d (%s)", index, count, first)
 end
 
--- The SVG of each diagram, in order, or nil and why there is none.
+-- The SVG of each diagram, in order, or nil and why there is none. What Mermaid leaves out of a
+-- diagram, such as a setting that it does not know, is a warning.
 local function render(diagrams)
   local node = os.getenv("MD_DOC_CONVERTER_NODE") or ""
   if node == "" then
@@ -86,9 +85,19 @@ local function render(diagrams)
   local result = pandoc.json.decode(output, false)
   if result.failed then
     local diagram = describe(diagrams[result.failed], result.failed, #diagrams)
-    return nil, diagram .. " could not be rendered:\n" .. result.message:gsub("%s+$", "")
+    -- Without the lines that point at a character of the line above, which the renderer joins.
+    local message = result.message:gsub("\n +|[^\n]*", ""):gsub("%s+$", "")
+    return nil, diagram .. " could not be rendered:\n" .. message
   end
-  return result.svgs
+  local svgs = {}
+  for index, drawn in ipairs(result.diagrams) do
+    svgs[index] = drawn.svg
+    for _, warning in ipairs(drawn.warnings) do
+      local message = describe(diagrams[index], index, #diagrams) .. ": " .. warning
+      io.stderr:write("[WARNING] ", (message:gsub("%s+", " ")), "\n")
+    end
+  end
+  return svgs
 end
 
 local function squeeze(text)

@@ -125,8 +125,7 @@ def install_packages(tools: Toolchain, npm: str, *, force: bool) -> bool:
         raise SetupError(f"cannot write to {tools.node_dir}: {error}") from error
     print(f"npm packages: installing into {tools.node_modules}", flush=True)
     # No package needs its install scripts; Puppeteer's would download browsers that
-    # rendering does not use. Nor are the optional packages used: ZenUML's canvas, for one,
-    # draws in Node.js, while Mermaid draws in the browser.
+    # rendering does not use. Nor are the optional packages used.
     command = [npm, "ci", "--ignore-scripts", "--omit=optional", "--no-audit", "--no-fund"]
     try:
         subprocess.run(command, cwd=tools.node_dir, env=environment, check=True)
@@ -156,8 +155,8 @@ def _keep_builds(tools: Toolchain, browsers: list[Path]) -> None:
 def install_browser(tools: Toolchain, environment: dict[str, str], *, force: bool) -> None:
     """Install the chrome-headless-shell build that the installed Puppeteer pins.
 
-    Mermaid and the PDF printer share it. Unless *force* is set, Puppeteer downloads nothing
-    when it finds that build, and an earlier one stays until the new one is installed.
+    Unless *force* is set, Puppeteer downloads nothing when it finds that build, and an earlier
+    one stays until the new one is installed.
     """
     earlier = [] if force else tools.browser_builds()
     _keep_builds(tools, earlier)
@@ -310,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="md-doc-converter setup",
         description=(
             "Install the pinned toolchain: Pandoc, and for rendering, Mermaid, KaTeX and "
-            "Puppeteer from npm with the headless browser they share. Rendering needs Node.js "
+            "Puppeteer from npm with its headless browser. Rendering needs Node.js "
             f"{NODE_REQUIRED} or newer, with npm. The toolchain goes into MD_DOC_CONVERTER_HOME, "
             "by default $XDG_DATA_HOME/md-doc-converter or ~/.local/share/md-doc-converter, and "
             "on Windows %LOCALAPPDATA%\\md-doc-converter."
