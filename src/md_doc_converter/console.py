@@ -182,7 +182,7 @@ class Console:
     def finish(self, *, counted: bool = False) -> None:
         """Clear the status line; count the warnings not shown, unless a summary *counted* them."""
         with self._lock:
-            self._clear_status()
+            self.clear_status()
             more = self.suppressed()
             if not counted:
                 for kind, count in more:
@@ -194,7 +194,7 @@ class Console:
         """Print the command's result on standard output, unless --quiet."""
         if self.verbosity != "quiet":
             with self._lock:
-                self._clear_status()
+                self.clear_status()
                 print(message, flush=True)
 
     def _message(self, label: str, message: str, where: str) -> str:
@@ -203,7 +203,8 @@ class Console:
         prefix = f"{self.command}: {label}: {where}: " if where else f"{self.command}: {label}: "
         return prefix + message
 
-    def _clear_status(self) -> None:
+    def clear_status(self) -> None:
+        """Clear the status line."""
         if self._status:
             self.stream.write(_CLEAR_LINE)
             self.stream.flush()
@@ -240,5 +241,8 @@ def activated(console: Console) -> Generator[Console]:
     token = _active.set(console)
     try:
         yield console
+    except KeyboardInterrupt:
+        console.clear_status()
+        raise
     finally:
         _active.reset(token)

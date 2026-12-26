@@ -516,13 +516,19 @@ def test_cells_are_written_as_excel_shows_them(tmp_path: Path) -> None:
         (31 / 3, "General", "10.33333333"),
         (-1 / 3, "General", "-0.333333333"),
         (0.000123456789, "General", "0.000123457"),
-        (0.0000123, "General", "1.23E-05"),
+        (0.0000123, "General", "0.0000123"),
+        (0.1 * 0.0001, "General", "0.00001"),
+        (-0.000000001, "General", "-0.000000001"),
+        (0.0000123456, "General", "1.23456E-05"),
+        (0.0000000001, "General", "1E-10"),
         (123456789012, "General", "1.23457E+11"),
         (12345678901, "General", "12345678901"),
         (0.2928, "0%", "29%"),
         (0.12345, "0.00%", "12.35%"),
         (2.675, "0.00", "2.68"),
         (-2.5, "0.00", "-2.50"),
+        (-0.004, "0.00", "0.00"),
+        (-0.005, "0.00", "-0.01"),
         (1234567.891, "#,##0.00", "1,234,567.89"),
         (1234567, "[Red]#,##0", "1,234,567"),
         (31415.9, "0.00E+00", "3.14E+04"),
@@ -608,9 +614,11 @@ def test_the_text_of_a_format_is_written_with_its_number(tmp_path: Path) -> None
     texts = [
         (3.3, '0.0" V"', "3.3 V"),
         (-3.3, r"0.0\ \V", "-3.3 V"),
+        (-0.04, '0.0" V"', "0.0 V"),
         (3, '"Rev "0', "Rev 3"),
         (-3, '"Rev "0', "-Rev 3"),
         (2.5, 'General" samples"', "2.5 samples"),
+        (2.5, "General%", "2.5%"),
         (1234.5, "$#,##0.00", "$1,234.50"),
         (25, "0°", "25°"),
         (0.05, "+0.0%;-0.0%", "+5.0%"),
@@ -745,6 +753,11 @@ def test_conditions_choose_the_section_as_excel_does(tmp_path: Path) -> None:
         (5.25, "[>=100]0;[<=-100]0.0", "5.25"),
         # Without a condition, the first section is for numbers above zero.
         (0, "0.0;[=-1]0.0;0.000", "0.000"),
+        # Of three sections, a second one without a condition is for negative numbers.
+        (0.5, "[>1]0.0;0.00;0.000", "0.500"),
+        (-5, "[>1]0.0;0.00;0.000", "-5"),
+        (5, "[<1]0.0;-0.00;0.000", "5.000"),
+        (-5, "[>1]0.0;-0.00;0.000", "-5.00"),
         # A section whose condition only negative numbers meet drops the minus sign.
         (-1, "0.0;[=-1]0.0;0.000", "-1"),
         (-150, "[>=100]0;[<=-100]0.0;0.000", "-150"),
@@ -1363,6 +1376,8 @@ if sys.platform == "linux":
             id="semicolon-outnumbers-a-comma",
         ),
         pytest.param(b"Name\nalpha\n", "| Name |", id="one-column"),
+        pytest.param(b"sep=;\r\nName;a,b,c\r\nx;1\r\n", "| Name | a,b,c |", id="sep-line"),
+        pytest.param(b"\xef\xbb\xbfSEP=|\nName|Value\nx|1\n", "| Name | Value |", id="sep-bar"),
     ],
 )
 def test_csv_encoding_and_delimiter_are_detected(
@@ -1430,6 +1445,29 @@ def test_csv_to_md_converts_every_csv_file_of_a_folder_outside_git(
     assert sorted(path.relative_to(output).as_posix() for path in output.rglob("*.md")) == [
         "kept.md",
         "nested/deeper/also kept.md",
+    ]
+
+
+def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, content in (
+        ("a", b"Name\nx\n"),
+        ("b", b"Name\nx,y\n"),
+        ("c", b"\xb0\n"),
+        ("d", b"Z\nz"),
+    ):
+        (tmp_path / f"{name}.csv").write_bytes(content)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["csv-to-md", str(tmp_path)])
+
+    assert stopped.value.code == 1
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == ["a.md", "d.md"]
+    errors = capsys.readouterr().err.splitlines()
+    assert [error.partition(".csv: ")[0] for error in errors] == [
+        f"csv-to-md: error: {tmp_path / 'b'}",
+        f"csv-to-md: error: {tmp_path / 'c'}",
     ]
 
 

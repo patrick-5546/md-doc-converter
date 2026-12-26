@@ -613,6 +613,15 @@ def test_skipped_heading_levels_are_kept_and_reported(convert: Converter) -> Non
     assert report.status("checks") == "applied"
 
 
+def test_a_line_separator_in_word_text_starts_no_heading(convert: Converter) -> None:
+    # Word shows U+2028 in the middle of a line.
+    text = "First\u2028# second"
+    result, report, warnings = convert.reported([paragraph(text)])
+    assert result == f"{text}\n"
+    assert report.status("checks") == "applied"
+    assert "warning" not in warnings
+
+
 def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> None:
     result, report, _warnings = convert.reported(
         [
@@ -634,6 +643,19 @@ def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> N
     assert "| Reviewer <reviewer@cell.example> |" in result
     assert "  links: applied (1, 4 bare web or e-mail address(es) linked)" in report.summary()
     assert report.status("checks") == "applied"
+
+
+def test_emphasis_on_an_address_that_touches_a_letter_is_written_as_html(
+    convert: Converter,
+) -> None:
+    address = formatted(_ooxml.word_run("me@example.com"), "b")
+    result, _stats = convert(
+        [
+            paragraph_of(_ooxml.word_run("ask"), address, _ooxml.word_run("now")),
+            paragraph_of(_ooxml.word_run("ask "), copy.deepcopy(address), _ooxml.word_run(" now")),
+        ]
+    )
+    assert result == "ask<strong><me@example.com></strong>now\n\nask **<me@example.com>** now\n"
 
 
 def test_numbering_off_paragraphs_stay_with_the_list_item_before_them(convert: Converter) -> None:
@@ -2167,6 +2189,22 @@ def test_pipes_in_the_note_of_a_table_cell_are_not_escaped(convert: Converter) -
         extras={"word/footnotes.xml": _ooxml.word_xml_bytes(notes)},
     )
     assert result == ("| Header |\n| --- |\n| Cell[^1] |\n\n[^1]: Use `a|b` for $`x|y`$\n")
+
+
+def test_typed_dollar_signs_in_a_markdown_table_are_not_math(
+    convert: Converter, pandoc: str
+) -> None:
+    texts = ["from $x$ to $y$", "${HOME}/${USER}", "$A$1:$B$2", "a$$b$$c", "$5 to $10", "cost $5"]
+    result, report, warnings = convert.reported(
+        [table(row(cell("Text"), header=True), *(row(cell(text)) for text in texts), columns=1)]
+    )
+    assert result.count("\n| ") == len(texts) + 1
+    blocks = _reference.markdown_ast(result, pandoc, "test").ast["blocks"]
+    shown = _tree.stringify(blocks)
+    assert all(text in shown for text in texts)
+    assert not [element for element in _tree.walk(blocks) if element["t"] == "Math"]
+    assert report.status("checks") == "applied"
+    assert "warning" not in warnings
 
 
 def test_typed_dollar_signs_in_an_html_table_are_not_math(convert: Converter) -> None:

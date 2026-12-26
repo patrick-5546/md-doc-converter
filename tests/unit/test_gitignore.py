@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from md_doc_converter.console import Console, activated, shown
-from md_doc_converter.gitignore import ignored_by_git, skips_ignored
+from md_doc_converter.gitignore import git_ignored, ignored_by_git, skips_ignored
+from md_doc_converter.markdown.preprocess import repository_root
 
 
 def test_git_ignores_a_folder_by_a_rule_for_it_or_a_parent(tmp_path: Path) -> None:
@@ -34,6 +35,24 @@ def test_git_ignores_a_folder_by_a_rule_for_it_or_a_parent(tmp_path: Path) -> No
     expected["alias"] = True
 
     assert {folder: ignored_by_git(outer / folder) for folder in expected} == expected
+
+
+def test_git_is_asked_about_the_folder_in_a_hook_of_another_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project, other = tmp_path / "project", tmp_path / "other"
+    for repository in (project, other):
+        (repository / "docs").mkdir(parents=True)
+        subprocess.run(["git", "init", "--quiet"], cwd=repository, check=True, capture_output=True)
+    (project / ".gitignore").write_text("draft.md\n", encoding="utf-8")
+    # As Git sets them in a hook of a linked work tree.
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+
+    docs = project / "docs"
+    assert skips_ignored(None, docs)
+    assert git_ignored(["draft.md", "page.md"], docs) == {"draft.md"}
+    assert repository_root(docs) == project
 
 
 @pytest.mark.parametrize(

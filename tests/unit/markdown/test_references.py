@@ -261,6 +261,16 @@ def test_an_html_image_shows_its_src_whatever_the_screen(rendered: Render, pando
     assert ".png 2x" not in written
 
 
+@pytest.mark.parametrize("separator", ["\f", "\v", "\x85", "\u2028"])
+def test_html_targets_are_rewritten_after_a_character_that_only_python_ends_a_line_at(
+    rendered: Render, separator: str
+) -> None:
+    source = f'<div>\nOne{separator}two\n<img src="a.png"> <a href="b.md">link</a>\n</div>\n'
+    output = rendered(preprocess.preprocess(source, source_path="/docs/input.md"))
+    assert output.links == [("/docs/b.md", "", "link")]
+    assert output.images == [("/docs/a.png", "")]
+
+
 def test_structural_html_targets_are_rewritten_but_literal_code_is_not(
     rendered: Render, pandoc: str, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -23,7 +23,7 @@ from md_doc_converter import executables
 from md_doc_converter import pandoc as _pandoc
 from md_doc_converter.console import active, shown
 from md_doc_converter.download import DownloadError, download
-from md_doc_converter.gitignore import git_ignored
+from md_doc_converter.gitignore import git_environment, git_ignored
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.document import READER, MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.headings import combined_identifiers, header_blocks
@@ -281,7 +281,9 @@ def warn_missing_anchors(
     def _check(target: str, image: bool) -> str:
         if not image and target.startswith("#"):
             decoded = unquote(target[1:])
-            if decoded and decoded not in anchors and decoded not in warned:
+            # Browsers go to the top of the page for #top, in any case.
+            known = decoded.lower() in {"", "top"} or decoded in anchors
+            if not known and decoded not in warned:
                 warned.add(decoded)
                 active().warning(
                     f"broken anchor '{target}' (no matching heading or anchor)",
@@ -617,7 +619,7 @@ def collect_directory(
             # so a same-stem title page (topic.md beside topic/) stays with it.
             stem_map: dict[str, str] = {}
             for e in entries:
-                stem = e.removesuffix(".md") if e.lower().endswith(".md") else e
+                stem = e[:-3] if e.lower().endswith(".md") else e
                 if stem not in stem_map or (directory / e).is_dir():
                     stem_map[stem] = e
             ordered = []
@@ -660,9 +662,12 @@ def collect_directory(
                 continue
             full_path = directory / entry
             if full_path.is_dir():
-                sibling_md = directory / f"{entry}.md"
+                title = next(
+                    (e for e in entries if e.lower().endswith(".md") and e[:-3] == entry), None
+                )
+                sibling_md = directory / (title or f"{entry}.md")
                 sub_title: _CollectedMarkdown | None = None
-                if sibling_md.name in entries and sibling_md.is_file() and _inside(sibling_md):
+                if title and sibling_md.is_file() and _inside(sibling_md):
                     sub_title = _read_md(sibling_md)
                 if _first_reading(full_path):
                     parts.extend(_collect(full_path, sub_title))
@@ -670,7 +675,7 @@ def collect_directory(
                     # A skipped folder's title page is still a page.
                     parts.append(sub_title)
             elif full_path.is_file() and entry.lower().endswith(".md"):
-                stem = entry.removesuffix(".md") if entry.lower().endswith(".md") else entry
+                stem = entry[:-3]
                 if (stem in entries and (directory / stem).is_dir()) or not _inside(full_path):
                     continue
                 if title_content is None and not (explicit_order and parts):
@@ -891,6 +896,7 @@ def _git_toplevel(directory: Path) -> Path | None:
     try:
         proc = subprocess.run(
             [git, "-C", str(directory), "rev-parse", "--show-toplevel"],
+            env=git_environment(),
             capture_output=True,
             text=True,
             check=False,

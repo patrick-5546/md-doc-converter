@@ -263,7 +263,7 @@ def compact_table_row(line: str) -> str:
 def _table_text(value: str | None) -> str:
     # Whitespace becomes single spaces, except the no-break spaces that indent a line.
     text = re.sub(r"[^\S\u00a0]+", " ", value or "")
-    escaped = re.sub(r"([\\`*_\[\]|])", r"\\\1", html.escape(text, quote=False))
+    escaped = re.sub(r"([\\`*_\[\]|$])", r"\\\1", html.escape(text, quote=False))
     # Pandoc reads two tildes or more in a row as strikethrough, and writes one unescaped.
     return re.sub(r"~(?=~)|(?<=~)~", r"\\~", escaped)
 

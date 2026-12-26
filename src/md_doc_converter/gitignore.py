@@ -9,11 +9,30 @@ file all count, and tracked files are never skipped. Without git, nothing is ski
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 from pathlib import Path
 
 from md_doc_converter import executables
 from md_doc_converter.console import active, shown
+
+# What Git sets in a hook, or git rebase --exec sets, to name the repository that it works in.
+REPOSITORY_VARIABLES = frozenset(
+    {
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_PREFIX",
+        "GIT_WORK_TREE",
+    }
+)
+
+
+def git_environment() -> dict[str, str]:
+    """The environment for a git command that finds the repository by the folder it runs in."""
+    return {name: value for name, value in os.environ.items() if name not in REPOSITORY_VARIABLES}
 
 
 def add_option(parser: argparse.ArgumentParser) -> None:
@@ -55,6 +74,7 @@ def in_git_work_tree(directory: Path) -> bool:
     try:
         proc = subprocess.run(
             [git, "-C", str(directory), "rev-parse", "--is-inside-work-tree"],
+            env=git_environment(),
             capture_output=True,
             text=True,
             check=False,
@@ -88,6 +108,7 @@ def git_ignored(names: list[str], directory: Path) -> set[str]:
             [executables.resolve("git"), "check-ignore", "--stdin", "-z"],
             input="\0".join(names),
             cwd=directory,
+            env=git_environment(),
             capture_output=True,
             text=True,
             check=False,

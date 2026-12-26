@@ -13,6 +13,7 @@ from typing import TextIO, override
 import pytest
 
 from md_doc_converter import console as _console
+from md_doc_converter.__main__ import main
 from md_doc_converter.console import Console, Verbosity
 
 
@@ -270,6 +271,17 @@ def test_paths_inside_the_working_directory_are_shown_relative_to_it(
     assert _console.shown(tmp_path / "docs" / "a.md") == str(Path("docs", "a.md"))
     assert _console.shown(Path("docs", "a.md")) == str(Path("docs", "a.md"))
     assert _console.shown(tmp_path.parent / "b.md") == str(tmp_path.parent / "b.md")
+
+
+def test_an_interrupted_command_says_so_in_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def interrupt(*_arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("md_doc_converter.converters.csv.convert", interrupt)
+    assert main(["csv-to-md", str(tmp_path)]) == 130
+    assert capsys.readouterr().err == "md-doc-converter: interrupted\n"
 
 
 def test_counts_have_real_plurals() -> None:

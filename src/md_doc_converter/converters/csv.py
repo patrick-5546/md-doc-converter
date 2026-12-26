@@ -7,15 +7,20 @@ writes each page.
 import argparse
 import csv
 import io
+import re
 import sys
 from pathlib import Path
 
 from md_doc_converter import gitignore
-from md_doc_converter.console import Console, activated
+from md_doc_converter.console import Console, activated, active
 from md_doc_converter.markdown.tables import table_page, trim_empty_edges
 
 # The delimiters that detection chooses from, by name; on a tie the first wins.
 DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t"}
+
+
+# The line that tells Excel the delimiter, such as sep=;, before the header line.
+_SEPARATOR_LINE = re.compile(r"sep=([^\"\r\n])(?:\r\n?|\n|\Z)", re.IGNORECASE)
 
 
 def detect_delimiter(text: str) -> str:
@@ -36,7 +41,7 @@ def detect_delimiter(text: str) -> str:
 
 def csv_to_md(csv_path: Path, delimiter: str | None = None) -> str:
     """The page for the CSV file *csv_path*, or "" when it holds no text. *delimiter* is
-    detected from its header line unless given.
+    detected from its header line, or read from a line for Excel above it, unless given.
 
     A file that it cannot convert raises ValueError, which names the file.
     """
@@ -45,6 +50,9 @@ def csv_to_md(csv_path: Path, delimiter: str | None = None) -> str:
         text = csv_path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"{csv_path}: not UTF-8 ({error}); save it as CSV UTF-8") from error
+    if separator := _SEPARATOR_LINE.match(text):
+        text = text[separator.end() :]
+        delimiter = delimiter or separator[1]
     reader = csv.reader(
         io.StringIO(text, newline=""), delimiter=delimiter or detect_delimiter(text)
     )
@@ -123,8 +131,16 @@ def convert(
             raise ValueError(f"{other} and {csv_path} would both become {md_path}")
         pages.append((csv_path, md_path))
 
+    failed = False
     for csv_path, md_path in pages:
-        md_text = csv_to_md(csv_path, delimiter)
+        try:
+            md_text = csv_to_md(csv_path, delimiter)
+        except (OSError, ValueError) as error:
+            if not src.is_dir():
+                raise
+            active().error(str(error))
+            failed = True
+            continue
         if not md_text:
             print(f"Skipped (empty): {csv_path}")
             continue
@@ -135,6 +151,8 @@ def convert(
             md_path.parent.mkdir(parents=True, exist_ok=True)
             md_path.write_text(md_text, encoding="utf-8", newline="\n")
             print(f"Written: {md_path}")
+    if failed:
+        sys.exit(1)
 
 
 def main(argv: list[str] | None = None) -> None:
