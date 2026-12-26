@@ -1627,7 +1627,7 @@ def test_links_tell_a_numbered_heading_from_a_repeated_one_as_github_does(
     assert "Duplicate anchors" not in warnings
 
 
-def test_links_that_only_work_on_github_are_counted_and_stay_as_github_needs_them(
+def test_links_that_only_work_on_github_are_not_reported_without_a_target(
     convert: Converter,
 ) -> None:
     # Pandoc escapes the last character of rst_n_, which the finished Markdown has as typed.
@@ -1639,12 +1639,8 @@ def test_links_that_only_work_on_github_are_counted_and_stay_as_github_needs_the
         ]
     )
     assert "[2. Clocks & resets](#2-clocks--resets)\n" in result
-    assert report.issues() == [
-        "docx-to-md: expected in Markdown:",
-        "  4  link that works on GitHub but not on Azure DevOps Wiki",
-    ]
-    # As of every kind, the first three are shown.
-    assert warnings.count("docx-to-md: warning: Link '") == 3
+    assert report.issues() == []
+    assert "Azure DevOps" not in warnings
 
 
 @pytest.mark.parametrize(

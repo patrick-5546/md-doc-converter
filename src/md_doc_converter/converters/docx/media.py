@@ -1257,9 +1257,12 @@ class ImageStager:
     LibreOffice starts converting the drawings that the document's body shows when the stager
     is created, in the background, while the document is read; `close` waits for it. It draws
     the SVGs only once one of them is published, as most have a PNG copy that is shown instead.
+
+    What only an Azure DevOps wiki does not show is reported if the images are for a *wiki*.
     """
 
-    def __init__(self, work: Path, package: WordPackage) -> None:
+    def __init__(self, work: Path, package: WordPackage, *, wiki: bool = False) -> None:
+        self._wiki = wiki
         self.root = work / "final-images"
         self._cache = work / "emf-cache"
         self._runs = 0
@@ -1430,6 +1433,8 @@ class ImageStager:
             self._store(_vector_results(pending, self._cache / f"run-{self._runs}"))
         cached = self._converted[digest]
         for message in self._findings.pop(digest, []):
+            if message.startswith(_KEPT_USES) and not self._wiki:
+                continue
             kind = next(
                 (
                     kind

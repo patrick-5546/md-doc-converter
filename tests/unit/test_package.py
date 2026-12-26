@@ -39,6 +39,7 @@ ASSETS = (
     "markdown-body-close.html",
     "strip-colwidths.lua",
     "heading-ids.lua",
+    "toc.lua",
 )
 DOCX_ORCHESTRATION = {
     "md_doc_converter.converters.docx.cli",

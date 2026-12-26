@@ -235,6 +235,70 @@ def test_githubs_math_and_alerts_are_drawn(tmp_path: Path) -> None:
     assert '<p class="markdown-alert-title">Warning</p>' in html
 
 
+def test_a_table_of_contents_links_to_every_heading(tmp_path: Path) -> None:
+    folder = tmp_path / "guide"
+    folder.mkdir()
+    (folder / "a.md").write_text(
+        "# Setup\n\n## Use `x`[^1]\n\n###### Deepest\n\n[^1]: Note.\n", encoding="utf-8"
+    )
+    (folder / "b.md").write_text("# Setup\n\nText\n", encoding="utf-8")
+    command(tmp_path, *CLI, "md-to-html", "guide", "--toc")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    contents = re.search(r'<nav id="TOC".*?</nav>', page, re.DOTALL)
+    assert contents is not None
+    links = re.findall(r'<a href="#([^"]+)"[^>]*>(.*?)</a>', contents[0])
+    assert links == [
+        ("setup", "Setup"),
+        ("use-x", "Use <code>x</code>"),
+        ("deepest", "Deepest"),
+        ("setup-1", "Setup"),
+    ]
+    assert re.findall(r'<h[1-6] id="([^"]+)"', page) == [target for target, _text in links]
+
+    command(tmp_path, *CLI, "md-to-html", "guide", "--toc", "--title", "Design & *guide*")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    assert "<title>Design &amp; *guide*</title>" in page
+    assert page.index('<h1 class="title">Design &amp; *guide*</h1>') < page.index('id="TOC"')
+
+    command(tmp_path, *CLI, "md-to-html", "guide")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    assert 'id="TOC"' not in page
+    assert 'class="title"' not in page
+
+
+@pytest.mark.parametrize(
+    ("markdown", "options", "order"),
+    [
+        pytest.param("# A\n\n## B\n", [], ["a", "TOC: b", "b"], id="only-title"),
+        pytest.param("# A\n\n# B\n", [], ["TOC: a b", "a", "b"], id="two-titles"),
+        pytest.param("Text\n\n# A\n", [], ["TOC: a", "a"], id="text-first"),
+        pytest.param(
+            "# A\n\n## B\n",
+            ["--title", "Design & *guide*"],
+            ["Design &amp; *guide*", "TOC: a b", "a", "b"],
+            id="given-title",
+        ),
+        pytest.param("# A\n", [], ["a"], id="nothing-to-list"),
+    ],
+)
+def test_the_table_of_contents_is_below_the_title(
+    markdown: str, options: list[str], order: list[str], tmp_path: Path
+) -> None:
+    (tmp_path / "a.md").write_text(markdown, encoding="utf-8")
+    command(tmp_path, *CLI, "md-to-html", "a.md", "--toc", *options)
+    page = (tmp_path / "a.html").read_text(encoding="utf-8")
+    parts = re.finditer(
+        r'<h1 class="title">(?P<title>.*?)</h1>|<h[1-6] id="(?P<id>[^"]+)"'
+        r'|<nav id="TOC".*?</nav>',
+        page,
+        re.DOTALL,
+    )
+    assert [
+        part["title"] or part["id"] or "TOC: " + " ".join(re.findall(r'href="#([^"]+)"', part[0]))
+        for part in parts
+    ] == order
+
+
 def test_a_document_from_elsewhere_cannot_read_local_files_into_its_output(
     tmp_path: Path,
 ) -> None:
