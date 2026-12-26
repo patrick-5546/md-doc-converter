@@ -33,7 +33,9 @@ are skipped.
   `Very hidden in Excel:` for one that only the VBA editor can show again.
 
 A workbook that is encrypted, in the Excel 97-2003 format (`.xls`), or whose
-contents expand to more than 1,024 MiB is refused.
+contents expand to more than 1,024 MiB is refused. So is one with a worksheet
+whose text is so far apart that its table would have more than 5,000,000 empty
+cells; the message names the farthest cells.
 
 For clean output, each worksheet should:
 

@@ -37,6 +37,9 @@ if TYPE_CHECKING:
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
     from openpyxl.worksheet.cell_range import CellRange
 
+# The most empty cells that a worksheet's table may have. Each takes memory and room on the page,
+# but none in the workbook, so a small file could otherwise use up the memory.
+_MAX_EMPTY_CELLS = 5_000_000
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
 # A piece of the text around a number in its format: quoted text, the character after a
@@ -404,6 +407,8 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     Only the cells that the workbook stores are read, not every cell of the worksheet's extent,
     which a formatted cell far from the others extends, and which Excel can save larger still.
     """
+    from openpyxl.utils import get_column_letter
+
     sheet.reset_dimensions()
     shown: dict[tuple[int, int], str] = {}
     # openpyxl's type stubs give a read-only worksheet's rows the cells of a full one.
@@ -418,6 +423,18 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     # Found once: in the comprehension, they would be found again from every cell for each row.
     first, last = min(columns), max(columns)
     top, bottom = min(rows), max(rows)
+    if (bottom - top + 1) * (last - first + 1) - len(shown) > _MAX_EMPTY_CELLS:
+        lowest = max(shown)
+        rightmost = max(shown, key=operator.itemgetter(1))
+        far = " and ".join(
+            f"{get_column_letter(column)}{row}"
+            for row, column in dict.fromkeys((lowest, rightmost))
+        )
+        raise ValueError(
+            f"the text of worksheet {sheet.title!r} is too far apart, with more than "
+            f"{_MAX_EMPTY_CELLS:,} empty cells between; clear its farthest cells, {far}, "
+            "if they are strays"
+        )
     for linked, address in _links(sheet):
         # A link can cover far more cells than hold text, even the whole worksheet.
         for row in range(max(linked.min_row, top), min(linked.max_row, bottom) + 1):
