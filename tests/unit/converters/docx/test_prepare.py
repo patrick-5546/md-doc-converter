@@ -5,9 +5,11 @@ from __future__ import annotations
 from xml.etree import ElementTree as ET
 
 from md_doc_converter.converters.docx import package as _package
-from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx.diagnostics import TransformReport
 from md_doc_converter.converters.docx.ooxml import PACKAGE_REL, REL
+from md_doc_converter.converters.docx.prepare import document as _document
+from md_doc_converter.converters.docx.prepare import links as _links
+from md_doc_converter.converters.docx.prepare import paragraphs as _paragraphs
 from tests.support.docx import W, cell, hyperlink, paragraph, row, table
 
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
@@ -31,7 +33,7 @@ def test_hyperlinks_without_a_target_keep_their_text() -> None:
         {"Id": "site", "Target": "https://example.test/", "TargetMode": "External"},
     )
     report = TransformReport()
-    _prepare._unlink_targetless_links(root, relationships, report)
+    _links.unlink_targetless_links(root, relationships, report)
     assert [link.get(REL + "id") for link in root.iter(W + "hyperlink")] == ["site"]
     assert "".join(root.itertext()) == "PlainGoneKept"
     assert dict(report.records["links"].skipped) == {
@@ -41,7 +43,7 @@ def test_hyperlinks_without_a_target_keep_their_text() -> None:
 
 def test_the_probe_links_each_bookmark_after_the_document_content() -> None:
     root = document(paragraph("Text"), ET.Element(W + "sectPr"))
-    _prepare._probe_bookmarks(root, ["_A", "_B"], "PROBE")
+    _links.probe_bookmarks(root, ["_A", "_B"], "PROBE")
     body = root.find(W + "body")
     assert body is not None
     assert [child.tag for child in body] == [W + "p", W + "p", W + "sectPr"]
@@ -49,7 +51,7 @@ def test_the_probe_links_each_bookmark_after_the_document_content() -> None:
     assert "".join(probe.itertext()).startswith("PROBE")
     assert [link.get(W + "anchor") for link in probe.iter(W + "hyperlink")] == ["_A", "_B"]
     unchanged = document(paragraph("Text"))
-    _prepare._probe_bookmarks(unchanged, [], "PROBE")
+    _links.probe_bookmarks(unchanged, [], "PROBE")
     assert len(unchanged.findall(f"./{W}body/{W}p")) == 1
 
 
@@ -62,7 +64,7 @@ def test_rows_without_cells_go_and_so_do_tables_left_without_rows() -> None:
         table(row(cell(table(row(), columns=1)), cell("x"))),
     )
     report = TransformReport()
-    _prepare._prepare_tables(root, _prepare._paragraph_numbers(root), report)
+    _document._prepare_tables(root, _paragraphs.paragraph_numbers(root), report)
     shapes = [
         [len(item.findall(W + "tc")) for item in found.findall(W + "tr")]
         for found in root.iter(W + "tbl")
@@ -77,9 +79,9 @@ def test_equations_and_symbols_show_text_but_spaces_do_not() -> None:
     ET.SubElement(formula, MATH + "t").text = "x"
     symbol = paragraph("", "Heading2")
     ET.SubElement(ET.SubElement(symbol, W + "r"), W + "sym", {W + "char": "F0FC"})
-    assert _prepare._shows_text(equation)
-    assert _prepare._shows_text(symbol)
-    assert not _prepare._shows_text(paragraph("\xa0 ", "Heading2"))
+    assert _paragraphs.shows_text(equation)
+    assert _paragraphs.shows_text(symbol)
+    assert not _paragraphs.shows_text(paragraph("\xa0 ", "Heading2"))
 
 
 def test_strict_namespaces_are_read_as_transitional_ones() -> None:

@@ -10,7 +10,6 @@ import pytest
 from md_doc_converter.converters.docx import bookmarks as _bookmarks
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import package as _package
-from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import publication as _publication
 from md_doc_converter.converters.docx import transforms as _transforms
 from md_doc_converter.converters.docx import tree as _tree
@@ -20,6 +19,8 @@ from md_doc_converter.converters.docx.models import (
     ConversionError,
     DocumentNavigation,
 )
+from md_doc_converter.converters.docx.prepare import document as _document
+from md_doc_converter.converters.docx.prepare import links as _links
 from md_doc_converter.pandoc import JSONValue
 from tests.support.docx import W, bookmark, cell, hyperlink, paragraph, row, table, write_docx
 
@@ -34,7 +35,7 @@ def navigate(
     report = TransformReport()
     work = tmp_path / "work"
     work.mkdir()
-    prepared = _prepare.prepare_document(_package.read_package(paths), paths, work, report)
+    prepared = _document.prepare_document(_package.read_package(paths), paths, work, report)
     tree = _tree.read_docx(prepared.path, work / "media", pandoc)
     blocks = _tree.items(tree["blocks"])
     resolved = _bookmarks.read_probe(blocks, prepared.probe, prepared.bookmarks)
@@ -169,8 +170,8 @@ def test_toc_and_cross_reference_bookmarks_that_start_early_are_reported(
         "links to it lead where it starts, as in Word"
         for name, text in (("_TocLate", "Beta"), ("_RefLate", "Delta"))
     ]
-    assert report.kinds[_prepare.DRIFTED_BOOKMARK] == 2
-    assert report.sections[_prepare.DRIFTED_BOOKMARK] == "word"
+    assert report.kinds[_links.DRIFTED_BOOKMARK] == 2
+    assert report.sections[_links.DRIFTED_BOOKMARK] == "word"
     # Reported, not moved: links lead where the bookmark starts, as Word's do.
     keys = {heading.title: heading.key for heading in found.headings}
     assert found.bookmark_sections["_TocLate"] == BookmarkSection(keys["Alpha"], True)
@@ -204,7 +205,7 @@ def test_bookmark_spans_go_and_links_to_missing_bookmarks_become_text(
     assert not [element for element in _tree.walk(blocks) if element["t"] == "Span"]
     assert [element["t"] for element in _tree.walk(blocks) if element["t"] == "Link"] == ["Link"]
     assert found.link_targets == ["#_Target"]
-    assert dict(report.records["links"].skipped) == {_prepare.MISSING_BOOKMARK: 1}
+    assert dict(report.records["links"].skipped) == {_links.MISSING_BOOKMARK: 1}
 
 
 def test_a_lost_probe_is_an_error() -> None:

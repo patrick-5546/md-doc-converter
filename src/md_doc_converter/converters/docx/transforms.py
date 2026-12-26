@@ -17,7 +17,7 @@ from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tree as _tree
 from md_doc_converter.converters.docx.diagnostics import TransformReport
 from md_doc_converter.converters.docx.models import ConversionError, ConversionPaths
-from md_doc_converter.converters.docx.prepare import PreparedDocument
+from md_doc_converter.converters.docx.prepare.document import PreparedDocument
 from md_doc_converter.converters.docx.tables import EMPTY_ITEMS
 from md_doc_converter.converters.docx.tree import Element, JSONValue, MathSyntax
 from md_doc_converter.markdown import addresses as _addresses
@@ -928,7 +928,7 @@ def place_list_content(blocks: list[JSONValue], marker: str, report: TransformRe
     shows it in, and go on with the list after it, as Pandoc does with an unbroken list.
 
     The steps of the paragraphs of *marker*, which go, are those of
-    prepare._mark_list_content. A list that Pandoc did not make as the preparation expected
+    prepare.lists.mark_list_content. A list that Pandoc did not make as the preparation expected
     stays as Pandoc made it, as does every list after it, and the report says so.
     """
     kept: list[JSONValue] = []

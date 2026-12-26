@@ -31,7 +31,7 @@ tests/
 ```
 
 `converters/docx/pipeline.py` runs Word conversion's stages: `package.py`
-reads the Word package, `prepare.py` writes the copy that Pandoc reads,
+reads the Word package, `prepare/` writes the copy that Pandoc reads,
 `tree.py` reads it into Pandoc's document tree and writes GFM, `transforms.py`,
 `bookmarks.py`, `tables.py` and `media.py` rewrite the tree and publish the
 images, `normalization.py` repairs the Markdown, `navigation.py` settles heading

@@ -32,12 +32,14 @@ from md_doc_converter.converters.docx import models as _models
 from md_doc_converter.converters.docx import normalization as _normalization
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import pipeline as _pipeline
-from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import publication as _publication
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import tree as _tree
 from md_doc_converter.converters.docx import validation as _validation
+from md_doc_converter.converters.docx.prepare import document as _document
+from md_doc_converter.converters.docx.prepare import headings as _headings
+from md_doc_converter.converters.docx.prepare import lists as _lists
 from md_doc_converter.markdown.file_paths import url_path
 from tests.support import documents
 from tests.support.docx import (
@@ -502,7 +504,7 @@ def test_a_numbered_heading_style_makes_headings(convert: Converter) -> None:
     assert result.startswith("# Purpose\n\nText one\n\n## Signals\n\nText two\n")
     assert not any("outline-level heading" in line for line in report.summary())
     # Word numbers both headings, which is reported once.
-    assert warnings == f"docx-to-md: warning: headings: {_prepare.HEADING_NUMBERS}\n"
+    assert warnings == f"docx-to-md: warning: headings: {_headings.HEADING_NUMBERS}\n"
     assert report.issues()[0] == "docx-to-md: expected in Markdown:"
 
 
@@ -529,7 +531,7 @@ def test_heading_numbers_are_reported_only_when_word_shows_them(
         extras={"word/numbering.xml": _ooxml.word_xml_bytes(numbering)},
     )
     assert result == "# Purpose\n"
-    assert report.kinds[_prepare.HEADING_NUMBERS] == shown
+    assert report.kinds[_headings.HEADING_NUMBERS] == shown
 
 
 def test_a_paragraph_numbered_in_a_numbered_heading_style_stays_a_list_item(
@@ -608,8 +610,8 @@ def test_skipped_heading_levels_are_kept_and_reported(convert: Converter) -> Non
         "headings: Word heading 'Three', at level 3, follows a level 1 heading; kept at its level",
         "headings: Word heading 'Five', at level 5, follows a level 2 heading; kept at its level",
     ]
-    assert report.kinds[_prepare.SKIPPED_LEVEL] == 2
-    assert report.sections[_prepare.SKIPPED_LEVEL] == "word"
+    assert report.kinds[_headings.SKIPPED_LEVEL] == 2
+    assert report.sections[_headings.SKIPPED_LEVEL] == "word"
     assert report.status("checks") == "applied"
 
 
@@ -895,8 +897,8 @@ def test_a_word_list_going_on_after_a_block_not_indented_into_it_is_reported(
         f"lists: paragraph 3: Word {kind} between items of a list is not indented into the "
         "list; the items after it start a new list"
     ) in warnings
-    assert report.kinds[_prepare.UNINDENTED_IN_LIST] == 1
-    assert report.sections[_prepare.UNINDENTED_IN_LIST] == "word"
+    assert report.kinds[_lists.UNINDENTED_IN_LIST] == 1
+    assert report.sections[_lists.UNINDENTED_IN_LIST] == "word"
 
 
 @pytest.mark.parametrize(
@@ -923,7 +925,7 @@ def test_a_block_not_indented_into_a_word_list_before_an_outermost_item_is_not_r
         extras={"word/numbering.xml": numbering_xml("decimal", 1, indent=720)},
     )
     assert result == "1. Power up\n   1. Clock tree\n\nHold the reset meanwhile.\n\n2. Run\n"
-    assert report.kinds[_prepare.UNINDENTED_IN_LIST] == 0
+    assert report.kinds[_lists.UNINDENTED_IN_LIST] == 0
     assert "lists:" not in warnings
 
 
@@ -1841,9 +1843,9 @@ def test_caption_numbers_that_show_nothing_are_kept_and_reported(convert: Conver
             "the fields are updated; see Updating the fields in Word, in md-doc-converter's "
             "Word conversion guide"
         ) in warnings
-    assert report.kinds[_prepare.EMPTY_SEQUENCE] == 2
-    assert report.sections[_prepare.EMPTY_SEQUENCE] == "word"
-    assert f"  2  {_prepare.EMPTY_SEQUENCE}" in report.issues()
+    assert report.kinds[_document.EMPTY_SEQUENCE] == 2
+    assert report.sections[_document.EMPTY_SEQUENCE] == "word"
+    assert f"  2  {_document.EMPTY_SEQUENCE}" in report.issues()
 
 
 def test_cross_references_to_a_paragraph_number_that_show_0_are_kept_and_reported(
@@ -1875,8 +1877,8 @@ def test_cross_references_to_a_paragraph_number_that_show_0_are_kept_and_reporte
         "in Word"
         for number in (2, 5, 6)
     ]
-    assert report.kinds[_prepare.ZERO_REFERENCE] == 3
-    assert report.sections[_prepare.ZERO_REFERENCE] == "word"
+    assert report.kinds[_document.ZERO_REFERENCE] == 3
+    assert report.sections[_document.ZERO_REFERENCE] == "word"
 
 
 def test_bookmarks_in_leading_title_paragraphs_keep_their_position(convert: Converter) -> None:
@@ -4530,7 +4532,7 @@ def test_unsafe_destination_is_rejected_before_conversion_or_intermediates_creat
     os.link(source, output)
     intermediates = tmp_path / "intermediates"
     prepare = mock.Mock()
-    monkeypatch.setattr(_prepare, "prepare_document", prepare)
+    monkeypatch.setattr(_document, "prepare_document", prepare)
     with pytest.raises(_models.ConversionError, match=r"aliases the source DOCX"):
         _pipeline.convert_docx(source, output, keep_intermediates=intermediates)
     prepare.assert_not_called()
@@ -5724,8 +5726,8 @@ def test_a_document_imported_into_the_document_is_reported(convert: Converter) -
         "docx-to-md: warning: Word imported document (altChunk) after paragraph 1: not "
         "converted; omitted; save the document in Word"
     ) in warnings
-    assert report.kinds[_prepare.IMPORTED_DOCUMENT] == 1
-    assert report.sections[_prepare.IMPORTED_DOCUMENT] == "word"
+    assert report.kinds[_document.IMPORTED_DOCUMENT] == 1
+    assert report.sections[_document.IMPORTED_DOCUMENT] == "word"
 
 
 def test_brackets_stay_escaped_only_where_they_could_be_read_differently(

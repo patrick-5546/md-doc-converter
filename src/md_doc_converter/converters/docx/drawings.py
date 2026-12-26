@@ -18,9 +18,7 @@ from md_doc_converter import executables
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx.diagnostics import FATAL_ERRORS, describe
-from md_doc_converter.converters.docx.models import (
-    ConversionError,
-)
+from md_doc_converter.converters.docx.models import ConversionError
 from md_doc_converter.converters.docx.svg import (
     XHTML,
     UnsafeSvgError,

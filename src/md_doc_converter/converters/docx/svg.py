@@ -9,9 +9,7 @@ from typing import override
 from xml.etree import ElementTree as ET
 from xml.parsers import expat
 
-from md_doc_converter.converters.docx.models import (
-    ConversionError,
-)
+from md_doc_converter.converters.docx.models import ConversionError
 
 XHTML = "{http://www.w3.org/1999/xhtml}"
 

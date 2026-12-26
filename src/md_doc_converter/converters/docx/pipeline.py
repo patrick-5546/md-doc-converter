@@ -15,7 +15,6 @@ from md_doc_converter.converters.docx import media as _media
 from md_doc_converter.converters.docx import navigation as _navigation
 from md_doc_converter.converters.docx import normalization as _normalization
 from md_doc_converter.converters.docx import package as _package
-from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import publication as _publication
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
@@ -31,6 +30,7 @@ from md_doc_converter.converters.docx.models import (
     HeadingChange,
     WordPackage,
 )
+from md_doc_converter.converters.docx.prepare import document as _document
 
 NEEDS_PANDOC = "Word conversion needs Pandoc, which is not installed; run md-doc-converter setup"
 
@@ -53,7 +53,7 @@ def _tree_markdown(
     target: _navigation.Target,
 ) -> tuple[str, DocumentNavigation, dict[str, int]]:
     """The Markdown of the prepared document as Pandoc reads it, with each transform applied."""
-    prepared = _prepare.prepare_document(package, paths, work, report)
+    prepared = _document.prepare_document(package, paths, work, report)
     tree = _tree.read_docx(prepared.path, work / "pandoc-media", pandoc)
     blocks, api = _tree.items(tree["blocks"]), tree["pandoc-api-version"]
     _transforms.drop_counters(blocks, prepared.counter_marker)

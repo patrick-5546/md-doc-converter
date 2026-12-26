@@ -18,7 +18,7 @@ from md_doc_converter.converters.docx.models import (
     DocumentNavigation,
     SourceHeading,
 )
-from md_doc_converter.converters.docx.prepare import MISSING_BOOKMARK
+from md_doc_converter.converters.docx.prepare.links import MISSING_BOOKMARK
 from md_doc_converter.converters.docx.tree import Element, JSONValue
 
 # Content that shows something, so that a bookmark before it is not at the next heading.
