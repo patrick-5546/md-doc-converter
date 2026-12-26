@@ -91,6 +91,9 @@ class RenderOptions:
     download_images: bool = False
     # A language tag; None or blank selects the default.
     lang: str | None = None
+    toc: bool = False
+    # A title above the document, on one line; blank gives none.
+    title: str = ""
 
 
 def pdf_timeout_seconds(value: str | None) -> int:
@@ -326,13 +329,18 @@ def _prepare_markdown(
         raise RenderError(f"cannot prepare {source}: {error}") from error
 
 
-def titled(document: dict[str, _pandoc.JSONValue]) -> dict[str, _pandoc.JSONValue]:
-    """*document*, titled after the level-1 heading that it opens with, unless it has a title."""
+def titled(document: dict[str, _pandoc.JSONValue], given: str = "") -> dict[str, _pandoc.JSONValue]:
+    """*document* with the title *given*, which its page shows too, or else titled after the
+    level-1 heading that it opens with, unless it has a title."""
     # Imported here so command-line help does not load the Markdown toolchain.
     from md_doc_converter.markdown.headings import collect_headings
 
     meta, blocks = document.get("meta"), document.get("blocks")
-    if not isinstance(meta, dict) or "title" in meta or "pagetitle" in meta:
+    if not isinstance(meta, dict):
+        return document
+    if given := " ".join(given.split()):
+        return {**document, "meta": {**meta, "title": {"t": "MetaString", "c": given}}}
+    if "title" in meta or "pagetitle" in meta:
         return document
     if not isinstance(blocks, list) or not blocks:
         return document
@@ -429,8 +437,8 @@ def render_markdown(
         try:
             name = destination.stem
             # Pandoc reads the document as prepared, already parsed, as Pandoc JSON. Its HTML
-            # title is the level-1 heading that the document opens with, or else the name of
-            # this file.
+            # title is the title given, the level-1 heading that the document opens with, or else
+            # the name of this file.
             document = work / "document" / f"{name}.json"
             document.parent.mkdir()
             active().status("preparing the Markdown")
@@ -440,7 +448,7 @@ def render_markdown(
                 download_images=options.download_images,
             )
             document.write_text(
-                json.dumps(titled(prepared.document)), encoding="utf-8", newline="\n"
+                json.dumps(titled(prepared.document, options.title)), encoding="utf-8", newline="\n"
             )
 
             styles_file = work / "page-styles.html"
@@ -470,6 +478,8 @@ def render_markdown(
                 "--standalone",
                 # The HTML's language, which Chrome gives the PDF too.
                 f"--metadata=lang={lang}",
+                # After the filters in the defaults file, which draw a heading's math.
+                *([f"--lua-filter={asset_path('toc.lua')}"] if options.toc else []),
                 "--include-in-header",
                 str(styles_file),
                 "-o",
@@ -585,6 +595,17 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
         help=f"Document language tag (default: ${LANG_VARIABLE}, or {LANG_DEFAULT})",
     )
     parser.add_argument(
+        "--title",
+        metavar="TEXT",
+        default="",
+        help="Title above the document, such as for a folder (default: none)",
+    )
+    parser.add_argument(
+        "--toc",
+        action="store_true",
+        help="Add a table of contents below the title: a list of links to the headings",
+    )
+    parser.add_argument(
         "--extra-css",
         type=Path,
         metavar="FILE",
@@ -630,6 +651,8 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
         keep_intermediates=arguments.keep_intermediates,
         download_images=arguments.download_images,
         lang=os.environ.get(LANG_VARIABLE) if arguments.lang is None else arguments.lang,
+        toc=arguments.toc,
+        title=arguments.title,
     )
     console = Console(f"md-to-{action}", arguments.verbosity)
     console.note(f"rendering {shown(arguments.input)}")
