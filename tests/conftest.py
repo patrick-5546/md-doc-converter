@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from hypothesis import settings
 
+from md_doc_converter.gitignore import REPOSITORY_VARIABLES
 from tests.support import suites, web_server
 from tests.support.fake_tools import FakeTools
 
@@ -20,6 +21,9 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "md-doc-converter"))
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # In a hook, the tests' own git commands would work in this repository.
+    for name in REPOSITORY_VARIABLES:
+        os.environ.pop(name, None)
     suites.use_project_toolchain()
     config.pluginmanager.register(SkipsFail(), "skips-fail")
 
