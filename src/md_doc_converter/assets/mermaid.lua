@@ -1,21 +1,12 @@
--- Render Mermaid diagrams, the `mermaid` code blocks, as SVG images with mermaid-cli.
+-- Render Mermaid diagrams, the `mermaid` code blocks, as SVG images.
 --
--- mermaid-cli renders all of a document's diagrams in one run, with one browser. Each block
--- becomes a paragraph holding an image of its diagram, embedded as a data URI and tagged with
--- the mermaid-diagram class that style-overrides.css scales. Mermaid's defaults apply, except
--- mermaid-config.json's label fonts and, for the diagram types that it lists, its unlimited
--- width, which style-overrides.css then limits.
---
--- MD_DOC_CONVERTER_MMDC names mermaid-cli's script, which MD_DOC_CONVERTER_NODE, Node.js, runs,
--- and MD_DOC_CONVERTER_MERMAID_CONFIG an optional Mermaid configuration file.
--- MD_DOC_CONVERTER_PUPPETEER_CONFIG names the launch options of mermaid-cli's browser. The
--- browser's proxy, a closed port for loopback addresses too, fails every request that mermaid-cli
--- does not answer itself. A diagram from elsewhere could otherwise tell its author when and where
--- it was rendered, or reach addresses inside the network.
+-- mermaid-render.mjs draws all of a document's diagrams, with Mermaid's defaults, in one run of
+-- MD_DOC_CONVERTER_NODE, Node.js, and a document without diagrams runs none. Each block becomes a
+-- paragraph holding an image of its diagram, embedded as a data URI and tagged with the
+-- mermaid-diagram class that style-overrides.css scales.
 
+local RENDERER = pandoc.path.join({ pandoc.path.directory(PANDOC_SCRIPT_FILE), "mermaid-render.mjs" })
 local IMAGE_CLASS = "mermaid-diagram"
--- In Markdown input, mmdc ends a diagram at the first line ending in three backticks or colons.
-local FENCE_END = "[`:][`:][`:][ \t]*\n"
 -- The alt text for each type of diagram, which Mermaid names in its SVG's aria-roledescription.
 local DIAGRAM_TYPES = {
   agentflow = "Agent flow diagram",
@@ -26,12 +17,12 @@ local DIAGRAM_TYPES = {
   cynefin = "Cynefin diagram",
   er = "Entity relationship diagram",
   eventmodeling = "Event model",
-  ["flowchart-elk"] = "Flowchart",
-  ["flowchart-v2"] = "Flowchart",
+  flowchart = "Flowchart",
   gantt = "Gantt chart",
   gitGraph = "Git graph",
   ishikawa = "Ishikawa diagram",
   journey = "User journey",
+  json = "Data tree",
   kanban = "Kanban board",
   mindmap = "Mind map",
   packet = "Packet diagram",
@@ -61,74 +52,6 @@ local function is_diagram(block)
   return block.classes:includes("mermaid")
 end
 
-local function fail(message)
-  error("mermaid.lua: " .. message, 0)
-end
-
--- The command that runs mermaid-cli: Node.js and mermaid-cli's script.
-local function mmdc_command()
-  local mmdc = os.getenv("MD_DOC_CONVERTER_MMDC") or ""
-  if mmdc == "" or not pandoc.path.exists(mmdc) then
-    fail("mermaid-cli (mmdc) is not installed; run `md-doc-converter setup`")
-  end
-  local node = os.getenv("MD_DOC_CONVERTER_NODE") or ""
-  if node == "" then
-    fail("Node.js, which runs mermaid-cli, was not found on PATH")
-  end
-  return { node = node, script = mmdc }
-end
-
--- Run mmdc; return whether it succeeded and what it wrote to standard error.
-local function run(mmdc, input, output, extra)
-  local arguments = { mmdc.script, "--input", input, "--output", output, "--quiet" }
-  local config = os.getenv("MD_DOC_CONVERTER_MERMAID_CONFIG") or ""
-  if config ~= "" then
-    arguments[#arguments + 1] = "--configFile"
-    arguments[#arguments + 1] = config
-  end
-  local browser = os.getenv("MD_DOC_CONVERTER_PUPPETEER_CONFIG") or ""
-  if browser ~= "" then
-    arguments[#arguments + 1] = "--puppeteerConfigFile"
-    arguments[#arguments + 1] = browser
-  end
-  for _, value in ipairs(extra or {}) do
-    arguments[#arguments + 1] = value
-  end
-  local status, _, errors = pandoc.system.command(mmdc.node, arguments)
-  return not status, errors
-end
-
-local function read(file)
-  if pandoc.path.exists(file) then
-    return pandoc.system.read_file(file)
-  end
-end
-
--- Render the diagrams at `indices` in one run; return their SVGs by index, or nil.
-local function render_together(mmdc, directory, diagrams, indices)
-  local parts = {}
-  for _, index in ipairs(indices) do
-    parts[#parts + 1] = "```mermaid\n" .. diagrams[index] .. "\n```\n"
-  end
-  local input = pandoc.path.join({ directory, "diagrams.md" })
-  local artefacts = pandoc.path.join({ directory, "svg" })
-  pandoc.system.write_file(input, table.concat(parts, "\n"))
-  pandoc.system.make_directory(artefacts, true)
-  local output = pandoc.path.join({ directory, "rendered.md" })
-  if not run(mmdc, input, output, { "--artefacts", artefacts }) then
-    return nil
-  end
-  local svgs = {}
-  for position, index in ipairs(indices) do
-    -- mmdc names the image of the nth diagram <output name>-<n>.svg.
-    svgs[index] = read(pandoc.path.join({ artefacts, "rendered-" .. position .. ".svg" }))
-    if not svgs[index] then
-      return nil
-    end
-  end
-  return svgs
-end
-
 -- A diagram's front matter, between lines of three dashes, or nil; and the rest of it.
 local function front_matter(diagram)
   local front, body = diagram:match("^%s*%-%-%-[ \t]*\n(.-)\n%-%-%-[ \t]*\n(.*)$")
@@ -147,49 +70,32 @@ local function describe(diagram, index, count)
   return string.format("Mermaid diagram %d of %d (%s)", index, count, first)
 end
 
--- mmdc's message, without the JavaScript stack trace that follows it.
-local function message(errors)
-  local lines = {}
-  for line in ((errors or "") .. "\n"):gmatch("(.-)\n") do
-    if line:find("^%s+at ") or line:find("%(https?://") or line:find("%(file://") then
-      break
-    end
-    lines[#lines + 1] = line
+-- The SVG of each diagram, in order, or nil and why there is none. What Mermaid leaves out of a
+-- diagram, such as a setting that it does not know, is a warning.
+local function render(diagrams)
+  local node = os.getenv("MD_DOC_CONVERTER_NODE") or ""
+  if node == "" then
+    return nil, "Node.js, which draws the diagrams, was not found on PATH"
   end
-  return (table.concat(lines, "\n"):gsub("%s+$", ""))
-end
-
-local function render_alone(mmdc, directory, diagrams, index)
-  local input = pandoc.path.join({ directory, "diagram-" .. index .. ".mmd" })
-  local output = pandoc.path.join({ directory, "diagram-" .. index .. ".svg" })
-  pandoc.system.write_file(input, diagrams[index])
-  local succeeded, errors = run(mmdc, input, output)
-  local svg = succeeded and read(output)
-  if not svg then
-    fail(describe(diagrams[index], index, #diagrams) .. " could not be rendered:\n" .. message(errors))
+  local status, output, errors =
+    pandoc.system.command(node, { RENDERER }, pandoc.json.encode(diagrams))
+  if status then
+    return nil, "cannot draw the diagrams:\n" .. errors:gsub("%s+$", "")
   end
-  return svg
-end
-
-local function render(mmdc, directory, diagrams)
-  local together, alone = {}, {}
-  for index, diagram in ipairs(diagrams) do
-    local list = (diagram .. "\n"):find(FENCE_END) and alone or together
-    list[#list + 1] = index
+  local result = pandoc.json.decode(output, false)
+  if result.failed then
+    local diagram = describe(diagrams[result.failed], result.failed, #diagrams)
+    -- Without the lines that point at a character of the line above, which the renderer joins.
+    local message = result.message:gsub("\n +|[^\n]*", ""):gsub("%s+$", "")
+    return nil, diagram .. " could not be rendered:\n" .. message
   end
   local svgs = {}
-  if #together > 0 then
-    svgs = render_together(mmdc, directory, diagrams, together)
-    if not svgs then
-      -- Render each diagram on its own to name the one that fails.
-      svgs, alone = {}, {}
-      for index = 1, #diagrams do
-        alone[index] = index
-      end
+  for index, drawn in ipairs(result.diagrams) do
+    svgs[index] = drawn.svg
+    for _, warning in ipairs(drawn.warnings) do
+      local message = describe(diagrams[index], index, #diagrams) .. ": " .. warning
+      io.stderr:write("[WARNING] ", (message:gsub("%s+", " ")), "\n")
     end
-  end
-  for _, index in ipairs(alone) do
-    svgs[index] = render_alone(mmdc, directory, diagrams, index)
   end
   return svgs
 end
@@ -278,10 +184,10 @@ function Pandoc(document)
   if #diagrams == 0 then
     return nil
   end
-  local mmdc = mmdc_command()
-  local svgs = pandoc.system.with_temporary_directory("md-doc-converter-mermaid", function(directory)
-    return render(mmdc, directory, diagrams)
-  end)
+  local svgs, problem = render(diagrams)
+  if not svgs then
+    error("mermaid.lua: " .. problem, 0)
+  end
   local position = 0
   return document:walk({
     CodeBlock = function(block)

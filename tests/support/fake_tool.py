@@ -1,4 +1,4 @@
-"""A stand-in for pandoc, node, npm, and the mermaid-cli and Puppeteer command lines.
+"""A stand-in for pandoc, node, npm, and the Puppeteer command line.
 
 `fake_tools.write_fake_tools` writes executables that call `main` with their configuration.
 Each fake answers ``--version`` with its configured version; records in a JSON-lines log the
@@ -11,11 +11,11 @@ completes, but not of pandoc's ``--to=json`` runs; and writes the files that the
   document it reads, as Markdown, wrapped in the inlined styles as the HTML;
 - node runs a script that holds ``fake:<command>`` as that command, recorded under its name;
   renders each formula that katex-render.mjs reads as its TeX in a katex tag, marked if
-  displayed; and otherwise writes a placeholder PDF, as the PDF printer would;
-- npm installs the package files that rendering reads, with the scripts of mermaid-cli's mmdc
-  and Puppeteer's command line;
-- mmdc finds the diagrams in Markdown as mermaid-cli does; writes each diagram's text as its SVG,
-  or a diagram that is SVG as it is; and fails on a diagram that contains ``FAIL``;
+  displayed; draws each diagram that mermaid-render.mjs reads as its text in an svg tag, or one
+  that is SVG as it is, warns of one that contains ``WARN``, and fails on one that contains
+  ``FAIL``; and otherwise writes a placeholder PDF, as the PDF printer would;
+- npm installs the package files that rendering reads, with the script of Puppeteer's command
+  line;
 - puppeteer installs a browser executable.
 
 Setting ``FAKE_TOOL_FAIL`` to a tool's name makes its other calls exit with status 3, unrecorded.
@@ -83,33 +83,23 @@ def _option(arguments: list[str], name: str) -> str:
     return arguments[arguments.index(name) + 1]
 
 
-def _mmdc(arguments: list[str], record: dict[str, object]) -> int:
-    source = Path(_option(arguments, "--input")).read_text(encoding="utf-8")
-    output = Path(_option(arguments, "--output"))
-    if "--artefacts" in arguments:
-        diagrams = [
-            diagram.removesuffix("\n")
-            for diagram in re.findall(
-                r"^[^\S\n]*[`:]{3}mermaid[^\S\n]*\r?\n([\s\S]*?)[`:]{3}[^\S\n]*$",
-                source,
-                re.MULTILINE,
-            )
-        ]
-        artefacts = Path(_option(arguments, "--artefacts"))
-        images = [
-            artefacts / f"{output.stem}-{number}.svg" for number in range(1, len(diagrams) + 1)
-        ]
-    else:
-        diagrams, images = [source], [output]
+def _mermaid(record: dict[str, object]) -> None:
+    diagrams = json.loads(sys.stdin.read())
     record["diagrams"] = diagrams
-    if any("FAIL" in diagram for diagram in diagrams):
-        sys.stderr.write("Error: Parse error on line 2\n    at parse (file:///mermaid.mjs:1:1)\n")
-        return 1
-    for diagram, image in zip(diagrams, images, strict=True):
-        # A diagram that is already SVG, such as one that names its type, is its own image.
-        svg = diagram if diagram.startswith("<svg") else f"<svg>{diagram}</svg>"
-        image.write_text(svg, encoding="utf-8")
-    return 0
+    for number, diagram in enumerate(diagrams, start=1):
+        if "FAIL" in diagram:
+            message = "Error at line 2:\n2 |  FAIL\n  |  ^\nExpected: text"
+            print(json.dumps({"failed": number, "message": message}))
+            return
+    # A diagram that is already SVG, such as one that names its type, is its own image.
+    drawn = [
+        {
+            "svg": text if text.startswith("<svg") else f"<svg>{text}</svg>",
+            "warnings": ["The setting is\nignored."] if "WARN" in text else [],
+        }
+        for text in diagrams
+    ]
+    print(json.dumps({"diagrams": drawn}))
 
 
 def _katex(record: dict[str, object]) -> None:
@@ -150,7 +140,6 @@ def main(config: Config) -> int:
         return 0
     if os.environ.get("FAKE_TOOL_FAIL") == tool:
         return 3
-    status = 0
     record: dict[str, object] = {
         "tool": tool,
         "path": sys.argv[0],
@@ -168,10 +157,10 @@ def main(config: Config) -> int:
         )
     elif tool == "node" and arguments[0].endswith("katex-render.mjs"):
         _katex(record)
+    elif tool == "node" and arguments[0].endswith("mermaid-render.mjs"):
+        _mermaid(record)
     elif tool == "node":
         Path(_option(arguments, "-o")).write_bytes(b"%PDF-fake")
-    elif tool == "mmdc":
-        status = _mmdc(arguments, record)
     elif tool == "npm":
         _npm(config)
     elif tool == "puppeteer":
@@ -181,4 +170,4 @@ def main(config: Config) -> int:
         browser.chmod(0o755)
     with Path(config["log"]).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record) + "\n")
-    return status
+    return 0

@@ -5,14 +5,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@mermaid-js/layout-tidy-tree": "^1.0.1",
-    "@mermaid-js/mermaid-cli": "^12.2.0",
+    "@iconify-json/fa7-brands": "^1.2.4",
+    "@iconify-json/fa7-regular": "^1.2.3",
+    "@iconify-json/fa7-solid": "^1.2.5",
+    "@mermaid-js/mermaid-max": "^13.0.0",
     "github-markdown-css": "^5.9.0",
     "katex": "^0.19.1",
-    "mermaid": "^12.4.1",
     "puppeteer": "^25.19.0"
-  },
-  "overrides": {
-    "katex": "$katex"
   }
 }

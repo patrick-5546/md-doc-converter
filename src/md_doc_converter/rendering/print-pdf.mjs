@@ -5,10 +5,9 @@
 // down to fit, so that Chrome need not shrink every page. The PDF is tagged and
 // has bookmarks for the headings. It loads Puppeteer from the node_modules
 // directory given on the command line, and Puppeteer starts the
-// chrome-headless-shell that `md-doc-converter setup` installs, which Mermaid
-// also uses, finding it through PUPPETEER_CACHE_DIR. Each browser step, loading
-// the page and printing it, may take at most --timeout-seconds (0 disables the
-// limit).
+// chrome-headless-shell that `md-doc-converter setup` installs, finding it
+// through PUPPETEER_CACHE_DIR. Each browser step, loading the page and printing
+// it, may take at most --timeout-seconds (0 disables the limit).
 //
 // Usage: node print-pdf.mjs --node-modules DIR --timeout-seconds N -o output.pdf input.html
 import { writeFile } from "node:fs/promises";

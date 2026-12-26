@@ -152,36 +152,34 @@ is printed with JavaScript off, and the browser loads nothing but the HTML.
 ## Mermaid diagrams
 
 Each `mermaid` code block becomes an image of its diagram, drawn by
-[mermaid-cli](https://github.com/mermaid-js/mermaid-cli) in one run for the
-whole render and embedded in the HTML. Diagrams use Mermaid's defaults, such as
-the ELK layout for flowcharts and state, class and ER diagrams, except that
-their labels use the text's sans-serif fonts, so that a PDF's diagram text can
-be found and copied. A diagram can choose others in its front matter, for
-example the dagre layout of earlier Mermaid versions, or another font with
-`fontFamily`:
+[Mermaid](https://mermaid.js.org/) and embedded in the HTML. Its front matter can
+hold Mermaid's settings, such as another layout:
 
 ````markdown
 ```mermaid
 ---
 config:
-  layout: dagre
+  layout: elk
 ---
 flowchart LR
   Request --> Response
 ```
 ````
 
-Diagrams are shown at 75% of their natural size, and no wider than the page. A
-diagram that Mermaid cannot draw stops the render with Mermaid's message and
-the diagram's position, such as `Mermaid diagram 2 of 3 (flowchart LR)`.
+A label can show a [Font Awesome](https://fontawesome.com/search?ic=free) icon:
+`fa:fa-car`, or with `fab:` for brands and `far:` for the regular style.
 
-Mermaid draws diagrams without the network, even with `--download-images`: an
-image that a diagram shows by URL is not shown, and an image shape whose image
-is a URL stops the render.
+Diagrams are shown at 75% of their natural size, and no wider than the page. One
+that Mermaid cannot draw stops the render, with its position, such as
+`Mermaid diagram 2 of 3 (flowchart LR)`. What Mermaid leaves out, such as an
+unknown setting, is a warning.
+
+Diagrams load nothing from the network, even with `--download-images`: an image
+with a web address stops the render.
 
 A diagram's alt text, which screen readers read and the PDF keeps, is its
-accessible title and description, given with `accTitle` and `accDescr`; or else
-the title in its front matter; or else its type, such as `Flowchart`:
+accessible title and description; or else the title in its front matter; or else
+its type, such as `Flowchart`:
 
 ````markdown
 ```mermaid
@@ -191,8 +189,6 @@ flowchart LR
   Client --> Queue --> Worker
 ```
 ````
-
-`accDescr { ... }` holds a description over several lines.
 
 ## Math
 

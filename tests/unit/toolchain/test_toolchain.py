@@ -23,7 +23,6 @@ from unittest import mock
 
 import pytest
 
-from md_doc_converter.resources import asset_path
 from md_doc_converter.toolchain import checks, install
 from md_doc_converter.toolchain.environment import (
     LINUX,
@@ -233,14 +232,8 @@ def test_render_environment_puts_the_toolchain_first(fake_tools: FakeTools, tmp_
     environment = render_environment(tools, base)
     assert environment["PATH"].split(os.pathsep) == [str(tools.bin_dir), str(fake_tools.bin)]
     assert environment["PUPPETEER_CACHE_DIR"] == str(tools.puppeteer_cache)
-    # mermaid.lua runs mermaid-cli's script with Node.js, found on that PATH.
+    # The Pandoc filters run their scripts with Node.js, found on that PATH.
     assert environment["MD_DOC_CONVERTER_NODE"] == str(fake_tools.path("node"))
-    mmdc = tools.node_modules / "@mermaid-js" / "mermaid-cli" / "src" / "cli.js"
-    assert environment["MD_DOC_CONVERTER_MMDC"] == str(mmdc)
-    assert environment["MD_DOC_CONVERTER_MERMAID_CONFIG"] == str(asset_path("mermaid-config.json"))
-    assert environment["MD_DOC_CONVERTER_PUPPETEER_CONFIG"] == str(
-        asset_path("puppeteer-config.json")
-    )
     assert environment["MD_DOC_CONVERTER_NODE_MODULES"] == str(tools.node_modules)
     assert environment["OTHER"] == "kept"
     assert base["PATH"] == str(fake_tools.bin)
@@ -267,14 +260,6 @@ def test_an_npm_command_is_the_script_its_package_names(
     expected = None if script is None else package / script
     assert tools.node_script("@scope/tool", "tool") == expected
     assert tools.node_script("@scope/absent", "tool") is None
-
-
-def test_rendering_needs_mermaid_cli_command(fakes: FakeTools, tmp_path: Path) -> None:
-    fakes.write()
-    tools = fakes.toolchain(tmp_path / "home")
-    (tools.node_modules / "@mermaid-js" / "mermaid-cli" / "src" / "cli.js").unlink()
-    problems = checks.render_problems(tools, pdf=False)
-    assert problems == [f"npm packages: missing mmdc. {checks.REINSTALL_FIX}"]
 
 
 def test_stamp_tracks_the_bundled_manifests(tmp_path: Path) -> None:
@@ -380,45 +365,82 @@ def fake_fc_match(fakes: FakeTools, families: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("families", "check"),
+    ("check", "families", "expected"),
     [
-        pytest.param("Calibri", checks.Check("fonts", "ok", "Calibri"), id="calibri"),
-        pytest.param("Carlito", checks.Check("fonts", "ok", "Carlito, for Calibri"), id="carlito"),
         pytest.param(
+            checks.check_calibri,
+            "Calibri",
+            checks.Check("calibri", "ok", "Calibri"),
+            id="calibri",
+        ),
+        pytest.param(
+            checks.check_calibri,
+            "Carlito",
+            checks.Check("calibri", "ok", "Carlito, for Calibri"),
+            id="carlito",
+        ),
+        pytest.param(
+            checks.check_calibri,
             "DejaVu Sans,DejaVu Sans Condensed",
             checks.Check(
-                "fonts",
+                "calibri",
                 "warn",
-                "neither Calibri nor Carlito; text in Calibri, which Office documents and "
-                "drawings use, is drawn in another font",
+                "no Calibri or Carlito; text in Calibri, which Office documents and drawings use, "
+                "is drawn in another font",
                 checks.CARLITO_FIX,
             ),
-            id="another-font",
+            id="no-calibri",
+        ),
+        pytest.param(
+            checks.check_arial,
+            "Liberation Sans",
+            checks.Check("arial", "ok", "Liberation Sans, for Arial"),
+            id="liberation",
+        ),
+        pytest.param(
+            checks.check_arial,
+            "DejaVu Sans",
+            checks.Check(
+                "arial",
+                "warn",
+                "no Arial, Liberation Sans or Arimo; a long label in a Mermaid diagram may not "
+                "fit its box",
+                checks.LIBERATION_FIX,
+            ),
+            id="no-arial",
         ),
     ],
 )
-def test_doctor_checks_that_text_in_calibri_has_its_font(
-    fakes: FakeTools, families: str, check: checks.Check
+def test_doctor_checks_that_text_has_a_font_of_its_width(
+    fakes: FakeTools, check: Callable[[], checks.Check], families: str, expected: checks.Check
 ) -> None:
     fake_fc_match(fakes, families)
-    assert checks.check_fonts() == check
+    assert check() == expected
 
 
-def test_without_fc_match_the_fonts_cannot_be_checked(fakes: FakeTools) -> None:
-    assert checks.check_fonts() == checks.Check(
-        "fonts", "warn", "no fc-match; Calibri and Carlito cannot be checked", checks.FONTCONFIG_FIX
+@pytest.mark.usefixtures("fakes")
+def test_without_fc_match_the_fonts_cannot_be_checked() -> None:
+    assert checks.check_calibri() == checks.Check(
+        "calibri", "warn", "no fc-match; the Calibri font cannot be checked", checks.FONTCONFIG_FIX
     )
 
 
-@pytest.mark.parametrize("linux", [True, False])
+@pytest.mark.parametrize(
+    ("linux", "render", "fonts"),
+    [
+        pytest.param(True, True, ["calibri", "arial"], id="linux"),
+        pytest.param(True, False, ["calibri"], id="linux-conversion-only"),
+        pytest.param(False, True, [], id="elsewhere"),
+    ],
+)
 @pytest.mark.usefixtures("fakes")
 def test_doctor_checks_the_fonts_on_linux_only(
-    linux: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    linux: bool, render: bool, fonts: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Windows has Calibri; fontconfig, which finds Carlito in its place, is Linux's.
+    # Windows has both; fontconfig, which finds the others in their place, is Linux's.
     monkeypatch.setattr(checks, "LINUX", linux)
-    names = [check.name for check in checks.doctor_checks(Toolchain(tmp_path / "home"))]
-    assert ("fonts" in names) == linux
+    report = checks.doctor_checks(Toolchain(tmp_path / "home"), render=render)
+    assert [check.name for check in report if check.name in {"calibri", "arial"}] == fonts
 
 
 def test_versions_are_checked(fakes: FakeTools) -> None:
@@ -506,6 +528,7 @@ def test_html_needs_no_pdf_printer(fakes: FakeTools, tmp_path: Path) -> None:
     fakes.write()
     tools = fakes.toolchain(tmp_path / "home")
     shutil.rmtree(tools.node_modules / "puppeteer")
+    shutil.rmtree(tools.puppeteer_cache)
     assert checks.render_problems(tools, pdf=False) == []
     assert "missing puppeteer" in checks.render_problems(tools, pdf=True)[0]
     shutil.rmtree(tools.node_modules / "katex")

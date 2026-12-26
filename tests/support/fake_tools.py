@@ -15,7 +15,6 @@ from pathlib import Path
 
 from md_doc_converter.toolchain.environment import (
     BROWSER,
-    MERMAID_CLI,
     PANDOC_VERSION,
     Platform,
     Toolchain,
@@ -31,10 +30,9 @@ VERSIONS = {
     "npm": "11.0.0",
 }
 # The files that rendering reads from the installed npm packages, by path in node_modules, with
-# the scripts of the npm commands that md-doc-converter runs, which the fake node runs.
+# the script of the npm command that md-doc-converter runs, which the fake node runs.
 PACKAGE_FILES = {
-    f"{MERMAID_CLI}/package.json": json.dumps({"bin": {"mmdc": "src/cli.js"}}),
-    f"{MERMAID_CLI}/src/cli.js": "fake:mmdc",
+    "@mermaid-js/mermaid-max/package.json": "{}",
     "puppeteer/package.json": json.dumps({"bin": {"puppeteer": "lib/puppeteer/node/cli.js"}}),
     "puppeteer/lib/puppeteer/node/cli.js": "fake:puppeteer",
     "katex/package.json": "{}",
@@ -62,8 +60,6 @@ RECORDED_VARIABLES = (
     "PUPPETEER_CACHE_DIR",
     "NODE_USE_ENV_PROXY",
     "MD_DOC_CONVERTER_NODE",
-    "MD_DOC_CONVERTER_MMDC",
-    "MD_DOC_CONVERTER_MERMAID_CONFIG",
     "MD_DOC_CONVERTER_NODE_MODULES",
     "MD_DOC_CONVERTER_KATEX_CSS",
 )

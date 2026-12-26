@@ -14,7 +14,6 @@ from md_doc_converter import executables
 from md_doc_converter.resources import package_version
 from md_doc_converter.toolchain.environment import (
     BROWSER,
-    MERMAID_CLI,
     NODE_MINIMUM,
     PANDOC_VERSION,
     PLATFORMS,
@@ -63,18 +62,19 @@ POPPLER_FIX = _fix(
     macos="Install Poppler: `brew install poppler`",
     linux="Install Poppler (`poppler-utils` in most distributions)",
 )
-# Fonts are checked on Linux alone: Windows has Calibri, which Office documents and drawings use,
-# and Linux's fontconfig puts Carlito in its place; on macOS, which has no fontconfig, LibreOffice
-# brings its own Carlito, and the browser draws Calibri in another font unless it is installed.
+# Fonts are checked on Linux alone, where fontconfig puts another font of the same metrics in the
+# place of one that is not installed. Windows has Calibri and Arial. macOS has Arial, and no
+# fontconfig: LibreOffice brings its own Carlito for Calibri, and the browser draws Calibri in
+# another font unless it is installed.
 LINUX = sys.platform.startswith("linux")
 CARLITO_FIX = "Install Carlito (`fonts-crosextra-carlito` in Debian and Ubuntu)"
+LIBERATION_FIX = "Install the Liberation fonts (`fonts-liberation` in Debian and Ubuntu)"
 FONTCONFIG_FIX = "Install fontconfig"
 SETUP_FIX = "Run `md-doc-converter setup`"
 REINSTALL_FIX = "Run `md-doc-converter setup --force`"
-# The npm commands that the Pandoc filters run with Node.js, by package.
-FILTER_COMMANDS = ((MERMAID_CLI, "mmdc"),)
-# Packages that every render reads: KaTeX for math, and the GitHub Markdown stylesheet.
-RENDER_PACKAGES = ("katex", "github-markdown-css")
+# Rendering's main packages: Mermaid for diagrams, KaTeX for math, and the GitHub Markdown
+# stylesheet.
+RENDER_PACKAGES = ("@mermaid-js/mermaid-max", "katex", "github-markdown-css")
 # The PDF printer's package.
 PDF_PACKAGE = "puppeteer"
 
@@ -204,13 +204,8 @@ def check_packages(tools: Toolchain, *, pdf: bool = True) -> Check:
         return Check(
             "npm packages", "error", f"not installed or out of date in {tools.node_dir}", SETUP_FIX
         )
-    missing = [
-        command
-        for package, command in FILTER_COMMANDS
-        if tools.node_script(package, command) is None
-    ]
     packages = [*RENDER_PACKAGES, *([PDF_PACKAGE] if pdf else [])]
-    missing += [
+    missing = [
         name for name in packages if not (tools.node_modules / name / "package.json").is_file()
     ]
     if missing:
@@ -282,16 +277,17 @@ def check_poppler() -> Check:
     return Check("poppler", "ok", cairo)
 
 
-def check_fonts() -> Check:
-    """Whether the browser and LibreOffice draw text in Calibri: in Calibri, or in Carlito."""
+def _check_font(font: str, others: tuple[str, ...], effect: str, fix: str) -> Check:
+    """Whether text in *font* is drawn in it, or in one of the *others*, which have its metrics."""
+    name = font.lower()
     fc_match = executables.which("fc-match")
     if fc_match is None:
         return Check(
-            "fonts", "warn", "no fc-match; Calibri and Carlito cannot be checked", FONTCONFIG_FIX
+            name, "warn", f"no fc-match; the {font} font cannot be checked", FONTCONFIG_FIX
         )
     try:
         result = subprocess.run(
-            [fc_match, "--format=%{family}", "Calibri"],
+            [fc_match, "--format=%{family}", font],
             capture_output=True,
             text=True,
             check=False,
@@ -301,16 +297,31 @@ def check_fonts() -> Check:
         families: set[str] = set()
     else:
         families = {family.strip() for family in result.stdout.split(",")}
-    if "Calibri" in families:
-        return Check("fonts", "ok", "Calibri")
-    if "Carlito" in families:
-        return Check("fonts", "ok", "Carlito, for Calibri")
-    return Check(
-        "fonts",
-        "warn",
-        "neither Calibri nor Carlito; text in Calibri, which Office documents and drawings use, "
-        "is drawn in another font",
+    if font in families:
+        return Check(name, "ok", font)
+    for other in others:
+        if other in families:
+            return Check(name, "ok", f"{other}, for {font}")
+    missing = " or ".join([", ".join([font, *others[:-1]]), others[-1]])
+    return Check(name, "warn", f"no {missing}; {effect}", fix)
+
+
+def check_calibri() -> Check:
+    return _check_font(
+        "Calibri",
+        ("Carlito",),
+        "text in Calibri, which Office documents and drawings use, is drawn in another font",
         CARLITO_FIX,
+    )
+
+
+def check_arial() -> Check:
+    """Mermaid sizes a diagram's boxes for labels in Arial."""
+    return _check_font(
+        "Arial",
+        ("Liberation Sans", "Arimo"),
+        "a long label in a Mermaid diagram may not fit its box",
+        LIBERATION_FIX,
     )
 
 
@@ -320,7 +331,7 @@ def render_checks(tools: Toolchain, *, pdf: bool) -> list[Check]:
         check_pandoc(),
         check_node(),
         check_packages(tools, pdf=pdf),
-        check_browser(tools),
+        *([check_browser(tools)] if pdf else []),
     ]
 
 
@@ -342,7 +353,8 @@ def doctor_checks(tools: Toolchain, *, render: bool = True) -> list[Check]:
         check_git(),
         check_libreoffice(),
         check_poppler(),
-        *([check_fonts()] if LINUX else []),
+        *([check_calibri()] if LINUX else []),
+        *([check_arial()] if LINUX and render else []),
     ]
 
 
