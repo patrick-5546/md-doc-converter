@@ -33,8 +33,7 @@ TEXT = (
     st.lists(PIECES, min_size=1, max_size=2)
     .flatmap(lambda few: st.lists(st.sampled_from([*few, *few, "a", " "]), min_size=3, max_size=9))
     .map(lambda pieces: re.sub(r" +", " ", "".join(pieces)).strip())
-    # Typed angle brackets around an address are lost (#128).
-    .filter(lambda text: text and not re.search(r"<\S+(?:@|://)\S+>", text))
+    .filter(bool)
 )
 
 
