@@ -27,6 +27,36 @@ VOID_TAGS = frozenset(
 )
 
 
+# Escaped dollar signs that GitHub still reads as the start of math. It drops the escapes, then
+# looks for math in each piece of text between two pieces of markup. Math starts at the start of
+# the piece, after a space or after a parenthesis, and ends on the same line at a dollar sign that
+# no letter, digit or underscore follows. The other characters below can end a piece of markup.
+_MATH_START = re.compile(
+    r"(?:^|(?<=[ \t(*_~`>|)\]]))((?:\\\$){1,2})"
+    r"(?=(?:\\[^$\n]|[^\\$\s])[^$\n]*\\\$(?![A-Za-z0-9_]))",
+    re.MULTILINE,
+)
+
+
+def literal_dollars(text: str) -> str:
+    """*text*, Markdown whose typed dollar signs are escaped, with a <span> around each that
+    GitHub would read as the start of math, as its documentation advises. The span holds a
+    character reference, since md-to-html's reader looks for math past the tags.
+
+    One in a web or e-mail address stays, since the span would end the address. Nothing keeps
+    GitHub from reading a paragraph that both starts and ends with $$ as math."""
+    code = inline_code_spans(text)
+
+    def spanned(match: re.Match[str]) -> str:
+        start = match.start()
+        word = re.split(r"\s", text[:start])[-1]
+        if re.search(r"www\.|://|@", word) or any(first <= start < end for first, end in code):
+            return match[0]
+        return "<span>&#36;</span>" * (len(match[1]) // 2)
+
+    return _MATH_START.sub(spanned, text)
+
+
 def inline_code_spans(text: str) -> list[tuple[int, int]]:
     """Start and end offsets of the inline backtick code spans in *text*."""
     spans: list[tuple[int, int]] = []

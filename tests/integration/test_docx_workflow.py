@@ -637,10 +637,11 @@ def test_bare_web_and_e_mail_addresses_become_autolinks(convert: Converter) -> N
         ],
         relations=(("site", "hyperlink", "https://linked.example", "External"),),
     )
-    assert "Owner: Jane <jane@example.com>; see <https://example.com/spec>." in result
+    # The outer brackets are those typed in Word, which shows them.
+    assert "Owner: Jane <<jane@example.com>>; see <https://example.com/spec>." in result
     assert "<https://linked.example>" in result
     assert "| <https://cell.example/p> |" in result
-    assert "| Reviewer <reviewer@cell.example> |" in result
+    assert "| Reviewer <<reviewer@cell.example>> |" in result
     assert "  links: applied (1, 4 bare web or e-mail address(es) linked)" in report.summary()
     assert report.status("checks") == "applied"
 
@@ -2202,6 +2203,32 @@ def test_typed_dollar_signs_in_a_markdown_table_are_not_math(
     blocks = _reference.markdown_ast(result, pandoc, "test").ast["blocks"]
     shown = _tree.stringify(blocks)
     assert all(text in shown for text in texts)
+    assert not [element for element in _tree.walk(blocks) if element["t"] == "Math"]
+    assert report.status("checks") == "applied"
+    assert "warning" not in warnings
+
+
+def test_typed_dollar_signs_that_github_reads_as_math_get_a_span(
+    convert: Converter, pandoc: str
+) -> None:
+    texts = ["from $x$ to $y$", "between $5 and 10$.", "$5 to $10", "in $HOME/bin"]
+    code = ET.Element(W + "p")
+    code.append(code_run("$x$"))
+    result, report, warnings = convert.reported(
+        [
+            paragraph("Cost in $US$", style="Heading1"),
+            *(paragraph(text) for text in texts),
+            code,
+            table(row(cell("Text"), header=True), row(cell("$x$")), columns=1),
+        ]
+    )
+    span = "<span>&#36;</span>"
+    assert f"\n\nfrom {span}x\\$ to {span}y\\$\n\nbetween {span}5 and 10\\$.\n\n" in result
+    assert f"# Cost in {span}US\\$\n" in result
+    assert f"| {span}x\\$ |" in result
+    assert result.count(span) == 5
+    blocks = _reference.markdown_ast(result, pandoc, "test").ast["blocks"]
+    assert all(text in _tree.stringify(blocks) for text in texts)
     assert not [element for element in _tree.walk(blocks) if element["t"] == "Math"]
     assert report.status("checks") == "applied"
     assert "warning" not in warnings

@@ -179,6 +179,9 @@ bookmark, and the figure's alt text is its caption's title.
   own line, as GitHub writes them.
 - With `--math dollars`, they are `$x$` and `$$x$$`, for renderers that read
   only those.
+- A typed dollar sign that GitHub would read as the start of an equation, though
+  it is escaped, is written as `<span>&#36;</span>`, which shows as `$`. A
+  paragraph that starts and ends with `$$` stays an equation on GitHub.
 
 ### Text boxes
 

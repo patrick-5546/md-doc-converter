@@ -408,6 +408,14 @@ def drop_unneeded_escapes(markdown: str, pandoc: str) -> tuple[str, int]:
     return result, sum(len(group) for found in accepted.values() for group in found)
 
 
+def span_dollars(markdown: str) -> str:
+    """Put a <span> around the typed dollar signs that GitHub would read as math."""
+    lines = markdown.split("\n")
+    for index in _syntax.markdown_prose_lines(markdown):
+        lines[index] = _syntax.literal_dollars(lines[index])
+    return "\n".join(lines)
+
+
 def normalize_final_newline(markdown: str) -> str:
     return markdown.rstrip("\n") + "\n"
 

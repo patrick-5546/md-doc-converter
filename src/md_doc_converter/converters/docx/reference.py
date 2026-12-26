@@ -67,9 +67,6 @@ def linked_addresses(text: str) -> list[JSONValue] | None:
         if url and not re.fullmatch(r"[A-Za-z]+://\S+", address):
             continue
         start, end = match.start(), match.start() + len(address)
-        # Angle brackets typed around an address in Word are what an autolink writes.
-        if start > position and text[start - 1] == "<" and text[end : end + 1] == ">":
-            start, end = start - 1, end + 1
         if start > position:
             pieces.append({"t": "Str", "c": text[position:start]})
         pieces.append(

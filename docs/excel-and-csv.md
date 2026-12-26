@@ -11,6 +11,10 @@ beside the input unless `-o` names a folder. Each command lists the files it
 writes; with `--dry-run`, `excel-to-md` and `csv-to-md` list them without
 writing.
 
+If any of those files exists, the command names it and writes nothing. To
+convert again, or to replace another file of that name, pass
+`--replace-generated`.
+
 ## Workbooks
 
 `excel-to-md` writes a page for each worksheet, and `excel-to-csv` a CSV file,
@@ -33,7 +37,9 @@ are skipped.
   `Very hidden in Excel:` for one that only the VBA editor can show again.
 
 A workbook that is encrypted, in the Excel 97-2003 format (`.xls`), or whose
-contents expand to more than 1,024 MiB is refused.
+contents expand to more than 1,024 MiB is refused. So is one with a worksheet
+whose text is so far apart that its table would have more than 5,000,000 empty
+cells; the message names the farthest cells.
 
 For clean output, each worksheet should:
 
@@ -93,7 +99,8 @@ them, as Excel's own CSV export writes them:
 Cell contents and page titles stay literal: backslashes, pipes, HTML-like text,
 entity names, code delimiters, and Markdown punctuation remain text, not
 formatting. Only GitHub still shows an emoji code such as `:smile:` as an emoji.
-Identifiers such as `_ctl_s_ready` stay readable. Cell newlines become `<br>`,
+A dollar sign that GitHub would read as math is written as
+`<span>&#36;</span>`. Identifiers such as `_ctl_s_ready` stay readable. Cell newlines become `<br>`,
 surrounding whitespace is trimmed, and tabs become spaces.
 
 A web address in a cell's text shows as typed. `excel-to-md` writes a cell's
@@ -103,6 +110,6 @@ a cell or a file, and those of `HYPERLINK` formulas keep only the cell's text.
 ## After converting
 
 Check empty rows and columns and the file names. It is usually easiest to
-correct problems in the workbook and convert again. Regenerate the Markdown
-whenever the workbook or a CSV changes, since readers see the Markdown, not the
-workbook.
+correct problems in the workbook and convert again, with `--replace-generated`.
+Regenerate the Markdown whenever the workbook or a CSV changes, since readers
+see the Markdown, not the workbook.

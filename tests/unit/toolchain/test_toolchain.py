@@ -312,9 +312,33 @@ def test_doctor_lists_a_fix_for_each_missing_part(capsys: pytest.CaptureFixture[
     assert checks.main([]) == 1
     report = capsys.readouterr().out
     assert "-> Run `md-doc-converter setup`, or `setup --no-render`" in report
-    assert "Install Node.js 22.13 or newer" in report
+    assert "Install Node.js 22.21 or newer" in report
     assert "-> Run `md-doc-converter setup`\n" in report
     assert "Not ready to render" in report
+
+
+def test_doctor_checks_an_install_for_conversion_only(
+    fakes: FakeTools,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fakes.write()
+    shutil.rmtree(fakes.toolchain(tmp_path / "home").node_dir)
+    monkeypatch.setenv("MD_DOC_CONVERTER_HOME", str(tmp_path / "home"))
+    assert checks.main([]) == 1
+    capsys.readouterr()
+    assert checks.main(["--no-render"]) == 0
+    report = capsys.readouterr().out
+    assert "\nReady: conversion prerequisites are installed.\n" in report
+    for name in ("node", "npm", "npm packages", "browser"):
+        assert not re.search(rf"\n  \w+ +{name}  ", report)
+
+
+@pytest.mark.usefixtures("fakes", "home")
+def test_doctor_without_rendering_still_needs_pandoc(capsys: pytest.CaptureFixture[str]) -> None:
+    assert checks.main(["--no-render"]) == 1
+    assert "\nNot ready to convert: 1 problem(s) listed above.\n" in capsys.readouterr().out
 
 
 def test_fixes_install_with_the_package_manager_of_the_system() -> None:
@@ -402,7 +426,7 @@ def test_versions_are_checked(fakes: FakeTools) -> None:
     node = checks.check_node()
     pandoc = checks.check_pandoc()
     assert node.status == "error"
-    assert "20.11.1 is older than 22.13" in node.detail
+    assert "20.11.1 is older than 22.21" in node.detail
     assert pandoc.status == "warn"
     assert f"3.1.9 ({fakes.path('pandoc')}); md-doc-converter is tested with" in pandoc.detail
     assert PANDOC_VERSION in pandoc.detail
@@ -534,6 +558,8 @@ def test_npm_packages_and_one_browser_install_from_the_bundled_lockfile_once(
         environment = call["environment"]
         assert isinstance(environment, dict)
         assert environment["PUPPETEER_CACHE_DIR"] == str(tools.puppeteer_cache)
+        # Node.js then uses the proxy in HTTPS_PROXY, as npm does by itself.
+        assert environment["NODE_USE_ENV_PROXY"] == ("1" if call["tool"] == "puppeteer" else None)
     assert [path.name for path in tools.puppeteer_cache.iterdir()] == ["chrome-headless-shell"]
     browser = checks.check_browser(tools)
     assert browser.status == "ok"
@@ -580,6 +606,33 @@ def test_failed_install_leaves_no_stamp(
         install.install_packages(tools, npm, force=False)
     assert not tools.stamp.exists()
     assert not packages_current(tools)
+
+
+def test_an_earlier_browser_stays_until_the_new_one_is_installed(
+    fakes: FakeTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    npm = str(fakes.write() / "npm")
+    tools = Toolchain(tmp_path / "home")
+    pinned = tools.puppeteer_cache / BROWSER_PATH
+    build = pinned.parents[1]
+    earlier = build.with_name(f"{tools.system.browser_platform}-120.0.0.0")
+    executable = earlier / pinned.relative_to(build)
+    executable.parent.mkdir(parents=True)
+    executable.write_text("", encoding="utf-8")
+    # What an installation that was stopped leaves.
+    build.mkdir()
+    (build.parent / "download.zip").touch()
+
+    with monkeypatch.context() as patch:
+        patch.setenv("FAKE_TOOL_FAIL", "puppeteer")
+        with pytest.raises(install.SetupError, match="browser install failed"):
+            install.install_packages(tools, npm, force=False)
+    assert tools.browser_builds() == [executable]
+    assert list(build.parent.iterdir()) == [earlier]
+
+    assert install.install_packages(tools, npm, force=False)
+    assert tools.browser_builds() == [pinned]
+    assert list(build.parent.iterdir()) == [build]
 
 
 def test_a_browser_install_that_installs_nothing_fails(

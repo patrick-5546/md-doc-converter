@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 from xml.etree import ElementTree as ET
 
 from md_doc_converter.console import Console, activated, active, plural
+from md_doc_converter.converters import outputs
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import LinkedText, table_page
 
@@ -37,6 +38,9 @@ if TYPE_CHECKING:
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
     from openpyxl.worksheet.cell_range import CellRange
 
+# The most empty cells that a worksheet's table may have. Each takes memory and room on the page,
+# but none in the workbook, so a small file could otherwise use up the memory.
+_MAX_EMPTY_CELLS = 5_000_000
 # Excel's General format shows a number in at most 11 characters, besides a minus sign.
 _GENERAL_WIDTH = 11
 # A piece of the text around a number in its format: quoted text, the character after a
@@ -404,6 +408,8 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     Only the cells that the workbook stores are read, not every cell of the worksheet's extent,
     which a formatted cell far from the others extends, and which Excel can save larger still.
     """
+    from openpyxl.utils import get_column_letter
+
     sheet.reset_dimensions()
     shown: dict[tuple[int, int], str] = {}
     # openpyxl's type stubs give a read-only worksheet's rows the cells of a full one.
@@ -418,6 +424,18 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     # Found once: in the comprehension, they would be found again from every cell for each row.
     first, last = min(columns), max(columns)
     top, bottom = min(rows), max(rows)
+    if (bottom - top + 1) * (last - first + 1) - len(shown) > _MAX_EMPTY_CELLS:
+        lowest = max(shown)
+        rightmost = max(shown, key=operator.itemgetter(1))
+        far = " and ".join(
+            f"{get_column_letter(column)}{row}"
+            for row, column in dict.fromkeys((lowest, rightmost))
+        )
+        raise ValueError(
+            f"the text of worksheet {sheet.title!r} is too far apart, with more than "
+            f"{_MAX_EMPTY_CELLS:,} empty cells between; clear its farthest cells, {far}, "
+            "if they are strays"
+        )
     for linked, address in _links(sheet):
         # A link can cover far more cells than hold text, even the whole worksheet.
         for row in range(max(linked.min_row, top), min(linked.max_row, bottom) + 1):
@@ -639,15 +657,31 @@ def _file_name(title: str, used: set[str]) -> str:
     return candidate
 
 
-def excel_to_csv(excel_path: str, output_dir: str | None = None) -> None:
+def _outputs(
+    excel_path: str, output_dir: str | None, suffix: str, replace_generated: bool
+) -> list[tuple[Worksheet, Path | None]]:
+    """Each worksheet and chart sheet of *excel_path* with the file to write for it, or None
+    when it has no table. An existing file raises ValueError unless *replace_generated*."""
     out = Path(output_dir) if output_dir else Path(excel_path).parent
     used: set[str] = set()
-    for title, rows, state, chart in worksheets(excel_path):
-        if chart or not rows:
+    planned = [
+        (sheet, out / f"{_file_name(sheet.title, used)}{suffix}" if sheet.rows else None)
+        for sheet in worksheets(excel_path)
+    ]
+    if not replace_generated:
+        outputs.refuse_existing(path for _sheet, path in planned if path)
+    return planned
+
+
+def excel_to_csv(
+    excel_path: str, output_dir: str | None = None, replace_generated: bool = False
+) -> None:
+    planned = _outputs(excel_path, output_dir, ".csv", replace_generated)
+    for (title, rows, state, chart), csv_path in planned:
+        if csv_path is None:
             print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
             continue
-        out.mkdir(parents=True, exist_ok=True)
-        csv_path = out / f"{_file_name(title, used)}.csv"
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
         with csv_path.open("w", newline="", encoding="utf-8") as stream:
             # csv-to-md detects the delimiter from the header line, outside quotes: quoted, the
             # header's semicolons and tabs are not taken for it.
@@ -659,12 +693,16 @@ def excel_to_csv(excel_path: str, output_dir: str | None = None) -> None:
             print(f"{_HIDDEN[state]}: {title}")
 
 
-def excel_to_md(excel_path: str, output_dir: str | None = None, dry_run: bool = False) -> None:
+def excel_to_md(
+    excel_path: str,
+    output_dir: str | None = None,
+    dry_run: bool = False,
+    replace_generated: bool = False,
+) -> None:
     workbook = Path(excel_path)
-    out = Path(output_dir) if output_dir else workbook.parent
-    used: set[str] = set()
-    for title, rows, state, chart in worksheets(excel_path):
-        if chart or not rows:
+    planned = _outputs(excel_path, output_dir, ".md", replace_generated)
+    for (title, rows, state, chart), md_path in planned:
+        if md_path is None:
             print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
             continue
         page = table_page(
@@ -673,11 +711,10 @@ def excel_to_md(excel_path: str, output_dir: str | None = None, dry_run: bool = 
             source=f"the {title.strip()} worksheet of {workbook.name}",
             command="excel-to-md",
         )
-        md_path = out / f"{_file_name(title, used)}.md"
         if dry_run:
             print(f"Would write: {md_path}")
         else:
-            out.mkdir(parents=True, exist_ok=True)
+            md_path.parent.mkdir(parents=True, exist_ok=True)
             md_path.write_text(page, encoding="utf-8", newline="\n")
             print(f"Written: {md_path}")
         if state in _HIDDEN:
@@ -695,6 +732,7 @@ def _parser(command: str, description: str) -> argparse.ArgumentParser:
         metavar="DIR",
         help="Folder to write in (default: the workbook's folder)",
     )
+    outputs.add_option(parser)
     return parser
 
 
@@ -710,7 +748,7 @@ def markdown_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     with activated(Console("excel-to-md")):
         try:
-            excel_to_md(args.excel_file, args.output_dir, args.dry_run)
+            excel_to_md(args.excel_file, args.output_dir, args.dry_run, args.replace_generated)
         except (OSError, ValueError) as error:
             sys.exit(f"excel-to-md: error: {error}")
 
@@ -720,6 +758,6 @@ def csv_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     with activated(Console("excel-to-csv")):
         try:
-            excel_to_csv(args.excel_file, args.output_dir)
+            excel_to_csv(args.excel_file, args.output_dir, args.replace_generated)
         except (OSError, ValueError) as error:
             sys.exit(f"excel-to-csv: error: {error}")
