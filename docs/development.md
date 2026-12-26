@@ -88,9 +88,9 @@ tell how each part works.
   one. A release's notes list the pull requests by title; label each for what
   it changes for users, as [Releasing](#releasing) describes. A ruleset on
   `main` refuses direct pushes, force pushes and deleting the branch, and
-  requires every CI check but macOS's to pass and every conversation to be
-  resolved before merging; a repository admin may merge a pull request whose
-  checks have not passed.
+  requires every CI check to pass and every conversation to be resolved before
+  merging; a repository admin may merge a pull request whose checks have not
+  passed.
 
 ## Documentation
 
@@ -322,9 +322,12 @@ report, remove only the test and the link, and keep the workaround.
 
 `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests, and
 for each release on the tagged commit (see [Releasing](#releasing)); a
-newer push to a pull request cancels its run in progress. Actions are pinned by
-commit SHA, checkouts keep no credentials, and each job has a time limit. The
-jobs:
+newer push to a pull request cancels its run in progress. The macOS jobs don't
+run on pull requests: a macOS runner can take long to start, and they rarely
+fail where Linux and Windows pass. To run them for a branch, such as one that
+changes how programs are found on macOS, start the workflow from the Actions tab
+or with `gh workflow run ci.yml --ref BRANCH`. Actions are pinned by commit SHA,
+checkouts keep no credentials, and each job has a time limit. The jobs:
 
 - `lint-and-core`: on Linux, macOS and Windows, lint, then the core suite, with
   the pinned Pandoc cached, GNU make from Homebrew on macOS and make from
@@ -347,9 +350,7 @@ job runs its checks with bash on all of them.
 
 The ruleset on `main` requires each Linux and Windows job's check by its name,
 such as "Lint and core tests (Linux)", so renaming, adding or removing a job
-also changes the ruleset's required checks, in the repository's settings. The
-macOS jobs are not required, since one can wait a long time for a runner, or
-be cancelled without one.
+also changes the ruleset's required checks, in the repository's settings.
 
 `.github/workflows/links.yml` runs `make links` weekly and on demand, since
 links to other sites can break without any change here. It also runs on pull

@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # Without the macOS jobs; docs/development.md says why.
   pull_request:
+  # With the macOS jobs, for a branch that needs them.
+  workflow_dispatch:
   # The release workflow runs these checks on the tagged commit, and publishes the build job's
   # files.
   workflow_call:
@@ -29,14 +32,10 @@ jobs:
       # Each job's name gives its system's family, which stays the same when the runner changes;
       # a job's name cannot read runner.os.
       matrix:
-        include:
-          - os: Linux
-            runner: ubuntu-26.04
-          - os: macOS
-            runner: macos-26
-          - os: Windows
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        os: [Linux, macOS, Windows]
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macOS' }}
+    runs-on: ${{ fromJSON('{"Linux":"ubuntu-26.04","macOS":"macos-26","Windows":"windows-2025"}')[matrix.os] }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,6 +133,7 @@ jobs:
 
   render-macos:
     name: Rendering tests (macOS)
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -246,14 +246,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: Linux
-            runner: ubuntu-26.04
-          - os: macOS
-            runner: macos-26
-          - os: Windows
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        os: [Linux, macOS, Windows]
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macOS' }}
+    runs-on: ${{ fromJSON('{"Linux":"ubuntu-26.04","macOS":"macos-26","Windows":"windows-2025"}')[matrix.os] }}
     timeout-minutes: 10
     defaults:
       run:
