@@ -115,7 +115,8 @@ class Worksheet(NamedTuple):
 
 def _general(value: Decimal) -> str:
     """*value* as Excel's General format shows it: rounded to fit in 11 characters, or as a
-    number like 1.23457E+11 when it does not fit or is nonzero and nearer zero than 0.0001."""
+    number like 1.23457E+11 when it does not fit, or is nearer zero than 0.0001 and would have to
+    be rounded to fit."""
     if not value:
         return "0"
     sign, number = ("-" if value < 0 else ""), abs(value)
@@ -129,6 +130,11 @@ def _general(value: Decimal) -> str:
             if "." in text:
                 text = text.rstrip("0").rstrip(".")
             if text != "0" and len(text) <= _GENERAL_WIDTH:
+                return sign + text
+        elif exponent < 0:
+            # Excel keeps 15 digits of a number, which leaves 0.00001 of 0.1 * 0.0001.
+            text = format(Decimal(f"{number:.14E}").normalize(), "f")
+            if len(text) <= _GENERAL_WIDTH:
                 return sign + text
         mantissa, power = format(number, ".5E").split("E")
     if "." in mantissa:
@@ -173,10 +179,10 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
     as the "-" of an accounting format, would hide the zero, which is written as General.
 
     When the first or second section has a condition, such as [<1], Excel shows a number with
-    the first of the first three sections whose condition it meets. A first section without a
-    condition has [>0], and a later one takes every number. A number that none takes, which
-    Excel shows as #####, is written as General. A section for negative numbers, such as one
-    with [<0], shows them without their minus sign too.
+    the first of the first three sections whose condition it meets. Without a condition, a first
+    section has [>0], and a second one has [<0] if a third takes the other numbers. A number that
+    none takes, which Excel shows as #####, is written as General. A section for negative
+    numbers, such as one with [<0], shows them without their minus sign too.
     """
     conditions = [_condition(section) for section in sections[:2]]
     if not any(conditions):
@@ -187,6 +193,8 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
         return sections[0], True
     first = conditions[0] or (">", Decimal(0))
     second = conditions[1] if len(conditions) > 1 else None
+    if second is None and len(sections) > 2:
+        second = ("<", Decimal(0))
     if _meets(value, first):
         index, signed = 0, not _negative_only(first)
     elif len(sections) > 1 and _meets(value, second):
@@ -195,9 +203,7 @@ def _section(value: Decimal, sections: list[str]) -> tuple[str, bool] | None:
             signed = not _negative_only(second)
         else:
             comparison, limit = first
-            signed = (
-                len(sections) > 2 or comparison == "=" or (comparison in {">", ">="} and limit >= 0)
-            )
+            signed = comparison == "=" or (comparison in {">", ">="} and limit >= 0)
     elif len(sections) > 2:
         index, signed = 2, True
     else:
@@ -227,8 +233,10 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
     # A hyphen that joins words, as in "-bit" after a number, is not a minus sign.
     if value < 0 and not signed and "-" not in re.sub(r"\b-\b", "", f"{before} 0{after}"):
         return _general(value)
-    # Each percent sign outside quotes multiplies the number by 100.
-    size = abs(value) * 100 ** re.findall(_AROUND, match["before"] + match["after"]).count("%")
+    size = abs(value)
+    if not match["general"]:
+        # Each percent sign outside quotes multiplies the number by 100.
+        size *= 100 ** re.findall(_AROUND, match["before"] + match["after"]).count("%")
     decimals = len(match["decimals"] or match["places"] or "")
     with localcontext() as context:
         context.rounding = ROUND_HALF_UP
@@ -247,9 +255,10 @@ def _formatted(value: Decimal, number_format: str) -> str | None:
             group = "," if "," in match["group"] else ""
             shortest = format(Decimal(f"1{match['zeros'][1:]}"), f"{group}f")
             number = format(size, f"0{len(shortest)}{group}.{decimals}f")
-    # Excel shows the minus sign before the text around the number, as in -€ 1.50.
+    # Excel shows the minus sign before the text around the number, as in -€ 1.50, but none when
+    # the number rounds to zero.
     shown = f"{before}{number}{after}".strip()
-    return f"-{shown}" if value < 0 and signed else shown
+    return f"-{shown}" if value < 0 and signed and re.search(r"[1-9]", number) else shown
 
 
 def _formatted_text(value: str, number_format: str) -> str | None:
