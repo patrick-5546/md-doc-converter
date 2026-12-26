@@ -59,6 +59,25 @@ def test_on_windows_a_path_on_another_share_is_elsewhere(
 
 
 @pytest.mark.parametrize(
+    ("path", "windows", "local"),
+    [
+        pytest.param("/docs/a%20b.txt", False, "/docs/a%20b.txt", id="macos"),
+        pytest.param("//docs/a.txt", False, "/docs/a.txt", id="macos-extra-slash"),
+        pytest.param("a.txt", False, None, id="relative"),
+        pytest.param(r"/C:\docs\a b.txt", True, "/C:/docs/a b.txt", id="windows"),
+        pytest.param("/C:/docs/a.txt", True, "/C:/docs/a.txt", id="windows-slashes"),
+        pytest.param("//host/share/a.txt", True, None, id="windows-share"),
+        pytest.param(r"/\\host\share\a.txt", True, None, id="windows-share-as-word-writes-it"),
+        pytest.param("/docs/a.txt", True, None, id="windows-no-drive"),
+    ],
+)
+def test_a_file_url_names_a_file_on_this_computer(
+    path: str, windows: bool, local: str | None
+) -> None:
+    assert file_paths.local_url_path(path, windows=windows) == local
+
+
+@pytest.mark.parametrize(
     ("path", "windows", "root_relative"),
     [
         pytest.param("/docs/chart.png", False, True, id="linux"),

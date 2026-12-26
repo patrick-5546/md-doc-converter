@@ -276,6 +276,7 @@ ELSEWHERE = [
     "/\\host\\share\\x.docx",
     "////host/share/x.docx",
     "file:////host/share/x.md",
+    r"file:///\\host\share\x.md",
     "////./UNC/fs/team/../../host/share/x.md",
     "../../../host/share/x.docx",
 ]
