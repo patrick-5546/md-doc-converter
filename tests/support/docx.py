@@ -600,3 +600,8 @@ def numbering_xml(
         number = ET.SubElement(numbering, W + "num", {W + "numId": identity})
         ET.SubElement(number, W + "abstractNumId", {W + "val": identity})
     return _ooxml.word_xml_bytes(numbering)
+
+
+def svg_document(content: str, dtd: str = "") -> str:
+    """An SVG of *content*, after the document type declaration *dtd*."""
+    return f'{dtd}<svg xmlns="http://www.w3.org/2000/svg">{content}</svg>'

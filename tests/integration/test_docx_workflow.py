@@ -27,7 +27,7 @@ import pytest
 from md_doc_converter import executables
 from md_doc_converter.converters import packages
 from md_doc_converter.converters.docx import diagnostics as _diagnostics
-from md_doc_converter.converters.docx import media as _media
+from md_doc_converter.converters.docx import drawings as _drawings
 from md_doc_converter.converters.docx import models as _models
 from md_doc_converter.converters.docx import normalization as _normalization
 from md_doc_converter.converters.docx import ooxml as _ooxml
@@ -3610,12 +3610,12 @@ def drawn_svgs(monkeypatch: pytest.MonkeyPatch) -> list[list[bytes]]:
 
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         assert {suffix for _data, suffix in drawings.values()} == {".svg"}
         runs.append([data for data, _suffix in drawings.values()])
-        return {name: (PNG, [_media._SVG_AS_PNG]) for name in drawings}
+        return {name: (PNG, [_drawings.SVG_AS_PNG]) for name in drawings}
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     return runs
 
 
@@ -3763,10 +3763,12 @@ def test_a_word_svg_that_could_run_a_script_and_refers_to_a_file_is_left_out(
 def test_a_word_svg_that_libreoffice_cannot_draw_is_left_out(
     convert: Converter, source: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(drawings: dict[str, tuple[bytes, str]], _work: Path) -> dict[str, _media.VectorResult]:
+    def fail(
+        drawings: dict[str, tuple[bytes, str]], _work: Path
+    ) -> dict[str, _drawings.VectorResult]:
         return dict.fromkeys(drawings, ("synthetic failure", []))
 
-    monkeypatch.setattr(_media, "_convert_vectors", fail)
+    monkeypatch.setattr(_drawings, "_convert_vectors", fail)
     result, report, warnings = convert.reported(
         [paragraph("Before"), image("svg"), paragraph("After")],
         relations=(("svg", "image", "media/vector.svg", "Internal"),),
@@ -3927,11 +3929,11 @@ def test_emf_svg_publication_collision_gets_a_distinct_name(
 ) -> None:
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         assert [suffix for _data, suffix in drawings.values()] == [".emf"]
         return {name: (SVG, []) for name in drawings}
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     result, report, warnings = convert.reported(
         [image("emf"), image("svg")],
         relations=(
@@ -4131,13 +4133,15 @@ def test_a_drawing_of_shapes_and_text_boxes_is_reported_to_check_in_word(
 def test_unconverted_vector_image_is_published_as_is(
     convert: Converter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(drawings: dict[str, tuple[bytes, str]], _work: Path) -> dict[str, _media.VectorResult]:
+    def fail(
+        drawings: dict[str, tuple[bytes, str]], _work: Path
+    ) -> dict[str, _drawings.VectorResult]:
         return {
             name: (f"synthetic {suffix} converter failure", [])
             for name, (_data, suffix) in drawings.items()
         }
 
-    monkeypatch.setattr(_media, "_convert_vectors", fail)
+    monkeypatch.setattr(_drawings, "_convert_vectors", fail)
     result, report, warnings = convert.reported(
         [image("emf")],
         relations=(("emf", "image", "media/diagram.emf", "Internal"),),
@@ -4283,11 +4287,11 @@ def test_wmf_drawings_are_converted_like_emf(
 ) -> None:
     def convert_wmf(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         assert [suffix for _data, suffix in drawings.values()] == [".wmf"]
         return {name: (SVG, []) for name in drawings}
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_wmf)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_wmf)
     result, report, _warnings = convert.reported(
         [image("wmf")],
         relations=(("wmf", "image", "media/diagram.wmf", "Internal"),),
@@ -4305,15 +4309,15 @@ def test_a_documents_drawings_convert_together_and_report_separately(
 
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         calls.append(sorted(suffix for _data, suffix in drawings.values()))
         return {
-            name: (SVG, [f"{_media._WHOLE_PAGE}: synthetic reason"] if suffix == ".wmf" else [])
+            name: (SVG, [f"{_drawings.WHOLE_PAGE}: synthetic reason"] if suffix == ".wmf" else [])
             for name, (_data, suffix) in drawings.items()
         }
 
     names = ("first", "second", "third")
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     result, report, warnings = convert.reported(
         [image(name) for name in names],
         relations=(
@@ -4334,7 +4338,7 @@ def test_a_documents_drawings_convert_together_and_report_separately(
         "EMF to SVG": 2,
         "WMF to SVG": 1,
     }
-    assert f"third.wmf: {_media._WHOLE_PAGE}: synthetic reason" in warnings
+    assert f"third.wmf: {_drawings.WHOLE_PAGE}: synthetic reason" in warnings
     assert warnings.count("synthetic reason") == 1
 
 
@@ -4346,7 +4350,7 @@ def test_libreoffice_converts_the_drawings_of_the_body_while_pandoc_reads_it(
 
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         calls.append(sorted(suffix for _data, suffix in drawings.values()))
         started.set()
         return {name: (SVG, []) for name in drawings}
@@ -4357,7 +4361,7 @@ def test_libreoffice_converts_the_drawings_of_the_body_while_pandoc_reads_it(
         assert started.wait(timeout=10), "LibreOffice had not started when Pandoc read the docx"
         return read_docx(path, media, pandoc)
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     monkeypatch.setattr(_tree, "read_docx", read_once_libreoffice_started)
     result, report, _warnings = convert.reported(
         [image("shown")],
@@ -4382,11 +4386,11 @@ def test_the_programs_that_convert_drawings_in_the_background_count_toward_its_t
 
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         _reference.run_command([str(tool)], "Synthetic tool", quiet=True)
         return {name: (SVG, []) for name in drawings}
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     _result, report, _warnings = convert.reported(
         [image("shown")],
         relations=(("shown", "image", "media/shown.emf", "Internal"),),
@@ -4403,7 +4407,7 @@ def test_a_failed_conversion_waits_for_libreoffice_before_removing_its_work(
 
     def convert_vectors(
         drawings: dict[str, tuple[bytes, str]], _work: Path
-    ) -> dict[str, _media.VectorResult]:
+    ) -> dict[str, _drawings.VectorResult]:
         # Still converting when the conversion fails.
         assert failing.wait(timeout=10)
         time.sleep(0.3)
@@ -4414,7 +4418,7 @@ def test_a_failed_conversion_waits_for_libreoffice_before_removing_its_work(
         failing.set()
         raise _models.ConversionError("synthetic Pandoc failure")
 
-    monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
+    monkeypatch.setattr(_drawings, "_convert_vectors", convert_vectors)
     monkeypatch.setattr(_tree, "read_docx", fail)
     with pytest.raises(_models.ConversionError, match="synthetic Pandoc failure"):
         convert(

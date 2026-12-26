@@ -17,7 +17,7 @@ import pytest
 from md_doc_converter import __main__ as _main
 from md_doc_converter.__main__ import COMMANDS
 from md_doc_converter.converters import excel, packages
-from md_doc_converter.converters.docx import media as _media
+from md_doc_converter.converters.docx import drawings as _drawings
 from md_doc_converter.rendering.pipeline import PDF_TIMEOUT_DEFAULT
 from md_doc_converter.toolchain.environment import NODE_MINIMUM, PANDOC_VERSION
 from tests.support.project import PROJECT_ROOT
@@ -144,7 +144,7 @@ def test_the_python_version_is_the_supported_one() -> None:
         ),
         pytest.param(r"up to (\d+) seconds by default", str(PDF_TIMEOUT_DEFAULT), id="pdf-guide"),
         pytest.param(r"in seconds \((\d+);", str(PDF_TIMEOUT_DEFAULT), id="pdf-setting"),
-        pytest.param(r"over (\d+) MB", f"{_media._WIKI_SVG_SIZE / 1e6:g}", id="wiki-svg-size"),
+        pytest.param(r"over (\d+) MB", f"{_drawings._WIKI_SVG_SIZE / 1e6:g}", id="wiki-svg-size"),
         pytest.param(r"at most (\d+) characters", str(excel._GENERAL_WIDTH), id="general-width"),
     ],
 )

@@ -28,6 +28,7 @@ from md_doc_converter.converters.docx import media as _media
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import publication as _publication
 from md_doc_converter.converters.docx import reference as _reference
+from md_doc_converter.converters.docx import svg as _svg
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx.diagnostics import TransformReport, describe, transform
 from md_doc_converter.converters.docx.models import (
@@ -1057,7 +1058,7 @@ def _select_image(
         try:
             name = _image_part(svg, relations, package)
             if fallback:
-                _media.validate_svg_bytes(package.parts[name], name)
+                _svg.validate_svg_bytes(package.parts[name], name)
         except ConversionError as error:
             if not fallback:
                 raise
