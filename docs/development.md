@@ -260,8 +260,7 @@ update by hand:
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
   which `setup` and `doctor` check, and the version in CI's `render-linux` job.
-  Dependabot leaves out the major updates of Mermaid. A test checks that every
-  package resolves from `registry.npmjs.org`.
+  A test checks that every package resolves from `registry.npmjs.org`.
 - **Pandoc:** update `PANDOC_VERSION` in `toolchain/environment.py` and the
   checksums in `PANDOC_ARCHIVES` in `toolchain/install.py`, one for each
   platform's release archive, which

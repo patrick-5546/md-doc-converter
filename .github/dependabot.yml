@@ -36,12 +36,5 @@ updates:
     groups:
       renderer:
         update-types: [minor, patch]
-    ignore:
-      # Mermaid and its layout take a new major together, by hand: npm refuses a Mermaid outside
-      # the majors that the layout and ZenUML's package accept.
-      - dependency-name: mermaid
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@mermaid-js/layout-tidy-tree"
-        update-types: ["version-update:semver-major"]
     # These change what setup installs, so the release notes list them.
     labels: [dependencies, renderer]
