@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from xml.etree import ElementTree as ET
 
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx.diagnostics import TransformReport
 from md_doc_converter.converters.docx.models import ConversionError
 from md_doc_converter.converters.docx.ooxml import WORD
+from md_doc_converter.converters.docx.prepare.lists import WordLists
 from md_doc_converter.converters.docx.prepare.paragraphs import (
     RANGE_MARKUP,
     Styles,
@@ -78,12 +79,169 @@ def _numbered_by_its_style(paragraph: ET.Element) -> bool:
     )
 
 
+class _Headings:
+    """The headings of the document, with their *levels*, and its *title*, as prepare_headings
+    describes them."""
+
+    def __init__(
+        self,
+        styles: Styles,
+        lists: WordLists,
+        in_tables: Collection[ET.Element],
+        numbers: dict[ET.Element, int],
+        counted: dict[ET.Element, tuple[str, ET.Element]],
+        report: TransformReport,
+    ) -> None:
+        self._styles = styles
+        self._lists = lists
+        self._in_tables = in_tables
+        self._numbers = numbers
+        self._counted = counted
+        self._report = report
+        self.levels: dict[ET.Element, int] = {}
+        self.title: ET.Element | None = None
+        self._titled = False
+
+    def read(self, paragraph: ET.Element) -> None:
+        """Add *paragraph* if it is a heading or the title."""
+        if not self._titled and _is_title(paragraph, self._styles) and shows_text(paragraph):
+            self._titled = True
+            if paragraph not in self._in_tables and all(
+                heading in self._in_tables for heading in self.levels
+            ):
+                self.title = paragraph
+                self.levels[paragraph] = 1
+                return
+            text = " ".join(_ooxml.paragraph_text(paragraph).split())
+            self._report.skipped(
+                "title",
+                _TITLE_NOT_FIRST,
+                f"Word title {text!r}: {_TITLE_NOT_FIRST}",
+                section="markdown",
+            )
+        where = place_of(paragraph, self._numbers)
+        try:
+            level = _ooxml.heading_level(paragraph, self._styles.definitions)
+        except ConversionError as error:
+            reason = (
+                "Word heading levels 7-9 have no Markdown equivalent"
+                if "heading level" in str(error)
+                else "Word heading style could not be resolved"
+            )
+            self._report.skipped(
+                "headings",
+                reason + "; kept as a paragraph",
+                f"{where}: {error}; kept as a paragraph",
+                section="markdown" if "no Markdown equivalent" in reason else "word",
+            )
+            self._make_paragraph(paragraph)
+            return
+        if level is None:
+            return
+        if (
+            not _ooxml.pandoc_heading(paragraph, self._styles.definitions)
+            and paragraph not in self._in_tables
+            and not _numbered_by_its_style(paragraph)
+            and self._lists.number_of(paragraph) is not None
+        ):
+            self._report.skipped("headings", _LISTED_HEADING, f"{where}: {_LISTED_HEADING}")
+            return
+        if not shows_text(paragraph):
+            reason = _PICTURE_HEADING if has_picture(paragraph) else _EMPTY_HEADING
+            self._report.skipped("headings", reason, f"{where}: {reason}")
+            self._make_paragraph(paragraph)
+            return
+        self.levels[paragraph] = level
+
+    def report_skipped_levels(self) -> None:
+        """Report each heading, outside tables, more than one level below the one before it."""
+        body = [
+            paragraph
+            for paragraph in self.levels
+            if paragraph is not self.title and paragraph not in self._in_tables
+        ]
+        previous: int | None = None
+        for paragraph in body:
+            level = self.levels[paragraph]
+            if previous is not None and level > previous + 1:
+                text = " ".join(_ooxml.paragraph_text(paragraph).split())
+                self._report.warn(
+                    f"headings: Word heading {text!r}, at level {level}, follows a level "
+                    f"{previous} heading; kept at its level",
+                    kind=SKIPPED_LEVEL,
+                )
+            previous = level
+
+    def move_below_title(self) -> None:
+        """Move every heading but the title down one level, if there is a title."""
+        if self.title is None:
+            return
+        moved = 0
+        for paragraph in [paragraph for paragraph in self.levels if paragraph is not self.title]:
+            if self.levels[paragraph] < 6:
+                self.levels[paragraph] += 1
+                moved += 1
+                continue
+            del self.levels[paragraph]
+            self._make_paragraph(paragraph)
+            text = " ".join(_ooxml.paragraph_text(paragraph).split())
+            self._report.skipped(
+                "title",
+                _NO_LEVEL_LEFT,
+                f"Word heading {text!r}: {_NO_LEVEL_LEFT}",
+                section="markdown",
+            )
+        if moved:
+            self._report.applied("title", _MOVED_DOWN, moved)
+        else:
+            self._report.applied("title")
+
+    def write(self) -> None:
+        """Give each heading the style of its level, and only its list's numbering."""
+        numbered = False
+        for paragraph, level in self.levels.items():
+            kept = self._numbering(paragraph)
+            set_style(paragraph, self._styles.style("paragraph", f"heading {level}"))
+            properties = paragraph.find(WORD + "pPr")
+            assert properties is not None
+            for name in ("outlineLvl", "numPr"):
+                for node in properties.findall(WORD + name):
+                    properties.remove(node)
+            if kept is not None:
+                properties.insert(1, kept[1])
+                ilvl = _ooxml.numbering_level(paragraph, self._styles.definitions)
+                list_level = self._lists.levels.get((kept[0], ilvl))
+                numbered = numbered or (list_level is not None and list_level.numbered)
+            self._report.applied("headings")
+        if numbered:
+            self._report.warn(
+                f"headings: {HEADING_NUMBERS}", kind=HEADING_NUMBERS, section="markdown"
+            )
+
+    def _numbering(self, paragraph: ET.Element) -> tuple[str, ET.Element] | None:
+        """The numId of the Word list that numbers *paragraph*, and the numbering that keeps
+        its place there."""
+        if (number := self._lists.number_of(paragraph)) is None:
+            return None
+        try:
+            return number, _ooxml.heading_numbering(paragraph, self._styles.definitions, number)
+        except ConversionError as error:
+            self._report.skipped_error(
+                "lists", error, place_of(paragraph, self._numbers), "; heading numbering omitted"
+            )
+            return None
+
+    def _make_paragraph(self, paragraph: ET.Element) -> None:
+        if (kept := self._numbering(paragraph)) is not None:
+            self._counted[paragraph] = kept
+        make_plain_paragraph(paragraph)
+
+
 def prepare_headings(
     root: ET.Element,
     styles: Styles,
-    number_of: Callable[[ET.Element], str | None],
-    list_levels: dict[tuple[str, str], _ooxml.ListLevel],
-    in_table: Callable[[ET.Element], bool],
+    lists: WordLists,
+    in_tables: Collection[ET.Element],
     numbers: dict[ET.Element, int],
     counted: dict[ET.Element, tuple[str, ET.Element]],
     report: TransformReport,
@@ -106,125 +264,13 @@ def prepare_headings(
     there, as Word does. One made a paragraph goes into *counted*, with the list's numId and
     that numbering. Pandoc writes no heading's number, which is reported once, if Word shows any.
     """
-    levels: dict[ET.Element, int] = {}
-    title: ET.Element | None = None
-    titled = False
-
-    def numbering(paragraph: ET.Element) -> tuple[str, ET.Element] | None:
-        """The numId of the Word list that numbers *paragraph*, and the numbering that keeps
-        its place there."""
-        if (number := number_of(paragraph)) is None:
-            return None
-        try:
-            return number, _ooxml.heading_numbering(paragraph, styles.definitions, number)
-        except ConversionError as error:
-            report.skipped_error(
-                "lists", error, place_of(paragraph, numbers), "; heading numbering omitted"
-            )
-            return None
-
-    def make_paragraph(paragraph: ET.Element) -> None:
-        if (kept := numbering(paragraph)) is not None:
-            counted[paragraph] = kept
-        make_plain_paragraph(paragraph)
-
+    headings = _Headings(styles, lists, in_tables, numbers, counted, report)
     for paragraph in _ooxml.scoped_iter(root, WORD + "p"):
-        where = place_of(paragraph, numbers)
-        if not titled and _is_title(paragraph, styles) and shows_text(paragraph):
-            titled = True
-            if not in_table(paragraph) and all(in_table(heading) for heading in levels):
-                title = paragraph
-                levels[paragraph] = 1
-                continue
-            text = " ".join(_ooxml.paragraph_text(paragraph).split())
-            report.skipped(
-                "title",
-                _TITLE_NOT_FIRST,
-                f"Word title {text!r}: {_TITLE_NOT_FIRST}",
-                section="markdown",
-            )
-        try:
-            level = _ooxml.heading_level(paragraph, styles.definitions)
-        except ConversionError as error:
-            reason = (
-                "Word heading levels 7-9 have no Markdown equivalent"
-                if "heading level" in str(error)
-                else "Word heading style could not be resolved"
-            )
-            report.skipped(
-                "headings",
-                reason + "; kept as a paragraph",
-                f"{where}: {error}; kept as a paragraph",
-                section="markdown" if "no Markdown equivalent" in reason else "word",
-            )
-            make_paragraph(paragraph)
-            continue
-        if level is None:
-            continue
-        if (
-            not _ooxml.pandoc_heading(paragraph, styles.definitions)
-            and not in_table(paragraph)
-            and not _numbered_by_its_style(paragraph)
-            and number_of(paragraph) is not None
-        ):
-            report.skipped("headings", _LISTED_HEADING, f"{where}: {_LISTED_HEADING}")
-            continue
-        if not shows_text(paragraph):
-            reason = _PICTURE_HEADING if has_picture(paragraph) else _EMPTY_HEADING
-            report.skipped("headings", reason, f"{where}: {reason}")
-            make_paragraph(paragraph)
-            continue
-        levels[paragraph] = level
-    body = [paragraph for paragraph in levels if paragraph is not title and not in_table(paragraph)]
-    previous: int | None = None
-    for paragraph in body:
-        level = levels[paragraph]
-        if previous is not None and level > previous + 1:
-            text = " ".join(_ooxml.paragraph_text(paragraph).split())
-            report.warn(
-                f"headings: Word heading {text!r}, at level {level}, follows a level "
-                f"{previous} heading; kept at its level",
-                kind=SKIPPED_LEVEL,
-            )
-        previous = level
-    if title is not None:
-        moved = 0
-        for paragraph in [paragraph for paragraph in levels if paragraph is not title]:
-            if levels[paragraph] < 6:
-                levels[paragraph] += 1
-                moved += 1
-                continue
-            del levels[paragraph]
-            make_paragraph(paragraph)
-            text = " ".join(_ooxml.paragraph_text(paragraph).split())
-            report.skipped(
-                "title",
-                _NO_LEVEL_LEFT,
-                f"Word heading {text!r}: {_NO_LEVEL_LEFT}",
-                section="markdown",
-            )
-        if moved:
-            report.applied("title", _MOVED_DOWN, moved)
-        else:
-            report.applied("title")
-    numbered = False
-    for paragraph, level in levels.items():
-        kept = numbering(paragraph)
-        set_style(paragraph, styles.style("paragraph", f"heading {level}"))
-        properties = paragraph.find(WORD + "pPr")
-        assert properties is not None
-        for name in ("outlineLvl", "numPr"):
-            for node in properties.findall(WORD + name):
-                properties.remove(node)
-        if kept is not None:
-            properties.insert(1, kept[1])
-            ilvl = _ooxml.numbering_level(paragraph, styles.definitions)
-            list_level = list_levels.get((kept[0], ilvl))
-            numbered = numbered or (list_level is not None and list_level.numbered)
-        report.applied("headings")
-    if numbered:
-        report.warn(f"headings: {HEADING_NUMBERS}", kind=HEADING_NUMBERS, section="markdown")
-    return list(levels), title
+        headings.read(paragraph)
+    headings.report_skipped_levels()
+    headings.move_below_title()
+    headings.write()
+    return list(headings.levels), headings.title
 
 
 def add_counters(

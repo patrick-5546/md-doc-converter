@@ -28,7 +28,6 @@ from md_doc_converter.converters.docx.models import (
     NOTES_PARTS,
     NUMBERING_PART,
     STYLES_PART,
-    ConversionError,
     ConversionPaths,
     WordPackage,
     relationships_part_of,
@@ -49,8 +48,8 @@ from md_doc_converter.converters.docx.prepare.links import (
     unlink_targetless_links,
 )
 from md_doc_converter.converters.docx.prepare.lists import (
+    WordLists,
     join_split_lists,
-    list_numbering,
     mark_list_content,
     unnumber_unlabeled,
 )
@@ -299,22 +298,12 @@ def _write_package(package: WordPackage, destination: Path, modified: dict[str, 
             archive.writestr(name, data)
 
 
-def prepare_document(
-    package: WordPackage, paths: ConversionPaths, work: Path, report: TransformReport
-) -> PreparedDocument:
-    """Write the prepared copy of *package* to *work*; the report says what changed."""
-    root = copy.deepcopy(package.root)
-    relationships = copy.deepcopy(package.relationships)
-    notes = _read_notes(package, report)
-    parts = [Part(DOCUMENT_PART, root, relationships), *notes]
+def _prepare_fields(
+    parts: list[Part], numbers: dict[ET.Element, int], report: TransformReport
+) -> None:
+    """Keep what each field of *parts* shows, with links where Word has them, as Pandoc reads
+    them."""
     texts = [part.root for part in parts]
-    styles = Styles(package.styles)
-    modified: dict[str, bytes] = {}
-    for text in texts:
-        _ooxml.accept_view(text)
-    # Warnings name paragraphs by these numbers, taken before any are moved, joined or omitted.
-    numbers = paragraph_numbers(root, texts[1:])
-    _report_imported_documents(texts, numbers, report)
     with transform(report, "fields"):
         for part in parts:
             problems, pages = _fields.normalize_hyperlink_fields(part.root, part.relationships)
@@ -353,6 +342,12 @@ def prepare_document(
             report.applied(
                 "fields", "page number(s) kept as text", _fields.unlink_page_references(text)
             )
+
+
+def _prepare_text(texts: list[ET.Element], package: WordPackage, report: TransformReport) -> None:
+    """Drop the hidden text of *texts*, and make plain the characters and the underline that
+    Markdown would show differently."""
+    root, *notes = texts
     with transform(report, "hidden-text"):
         report.applied(
             "hidden-text",
@@ -365,68 +360,81 @@ def prepare_document(
         report.applied(
             "spaces",
             "no-break hyphen(s) and left-to-right mark(s) made plain",
-            _ooxml.plain_hyphens_and_marks(root, package.styles, *texts[1:]),
+            _ooxml.plain_hyphens_and_marks(root, package.styles, *notes),
         )
     with transform(report, "underline"):
         report.applied(
             "underline",
             count=sum(_ooxml.drop_redundant_underline(text, package.styles) for text in texts),
         )
+
+
+def _write_copy(
+    package: WordPackage,
+    destination: Path,
+    parts: list[Part],
+    styles: Styles,
+    modified: dict[str, bytes],
+) -> None:
+    """Write *package* to *destination* with *parts*, *styles* and the parts in *modified*."""
+    for part in parts:
+        modified[part.name] = _ooxml.word_xml_bytes(part.root, package.parts[part.name])
+        modified[relationships_part_of(part.name)] = ET.tostring(
+            part.relationships, encoding="utf-8", xml_declaration=True
+        )
+    if styles.changed and STYLES_PART in package.parts:
+        modified[STYLES_PART] = _ooxml.word_xml_bytes(styles.root, package.parts[STYLES_PART])
+    elif styles.changed:
+        modified[STYLES_PART] = ET.tostring(styles.root, encoding="utf-8", xml_declaration=True)
+    _write_package(package, destination, modified)
+
+
+def prepare_document(
+    package: WordPackage, paths: ConversionPaths, work: Path, report: TransformReport
+) -> PreparedDocument:
+    """Write the prepared copy of *package* to *work*; the report says what changed."""
+    root = copy.deepcopy(package.root)
+    relationships = copy.deepcopy(package.relationships)
+    notes = _read_notes(package, report)
+    parts = [Part(DOCUMENT_PART, root, relationships), *notes]
+    texts = [part.root for part in parts]
+    styles = Styles(package.styles)
+    modified: dict[str, bytes] = {}
+    for text in texts:
+        _ooxml.accept_view(text)
+    # Warnings name paragraphs by these numbers, taken before any are moved, joined or omitted.
+    numbers = paragraph_numbers(root, texts[1:])
+    _report_imported_documents(texts, numbers, report)
+    _prepare_fields(parts, numbers, report)
+    _prepare_text(texts, package, report)
     for text in texts:
         # Pandoc reads only the first picture of a run, and none of its text.
         _ooxml.split_drawing_runs(text)
         _prepare_tables(text, numbers, report)
     boxed = text_boxes_after_paragraphs(root, numbers, report)
-    numbered, unlabeled, levels, numbering = list_numbering(package, styles, report)
-    if numbering is not None:
-        modified[NUMBERING_PART] = numbering
+    lists = WordLists(package, styles, report)
+    if lists.rewritten is not None:
+        modified[NUMBERING_PART] = lists.rewritten
     with transform(report, "lists"):
         report.applied(
             "lists",
             _UNLABELED_ITEMS,
-            sum(unnumber_unlabeled(text, styles, unlabeled, levels) for text in texts),
+            sum(unnumber_unlabeled(text, styles, lists) for text in texts),
         )
-    parents = {child: parent for parent in root.iter() for child in parent}
-
-    def in_table(node: ET.Element) -> bool:
-        current = parents.get(node)
-        while current is not None:
-            if current.tag == WORD + "tbl":
-                return True
-            current = parents.get(current)
-        return False
-
-    def number_of(paragraph: ET.Element) -> str | None:
-        """The numId of the Word list that numbers *paragraph*, including a heading."""
-        try:
-            number = _ooxml.numbering_reference(paragraph, styles.definitions)
-        except ConversionError:
-            return None
-        return number if number is not None and int(number) and number in numbered else None
-
-    def list_of(paragraph: ET.Element) -> str | None:
-        """The numId of the Word list that *paragraph* is an item of, as Pandoc reads it."""
-        return (
-            None if _ooxml.pandoc_heading(paragraph, styles.definitions) else number_of(paragraph)
-        )
-
-    def list_item(paragraph: ET.Element) -> bool:
-        """Whether *paragraph* is an item of a Word list, as Pandoc reads it."""
-        return list_of(paragraph) is not None
-
+    in_tables = {
+        paragraph for table in root.iter(WORD + "tbl") for paragraph in table.iter(WORD + "p")
+    }
     counted: dict[ET.Element, tuple[str, ET.Element]] = {}
     headings: list[ET.Element] = []
     title: ET.Element | None = None
     with transform(report, "headings"):
-        headings, title = prepare_headings(
-            root, styles, number_of, levels, in_table, numbers, counted, report
-        )
+        headings, title = prepare_headings(root, styles, lists, in_tables, numbers, counted, report)
     # The list that numbers each heading made a paragraph.
     listed = {paragraph: number for paragraph, (number, _numbering) in counted.items()}
     with transform(report, "code"):
         bodies = [*root.findall(WORD + "body"), *(note for text in texts[1:] for note in text)]
         for body in bodies:
-            prepare_code(body, styles, package, set(headings), list_item, numbers, report)
+            prepare_code(body, styles, package, set(headings), lists, numbers, report)
     images: dict[str, PreparedImage] = {}
     with transform(report, "images"):
         images = prepare_images(root, relationships, package, modified, numbers, report)
@@ -436,20 +444,18 @@ def prepare_document(
             keep_horizontal_lines(text, numbers, report)
     with transform(report, "lists"):
         report.applied(
-            "lists", _LIST_GAPS, sum(join_split_lists(text, list_of, listed) for text in texts)
+            "lists", _LIST_GAPS, sum(join_split_lists(text, lists, listed) for text in texts)
         )
     # Set before marking, so that the tree removes every marker even if marking fails.
     list_marker = LIST_MARKER + uuid.uuid4().hex.upper()
     with transform(report, "lists"):
-        mark_list_content(
-            root, styles, levels, list_of, boxed, listed, list_marker, numbers, report
-        )
+        mark_list_content(root, styles, lists, boxed, listed, list_marker, numbers, report)
     report_drifted_bookmarks(root, report)
     kept_bookmarks: set[str] = set()
     bookmarks = [name for text in texts for name in prepare_bookmarks(text, kept_bookmarks, report)]
     for part in parts:
         prepare_links(part.root, part.relationships, paths, kept_bookmarks, report)
-    keep_metadata_in_body(root, styles, numbered, title)
+    keep_metadata_in_body(root, styles, lists.numbered, title)
     for text in texts:
         _plain_layout(text, styles)
     # Last, so that no step reads the markers as the document's text.
@@ -460,21 +466,8 @@ def prepare_document(
         _mark_ruby(text, ruby_marker)
     probe = "DOCXTOMDBOOKMARKS" + uuid.uuid4().hex.upper()
     probe_bookmarks(root, bookmarks, probe)
-    modified[DOCUMENT_PART] = _ooxml.word_xml_bytes(root, package.parts[DOCUMENT_PART])
-    modified[relationships_part_of(DOCUMENT_PART)] = ET.tostring(
-        relationships, encoding="utf-8", xml_declaration=True
-    )
-    for part in notes:
-        modified[part.name] = _ooxml.word_xml_bytes(part.root, package.parts[part.name])
-        modified[relationships_part_of(part.name)] = ET.tostring(
-            part.relationships, encoding="utf-8", xml_declaration=True
-        )
-    if styles.changed and STYLES_PART in package.parts:
-        modified[STYLES_PART] = _ooxml.word_xml_bytes(styles.root, package.parts[STYLES_PART])
-    elif styles.changed:
-        modified[STYLES_PART] = ET.tostring(styles.root, encoding="utf-8", xml_declaration=True)
     prepared = work / "prepared.docx"
-    _write_package(package, prepared, modified)
+    _write_copy(package, prepared, parts, styles, modified)
     return PreparedDocument(
         prepared, images, probe, bookmarks, list_marker, ruby_marker, counter_marker
     )
