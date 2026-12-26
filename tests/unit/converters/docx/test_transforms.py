@@ -343,7 +343,16 @@ def test_adjacent_code_spans_are_one(pandoc: str) -> None:
     assert gfm(blocks, api, pandoc) == "`a(b)` and `c`\n"
 
 
-def test_marked_phonetic_guides_are_html_ruby_and_parentheses_in_code(pandoc: str) -> None:
+@pytest.mark.parametrize(
+    ("html", "written"),
+    [
+        pytest.param(True, "<ruby>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby>", id="html"),
+        pytest.param(False, "字(じ)", id="text"),
+    ],
+)
+def test_marked_phonetic_guides_are_html_ruby_or_text_and_text_in_code(
+    html: bool, written: str, pandoc: str
+) -> None:
     _blocks, api = read("", pandoc)
     marker = "RUBY1"
     guide = f"{marker}B字{marker}Gじ{marker}E"
@@ -354,10 +363,8 @@ def test_marked_phonetic_guides_are_html_ruby_and_parentheses_in_code(pandoc: st
         ),
         _tree.element("CodeBlock", [_tree.attributes(), f"x = {guide}"]),
     ]
-    _transforms.write_ruby(blocks, marker)
-    assert gfm(blocks, api, pandoc) == (
-        "Read <ruby>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby>.\n\n    x = 字(じ)\n"
-    )
+    _transforms.write_ruby(blocks, marker, html=html)
+    assert gfm(blocks, api, pandoc) == f"Read {written}.\n\n    x = 字(じ)\n"
 
 
 def test_code_blocks_are_fenced_text_with_straight_quotes(pandoc: str) -> None:

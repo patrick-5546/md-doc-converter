@@ -5646,17 +5646,28 @@ def test_sub_sup_mark_and_u_keep_tables_and_links_markdown(convert: Converter) -
     assert report.status("checks") == "applied"
 
 
-def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Converter) -> None:
-    def ruby(
-        base: str, guide: str, text: Callable[[str], ET.Element] = _ooxml.word_run
-    ) -> ET.Element:
-        result = ET.Element(W + "r")
-        container = ET.SubElement(result, W + "ruby")
-        ET.SubElement(container, W + "rubyPr")
-        ET.SubElement(container, W + "rt").append(text(guide))
-        ET.SubElement(container, W + "rubyBase").append(text(base))
-        return result
+def ruby(base: str, guide: str, text: Callable[[str], ET.Element] = _ooxml.word_run) -> ET.Element:
+    """A run with a phonetic guide above *base*."""
+    result = ET.Element(W + "r")
+    container = ET.SubElement(result, W + "ruby")
+    ET.SubElement(container, W + "rubyPr")
+    ET.SubElement(container, W + "rt").append(text(guide))
+    ET.SubElement(container, W + "rubyBase").append(text(base))
+    return result
 
+
+def test_a_document_for_azure_devops_wiki_has_its_phonetic_guides_in_parentheses(
+    source: Path,
+) -> None:
+    heading = paragraph_of(ruby("漢字", "かんじ"), style="Heading1")
+    write_docx(source, [heading, table(row(cell(paragraph_of(ruby("字", "じ"))), cell("ji")))])
+    _pipeline.convert_docx(source, target="azure-devops")
+    assert source.with_suffix(".md").read_text(encoding="utf-8") == (
+        "# 漢字(かんじ)\n\n| 字(じ) | ji |\n| --- | --- |\n"
+    )
+
+
+def test_bidirectional_text_and_phonetic_guides_keep_their_text(convert: Converter) -> None:
     directions = paragraph("Start ")
     for tag in ("dir", "bdo"):
         ET.SubElement(directions, W + tag, {W + "val": "ltr"}).append(_ooxml.word_run(f"in {tag} "))

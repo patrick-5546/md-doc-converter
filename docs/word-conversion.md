@@ -312,6 +312,8 @@ GitHub:
   otherwise.
 - Footnotes and endnotes, which the wiki has no Markdown for, become superscript
   numbers, with each note's text after its number at the end of the page.
+- Phonetic guides are in parentheses after their text, since the wiki shows the
+  tags of HTML ruby.
 
 The wiki gives repeated headings one ID, so a link to a later one cannot work
 (reported). `--qualify-duplicate-headings` makes the headings differ.
