@@ -3,6 +3,7 @@
 ```sh
 md-doc-converter docx-to-md docs/spec.docx                     # docs/spec.md, docs/.images/spec/
 md-doc-converter docx-to-md docs/spec.docx -o wiki/review.md   # wiki/review.md, wiki/.images/review/
+md-doc-converter docx-to-md docs -o wiki                       # the same for each document in docs/
 ```
 
 `docx-to-md` writes the Markdown, as GitHub Flavored Markdown, beside the Word
@@ -12,6 +13,10 @@ the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for
 EMF and WMF drawings and some SVG images; see
 [Requirements](../README.md#requirements). This guide explains the options that
 need more than a line.
+
+Given a folder, it converts every `.docx` file in it and its subfolders, as the
+Excel and CSV commands do; see [Folders](excel-and-csv.md#folders). Each
+document gets its own report, and the exit status is 1 if any of them fails.
 
 ## What the Markdown holds
 
@@ -121,7 +126,8 @@ bookmark, and the figure's alt text is its caption's title.
 - Text that Markdown would read as markup, such as `<speeds>`, a backtick, a
   leading `#` or a line of `---`, stays text. A backslash escapes only what
   Markdown would read, as in `\<speeds>`, so `bits [3:0]`, `a -> b` and
-  `x <= 4` stay as typed.
+  `x <= 4` stay as typed. Only GitHub still shows an emoji code such as
+  `:smile:` as an emoji.
 
 ### Links
 
@@ -168,7 +174,8 @@ bookmark, and the figure's alt text is its caption's title.
 - A note that a table which stays HTML refers to is a footnote too, except
   where Markdown cannot hold the paragraph that refers to it, such as a heading:
   there, the reference is a letter, and the note follows the table (reported).
-- GitHub, GitLab and `md-to-html` show them; VS Code's Markdown preview needs
+- GitHub, GitLab and `md-to-html` show them. Azure DevOps Wiki needs
+  [`--target azure-devops`](#azure-devops-wiki), and VS Code's Markdown preview
   the [Markdown Footnotes](https://marketplace.visualstudio.com/items?itemName=bierner.markdown-footnotes)
   extension.
 
@@ -280,8 +287,10 @@ an option is invalid.
 
 An earlier conversion's output is replaced only with permission: a Markdown
 file at the default output needs `-o` naming it or `--replace-generated`, and a
-nonempty images folder always needs `--replace-generated`. A document without
-images gets no images folder, and converting it again removes an earlier one.
+nonempty images folder always needs `--replace-generated`. For a folder of
+documents, so does each file in the `-o` folder, and nothing is converted while
+one is in the way. A document without images gets no images folder, and
+converting it again removes an earlier one.
 
 Every output is prepared and checked before any is replaced. If replacing one
 fails, the earlier outputs are restored; if that fails too, the message names
@@ -303,12 +312,16 @@ GitHub:
   otherwise. The wiki draws them with an old version of KaTeX, so one with a
   brace, an arrow or a wide hat over it, for example, or with a character
   outside ASCII shows as its TeX (reported).
+- Footnotes and endnotes, which the wiki has no Markdown for, become superscript
+  numbers, with each note's text after its number at the end of the page.
+- Phonetic guides are in parentheses after their text, since the wiki shows the
+  tags of HTML ruby.
 
 The wiki gives repeated headings one ID, so a link to a later one cannot work
 (reported). `--qualify-duplicate-headings` makes the headings differ.
 
-`md-to-html` and `md-to-pdf` follow GitHub's heading IDs, so for them, convert
-without `--target`.
+`md-to-html` and `md-to-pdf` follow GitHub, so for them, convert without
+`--target`.
 
 ## Refused documents
 

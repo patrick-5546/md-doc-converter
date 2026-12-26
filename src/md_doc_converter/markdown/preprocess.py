@@ -62,6 +62,17 @@ def read_html_math(
         stats["formulas read in HTML"] += formulas
 
 
+def link_addresses(
+    document: MarkdownDocument,
+    source_path: str | None,
+    stats: Counter[str],
+    *,
+    repository: Path | None,
+) -> None:
+    """Link the bare web and e-mail addresses, as GitHub does."""
+    document.link_addresses()
+
+
 def _from_repository(path: str, repository: Path | None) -> str | None:
     """The URL path in *repository* of a target whose URL path, *path*, starts with one slash, as
     GitHub reads it; None for any other path, or outside Git."""
@@ -459,6 +470,7 @@ TEXT_TRANSFORMS = [
 TARGET_TRANSFORMS = [
     remove_html_comments,
     read_html_math,
+    link_addresses,
     warn_broken_images,
     drop_local_links,
     resolve_relative_paths,

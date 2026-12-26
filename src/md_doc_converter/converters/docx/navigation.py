@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import itertools
 import os
 import re
 import urllib.parse
@@ -29,7 +30,7 @@ from md_doc_converter.converters.docx.models import (
     SourceHeading,
 )
 from md_doc_converter.converters.docx.tree import MathSyntax
-from md_doc_converter.markdown import file_paths
+from md_doc_converter.markdown import addresses, file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
 from md_doc_converter.markdown.syntax import split_lines, transform_outside_code
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
@@ -127,35 +128,6 @@ def _rewrite_ast(value: JSONValue, rewrite: Callable[[str], str]) -> None:
             _rewrite_ast(item, rewrite)
 
 
-# A web or e-mail address in Word text that is not a link, which markdownlint's MD034
-# reports; trailing punctuation stays outside, as in GFM's extended autolinks.
-_LINK_CONTEXTS = frozenset({"Link", "Image", "Code", "CodeBlock", "RawInline", "RawBlock", "Math"})
-
-
-def _link_bare_addresses(value: JSONValue) -> int:
-    """Make each bare web or e-mail address in prose an autolink; return how many."""
-    linked = 0
-    if isinstance(value, list):
-        index = 0
-        while index < len(value):
-            item = value[index]
-            if isinstance(item, dict) and item.get("t") == "Str":
-                pieces = _reference.linked_addresses(_reference.json_string(item.get("c")))
-                if pieces is not None:
-                    value[index : index + 1] = pieces
-                    linked += sum(
-                        isinstance(piece, dict) and piece.get("t") == "Link" for piece in pieces
-                    )
-                    index += len(pieces)
-                    continue
-            linked += _link_bare_addresses(item)
-            index += 1
-    elif isinstance(value, dict) and value.get("t") not in _LINK_CONTEXTS:
-        for item in value.values():
-            linked += _link_bare_addresses(item)
-    return linked
-
-
 def _local_file(path: str, output: Path) -> Path | None:
     """The file that the URL path *path* names from the folder of *output*, resolved; None for
     one on a share other than *output*'s, which is not looked at."""
@@ -242,7 +214,7 @@ def rewrite_references(
     except PandocError as error:
         raise ConversionError(str(error)) from error
     _rewrite_ast(data, rewrite)
-    count = _link_bare_addresses(data)
+    count = addresses.link_addresses(data)
     if linked is not None:
         linked.append(count)
     if isinstance(data, dict):
@@ -486,6 +458,45 @@ def report_azure_devops_links(
             kind=_ONLY_ON_GITHUB if target == "github" else _NOWHERE_ON_AZURE_DEVOPS,
             section="markdown",
         )
+
+
+# A footnote's reference, or math, which holds none.
+_NOTE_REFERENCE = re.compile(
+    r"(?<!\\)(?:(?P<dollars>\$\$?)(?:\\.|[^\\$])+(?P=dollars)|\[\^(?P<number>\d+)\])", re.DOTALL
+)
+_NOTE_DEFINITION = re.compile(r"\[\^(\d+)\]:[ \t]*")
+# What a line can start with that is Markdown only at the start of the line.
+_BLOCK_START = re.compile(r"(?:[-*+]|\d+[.)]|#+)(?:[ \t]|$)|[|>]|```|~~~|\$\$|<(?:table|div|pre)\b")
+
+
+def notes_for_azure_devops(markdown: str) -> str:
+    """Write the footnotes of *markdown*, which Azure DevOps Wiki shows as their source, as
+    superscript numbers, and their text, each after its number, below a line at the end."""
+
+    def number(match: re.Match[str]) -> str:
+        return match[0] if match["number"] is None else f"<sup>{match['number']}</sup>"
+
+    superscripts = partial(_NOTE_REFERENCE.sub, number)
+    lines = split_lines(markdown)
+    # The notes are defined last, and the rest of each one's text is indented.
+    starts: list[int] = []
+    for index in reversed(range(len(lines))):
+        if _NOTE_DEFINITION.match(lines[index]):
+            starts.insert(0, index)
+        elif lines[index] and not lines[index].startswith("    "):
+            break
+    if not starts:
+        return markdown
+    notes: list[str] = []
+    for start, end in itertools.pairwise([*starts, len(lines)]):
+        definition = _NOTE_DEFINITION.match(lines[start])
+        assert definition is not None
+        first = lines[start][definition.end() :]
+        separator = "\n\n" if _BLOCK_START.match(first) else " "
+        rest = [line.removeprefix("    ") for line in lines[start + 1 : end]]
+        notes.append(f"<sup>{definition[1]}</sup>{separator}" + "\n".join([first, *rest]).rstrip())
+    text = "\n".join([*lines[: starts[0]], "---", "", "\n\n".join(notes), ""])
+    return transform_outside_code(text, superscripts, transform_html=superscripts)
 
 
 # A link to a heading, in Markdown and in an HTML table, up to the end of its ID.

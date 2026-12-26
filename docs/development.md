@@ -15,6 +15,7 @@ src/md_doc_converter/
                             # file paths as the URL paths of targets
   converters/
     excel.py, csv.py
+    folders.py, outputs.py  # the files of a folder input, checks of the files to write
     packages.py             # checks on the ZIP packages that Word and Excel files are
     docx/                   # responsibility-based Word conversion stages
   rendering/                # HTML/PDF orchestration, page text CSS, PDF printer
@@ -228,10 +229,11 @@ fixtures are synthetic documents built by `tests/support`. Independent cases are
 pytest-randomly runs the tests in a random order, printed as `--randomly-seed`
 in the header, so no test depends on another; `--randomly-seed=N` repeats an
 order, and `-p no:randomly` turns it off. Properties of the escaping that keeps
-text literal, such as table cells, CSV rows, link titles and page header text,
-are [Hypothesis](https://hypothesis.readthedocs.io/) tests, which read the
-generated text back through Pandoc's GFM reader. They run 50 examples each;
-`HYPOTHESIS_PROFILE=thorough` runs 1,000. The Word conversions that
+text literal, such as table cells, CSV rows, link titles, page header text and
+the text of Word documents, are [Hypothesis](https://hypothesis.readthedocs.io/)
+tests, which read the generated text back through Pandoc's GFM reader. They run
+50 examples each, or 5 where each converts a Word document;
+`HYPOTHESIS_PROFILE=thorough` runs 20 times as many. The Word conversions that
 `tests/integration/test_docx_workflow.py` runs in-process also check their
 Markdown with rumdl, against the rules in `tests/support/converted.rumdl.toml`.
 

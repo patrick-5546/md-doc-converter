@@ -20,6 +20,7 @@ from md_doc_converter.converters.docx.models import ConversionError, ConversionP
 from md_doc_converter.converters.docx.prepare import PreparedDocument
 from md_doc_converter.converters.docx.tables import EMPTY_ITEMS
 from md_doc_converter.converters.docx.tree import Element, JSONValue, MathSyntax
+from md_doc_converter.markdown import addresses as _addresses
 from md_doc_converter.markdown import syntax as _syntax
 from md_doc_converter.pandoc import decode_document
 
@@ -84,8 +85,10 @@ def plain_arrows(blocks: list[JSONValue], report: TransformReport) -> None:
     report.applied("symbols", count=changed)
 
 
-# The HTML of each ruby marker. A browser that shows no ruby shows the guide in parentheses.
+# What each ruby marker becomes, in HTML and in text. A browser that shows no ruby shows the guide
+# in parentheses, as the text does.
 _RUBY_HTML = {"B": "<ruby>", "G": "<rp>(</rp><rt>", "E": "</rt><rp>)</rp></ruby>"}
+_RUBY_TEXT = {"B": "", "G": "(", "E": ")"}
 
 
 def drop_counters(blocks: list[JSONValue], marker: str) -> None:
@@ -102,17 +105,21 @@ def drop_counters(blocks: list[JSONValue], marker: str) -> None:
     _tree.rewrite(blocks, block=block)
 
 
-def write_ruby(blocks: list[JSONValue], marker: str) -> None:
-    """Write each Word phonetic guide marked with *marker* as HTML ruby; in a code block, which
-    holds no HTML, its guide is in parentheses."""
+def write_ruby(blocks: list[JSONValue], marker: str, *, html: bool = True) -> None:
+    """Write each Word phonetic guide marked with *marker* as HTML ruby. Without *html*, and in a
+    code block, which holds none, write the guide in parentheses after its text."""
     if not marker:
         return
     pattern = re.compile(re.escape(marker) + "([BGE])")
-    plain = {"B": "", "G": "(", "E": ")"}
+
+    def in_text(text: str) -> str:
+        return pattern.sub(lambda match: _RUBY_TEXT[match[1]], text)
 
     def inline(element: Element) -> list[Element]:
         if element["t"] != "Str" or marker not in _tree.text(element["c"]):
             return [element]
+        if not html:
+            return [_tree.string(in_text(_tree.text(element["c"])))]
         pieces = pattern.split(_tree.text(element["c"]))
         return [
             _tree.raw_inline("html", _RUBY_HTML[piece]) if index % 2 else _tree.string(piece)
@@ -124,7 +131,7 @@ def write_ruby(blocks: list[JSONValue], marker: str) -> None:
     for element in _tree.walk(blocks):
         if element["t"] == "CodeBlock":
             content = _tree.items(element["c"])
-            content[1] = pattern.sub(lambda match: plain[match.group(1)], _tree.text(content[1]))
+            content[1] = in_text(_tree.text(content[1]))
 
 
 def unwrap_containers(blocks: list[JSONValue]) -> None:
@@ -461,7 +468,7 @@ def _edge(inlines: list[JSONValue], *, start: bool) -> str | None:
     for value in inlines if start else reversed(inlines):
         element = _tree.node(value)
         if element["t"] == "Str" and (
-            pieces := _reference.linked_addresses(_tree.text(element["c"]))
+            pieces := _addresses.linked_addresses(_tree.text(element["c"]))
         ):
             value = pieces[0 if start else -1]
         if written := _written([value]):

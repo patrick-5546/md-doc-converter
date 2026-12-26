@@ -11,6 +11,7 @@ from typing import override
 from urllib.parse import urlsplit
 
 from md_doc_converter import pandoc as _pandoc
+from md_doc_converter.markdown.addresses import link_addresses
 from md_doc_converter.markdown.headings import (
     Heading,
     collect_headings,
@@ -20,7 +21,8 @@ from md_doc_converter.markdown.syntax import EMPTY_COMMENT
 from md_doc_converter.pandoc import JSONValue
 
 # GitHub Flavored Markdown, without the metadata that Pandoc reads in a page that opens with ---, or
-# its links of bare web addresses, which take in a tag such as <br> after an address and a period.
+# its links of bare web addresses, which take in a tag such as <br> after an address and a period;
+# link_addresses makes them.
 READER = "gfm-autolink_bare_uris-yaml_metadata_block"
 TargetTransform = Callable[[str, bool], str]
 
@@ -306,6 +308,10 @@ class MarkdownDocument:
     def remove_comments(self) -> int:
         """Remove the comments of the page's HTML; return how many said something."""
         return _remove_comments(self.ast["blocks"])
+
+    def link_addresses(self) -> None:
+        """Link the web and e-mail addresses in the page's text, as GitHub does."""
+        link_addresses(self.ast["blocks"], www=True)
 
     def read_html_math(self) -> int:
         """Read the math in the page's HTML; return how many formulas there were."""

@@ -20,14 +20,15 @@ import unicodedata
 import warnings
 import zipfile
 import zlib
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 from xml.etree import ElementTree as ET
 
+from md_doc_converter import gitignore
 from md_doc_converter.console import Console, activated, active, plural
-from md_doc_converter.converters import outputs
+from md_doc_converter.converters import folders, outputs
 from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_file, too_large
 from md_doc_converter.markdown.tables import LinkedText, table_page
 
@@ -38,6 +39,8 @@ if TYPE_CHECKING:
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
     from openpyxl.worksheet.cell_range import CellRange
 
+# The workbooks that a folder input holds. A template, which openpyxl reads too, has no data.
+_WORKBOOKS = (".xlsx", ".xlsm")
 # The most empty cells that a worksheet's table may have. Each takes memory and room on the page,
 # but none in the workbook, so a small file could otherwise use up the memory.
 _MAX_EMPTY_CELLS = 5_000_000
@@ -572,9 +575,10 @@ def _read_times(workbook: Workbook) -> None:
             dates.discard(style)
 
 
-def worksheets(excel_path: str) -> list[Worksheet]:
+def worksheets(excel_path: str, *, named: bool = False) -> list[Worksheet]:
     """Each worksheet and chart sheet of *excel_path*, in order, hidden or not, refusing a
-    workbook that conversion cannot read, and reporting each number format that it cannot."""
+    workbook that conversion cannot read, and reporting each number format that it cannot, with
+    the workbook's path if *named*."""
     from xml.etree.ElementTree import ParseError
 
     import openpyxl
@@ -631,7 +635,7 @@ def worksheets(excel_path: str) -> list[Worksheet]:
         active().warning(
             f"unsupported number format '{number_format}' "
             f"({plural(len(cells), 'cell')} written in the General format)",
-            where=cells[0],
+            where=f"{excel_path}: {cells[0]}" if named else cells[0],
         )
     return sheets
 
@@ -657,40 +661,145 @@ def _file_name(title: str, used: set[str]) -> str:
     return candidate
 
 
+class _Output(NamedTuple):
+    """What a worksheet or chart sheet becomes: the *path* and *text* of its file, or None and ""
+    when it has no table. *source* names it in messages."""
+
+    source: str
+    sheet: Worksheet
+    path: Path | None
+    text: str
+
+
 def _outputs(
-    excel_path: str, output_dir: str | None, suffix: str, replace_generated: bool
-) -> list[tuple[Worksheet, Path | None]]:
-    """Each worksheet and chart sheet of *excel_path* with the file to write for it, or None
-    when it has no table. An existing file raises ValueError unless *replace_generated*."""
-    out = Path(output_dir) if output_dir else Path(excel_path).parent
+    workbook: Path,
+    folder: Path,
+    suffix: str,
+    write: Callable[[Path, Worksheet], str],
+    *,
+    named: bool,
+) -> list[_Output]:
+    """What each worksheet and chart sheet of *workbook* becomes in *folder*, as *write* writes
+    it. Messages name the workbook if *named*."""
     used: set[str] = set()
-    planned = [
-        (sheet, out / f"{_file_name(sheet.title, used)}{suffix}" if sheet.rows else None)
-        for sheet in worksheets(excel_path)
-    ]
+    converted: list[_Output] = []
+    for sheet in worksheets(str(workbook), named=named):
+        path = folder / f"{_file_name(sheet.title, used)}{suffix}"
+        converted.append(
+            _Output(
+                f"{workbook}: {sheet.title}" if named else sheet.title,
+                # Without its rows, which take far more memory than the text.
+                sheet._replace(rows=[]),
+                path if sheet.rows else None,
+                write(workbook, sheet) if sheet.rows else "",
+            )
+        )
+    return converted
+
+
+def _write(output: _Output, *, dry_run: bool) -> None:
+    """Write the file of *output*, unless *dry_run*, and say so."""
+    if output.path is None:
+        print(f"Skipped ({'chart sheet' if output.sheet.chart else 'empty'}): {output.source}")
+        return
+    if dry_run:
+        print(f"Would write: {output.path}")
+    else:
+        output.path.parent.mkdir(parents=True, exist_ok=True)
+        output.path.write_text(output.text, encoding="utf-8", newline="")
+        print(f"Written: {output.path}")
+    if output.sheet.state in _HIDDEN:
+        print(f"{_HIDDEN[output.sheet.state]}: {output.sheet.title}")
+
+
+def _convert(
+    excel_path: str,
+    output_dir: str | None,
+    suffix: str,
+    write: Callable[[Path, Worksheet], str],
+    *,
+    dry_run: bool = False,
+    replace_generated: bool,
+    respect_gitignore: bool | None,
+) -> None:
+    """Write a file for each worksheet of the workbook or folder of workbooks *excel_path*, once
+    each is converted and no file is in the way."""
+    source = Path(excel_path)
+    in_folder = source.is_dir()
+    workbooks = [source]
+    if in_folder:
+        skip_ignored = gitignore.skips_ignored(respect_gitignore, source)
+        workbooks, left_out = folders.find(source, _WORKBOOKS, skip_ignored)
+        if not workbooks:
+            print(folders.none_found("Excel workbooks", left_out))
+            return
+
+    failed = False
+
+    def fail(workbook: Path, error: Exception) -> None:
+        nonlocal failed
+        if not in_folder:
+            raise error
+        active().error(folders.naming(workbook, error))
+        failed = True
+
+    planned: list[tuple[Path, _Output]] = []
+    for workbook in workbooks:
+        out = folders.output_folder(workbook, source, Path(output_dir) if output_dir else None)
+        try:
+            converted = _outputs(workbook, out, suffix, write, named=in_folder)
+        except (OSError, ValueError) as error:
+            fail(workbook, error)
+            continue
+        planned.extend((workbook, output) for output in converted)
+
+    files = [(workbook, output.path) for workbook, output in planned if output.path]
+    outputs.refuse_shared(files, ignore_case=True)
     if not replace_generated:
-        outputs.refuse_existing(path for _sheet, path in planned if path)
-    return planned
+        outputs.refuse_existing(path for _workbook, path in files)
+    for workbook, output in planned:
+        try:
+            _write(output, dry_run=dry_run)
+        except OSError as error:
+            fail(workbook, error)
+    if failed:
+        sys.exit(1)
+
+
+def _csv_text(_workbook: Path, sheet: Worksheet) -> str:
+    stream = io.StringIO(newline="")
+    # csv-to-md detects the delimiter from the header line, outside quotes: quoted, the header's
+    # semicolons and tabs are not taken for it.
+    header, *body = sheet.rows
+    csv.writer(stream, quoting=csv.QUOTE_ALL).writerow(header)
+    csv.writer(stream).writerows(body)
+    return stream.getvalue()
+
+
+def _page(workbook: Path, sheet: Worksheet) -> str:
+    title = sheet.title.strip()
+    return table_page(
+        sheet.rows,
+        title=title,
+        source=f"the {title} worksheet of {workbook.name}",
+        command="excel-to-md",
+    )
 
 
 def excel_to_csv(
-    excel_path: str, output_dir: str | None = None, replace_generated: bool = False
+    excel_path: str,
+    output_dir: str | None = None,
+    replace_generated: bool = False,
+    respect_gitignore: bool | None = None,
 ) -> None:
-    planned = _outputs(excel_path, output_dir, ".csv", replace_generated)
-    for (title, rows, state, chart), csv_path in planned:
-        if csv_path is None:
-            print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
-            continue
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        with csv_path.open("w", newline="", encoding="utf-8") as stream:
-            # csv-to-md detects the delimiter from the header line, outside quotes: quoted, the
-            # header's semicolons and tabs are not taken for it.
-            header, *body = rows
-            csv.writer(stream, quoting=csv.QUOTE_ALL).writerow(header)
-            csv.writer(stream).writerows(body)
-        print(f"Written: {csv_path}")
-        if state in _HIDDEN:
-            print(f"{_HIDDEN[state]}: {title}")
+    _convert(
+        excel_path,
+        output_dir,
+        ".csv",
+        _csv_text,
+        replace_generated=replace_generated,
+        respect_gitignore=respect_gitignore,
+    )
 
 
 def excel_to_md(
@@ -698,41 +807,37 @@ def excel_to_md(
     output_dir: str | None = None,
     dry_run: bool = False,
     replace_generated: bool = False,
+    respect_gitignore: bool | None = None,
 ) -> None:
-    workbook = Path(excel_path)
-    planned = _outputs(excel_path, output_dir, ".md", replace_generated)
-    for (title, rows, state, chart), md_path in planned:
-        if md_path is None:
-            print(f"Skipped ({'chart sheet' if chart else 'empty'}): {title}")
-            continue
-        page = table_page(
-            rows,
-            title=title.strip(),
-            source=f"the {title.strip()} worksheet of {workbook.name}",
-            command="excel-to-md",
-        )
-        if dry_run:
-            print(f"Would write: {md_path}")
-        else:
-            md_path.parent.mkdir(parents=True, exist_ok=True)
-            md_path.write_text(page, encoding="utf-8", newline="\n")
-            print(f"Written: {md_path}")
-        if state in _HIDDEN:
-            print(f"{_HIDDEN[state]}: {title}")
+    _convert(
+        excel_path,
+        output_dir,
+        ".md",
+        _page,
+        dry_run=dry_run,
+        replace_generated=replace_generated,
+        respect_gitignore=respect_gitignore,
+    )
 
 
 def _parser(command: str, description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=f"md-doc-converter {command}", description=description)
     parser.add_argument(
-        "excel_file", metavar="WORKBOOK", help="Excel workbook (.xlsx), which is not changed"
+        "input",
+        metavar="PATH",
+        help="Excel workbook (.xlsx), or a folder to search with its subfolders",
     )
     parser.add_argument(
         "-o",
         "--output-dir",
         metavar="DIR",
-        help="Folder to write in (default: the workbook's folder)",
+        help=(
+            "Folder to write in, keeping a folder input's subfolders (default: each workbook's "
+            "folder)"
+        ),
     )
     outputs.add_option(parser)
+    gitignore.add_option(parser)
     return parser
 
 
@@ -748,7 +853,13 @@ def markdown_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     with activated(Console("excel-to-md")):
         try:
-            excel_to_md(args.excel_file, args.output_dir, args.dry_run, args.replace_generated)
+            excel_to_md(
+                args.input,
+                args.output_dir,
+                args.dry_run,
+                args.replace_generated,
+                args.respect_gitignore,
+            )
         except (OSError, ValueError) as error:
             sys.exit(f"excel-to-md: error: {error}")
 
@@ -758,6 +869,8 @@ def csv_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     with activated(Console("excel-to-csv")):
         try:
-            excel_to_csv(args.excel_file, args.output_dir, args.replace_generated)
+            excel_to_csv(
+                args.input, args.output_dir, args.replace_generated, args.respect_gitignore
+            )
         except (OSError, ValueError) as error:
             sys.exit(f"excel-to-csv: error: {error}")
