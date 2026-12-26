@@ -12,7 +12,7 @@ from typing import Self
 
 import pytest
 
-from md_doc_converter.markdown import file_paths, preprocess
+from md_doc_converter.markdown import file_paths, preprocess, transforms
 from md_doc_converter.markdown.document import MarkdownDocument
 from md_doc_converter.markdown.file_paths import url_path
 from tests.support import documents
@@ -341,8 +341,9 @@ class OnWindows(PureWindowsPath):
 def on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     """Markdown prepared as on Windows, whose paths are OnWindows paths."""
     monkeypatch.setattr(file_paths, "WINDOWS", True)
-    monkeypatch.setattr(preprocess, "os", SimpleNamespace(path=ntpath))
-    monkeypatch.setattr(preprocess, "Path", OnWindows)
+    monkeypatch.setattr(transforms, "os", SimpleNamespace(path=ntpath))
+    for module in (preprocess, transforms):
+        monkeypatch.setattr(module, "Path", OnWindows)
 
 
 @pytest.mark.usefixtures("on_windows")

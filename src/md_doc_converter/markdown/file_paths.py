@@ -10,6 +10,7 @@ from __future__ import annotations
 import ntpath
 import os
 import re
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 WINDOWS = os.name == "nt"
@@ -83,3 +84,9 @@ def _share(path: str) -> str | None:
     # A device path, such as \\.\ or //?/ though not \\?\, may be on any computer: Windows
     # applies its .. over the drive or share in it. \\. alone is the devices' root.
     return None if drive[2:3] in {".", "?"} and drive[3:4] in {"", "\\"} else drive
+
+
+def identity(path: Path) -> tuple[int, int]:
+    """The device and inode of the file that *path* leads to."""
+    info = path.stat()
+    return info.st_dev, info.st_ino

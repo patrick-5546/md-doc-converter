@@ -11,7 +11,7 @@ from unittest import mock
 
 import pytest
 
-from md_doc_converter.markdown import preprocess
+from md_doc_converter.markdown import collection, preprocess
 from md_doc_converter.markdown.document import READER as RENDERER_READER
 from md_doc_converter.markdown.document import MarkdownDocument
 from md_doc_converter.markdown.headings import (
@@ -262,7 +262,7 @@ def test_directory_links_remap_to_combined_renderer_ids(
     )
     stats: dict[str, Counter[str]] = defaultdict(Counter)
 
-    document = preprocess.collect_directory(docs, stats)
+    document = collection.collect_directory(docs, stats)
     result = documents.markdown(pandoc, document)
 
     stderr = capsys.readouterr().err
@@ -302,7 +302,7 @@ def test_directory_links_lead_to_html_anchors_in_other_files(
         encoding="utf-8",
     )
 
-    result = documents.markdown(pandoc, preprocess.collect_directory(docs, defaultdict(Counter)))
+    result = documents.markdown(pandoc, collection.collect_directory(docs, defaultdict(Counter)))
 
     stderr = capsys.readouterr().err
     assert "[spec](#ref-spec)" in result

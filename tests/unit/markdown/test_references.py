@@ -22,7 +22,7 @@ from urllib.parse import quote, urlsplit
 import pytest
 
 from md_doc_converter.console import Console, activated
-from md_doc_converter.markdown import preprocess
+from md_doc_converter.markdown import collection, preprocess, transforms
 from md_doc_converter.markdown.document import MarkdownDocument, MarkdownError
 from md_doc_converter.markdown.file_paths import file_path, url_path
 from tests.support import documents
@@ -118,7 +118,7 @@ def test_collection_resolves_reference_forms_before_combining_files(
     for path, text in sources.items():
         path.write_text(text, encoding="utf-8")
     stats: dict[str, Counter[str]] = defaultdict(Counter)
-    result = preprocess.collect_directory(docs, stats)
+    result = collection.collect_directory(docs, stats)
     stderr = capsys.readouterr().err
     output = rendered(result)
     assert len(output.links) == 8
@@ -196,7 +196,7 @@ def test_repeated_reference_image_labels_are_scoped_to_their_source(
         (directory / "page.md").write_text(
             f"# {name}\n\n![pic][]\n\n[pic]: pic.png\n", encoding="utf-8"
         )
-    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
+    result = collection.collect_directory(tmp_path, defaultdict(Counter))
     assert [file_path(path) for path, _title in rendered(result).images] == expected
 
 
@@ -224,7 +224,7 @@ def test_reference_labels_ending_in_an_escaped_backslash_remain_file_scoped(
             f"# {name.upper()}\n\n" + r"[local][ref\\]" + "\n\n" + r"[ref\\]: " + f"#{name}\n",
             encoding="utf-8",
         )
-    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
+    result = collection.collect_directory(tmp_path, defaultdict(Counter))
     assert rendered(result).links == [("#a", "", "local"), ("#b", "", "local")]
 
 
@@ -239,7 +239,7 @@ def test_directory_normalization_keeps_distinct_footnote_bodies(
             f"    {name} second paragraph.\n",
             encoding="utf-8",
         )
-    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
+    result = collection.collect_directory(tmp_path, defaultdict(Counter))
     stderr = capsys.readouterr().err
     text = "".join(rendered(result).text)
     for name in ("First", "Second"):
@@ -312,7 +312,7 @@ def test_page_links_that_lead_to_no_heading_keep_only_their_text(
     (tmp_path / "a.md").write_text(f"# A\n\n{links}\nAgain: [absent](c.md)\n", encoding="utf-8")
     (tmp_path / "b.md").write_text(f"# B\n\n{links}", encoding="utf-8")
     (tmp_path / "d.md").write_text("No heading.\n", encoding="utf-8")
-    result = preprocess.collect_directory(tmp_path, defaultdict(Counter))
+    result = collection.collect_directory(tmp_path, defaultdict(Counter))
     output = rendered(result)
     assert output.links == [("https://example.test/b.md#b", "Remote", "remote")] * 2
     assert "missing query absent empty remote" in "".join(output.text)
@@ -427,7 +427,7 @@ def test_undefined_reference_check_takes_escapes_as_escapes(
     # Unescaped brackets with many escapes after them once took exponential time.
     source = "[x " + "\\_" * 28 + " y]\n\n" + r"[a\][b] and [c][d]" + "\n"
     started = time.monotonic()
-    result = preprocess.warn_undefined_references(source, "page.md", Counter())
+    result = transforms.warn_undefined_references(source, "page.md", Counter())
     assert time.monotonic() - started < 5
     assert result == source
     stderr = capsys.readouterr().err
@@ -506,7 +506,7 @@ def test_wiki_macros_go_without_moving_lines_or_blank_lines_in_code(convert: Con
     source = f"[[_TOC_]]\n\n\n[[_TOSP_]]  \n\n```python\n{code}\n```\n"
 
     stats: Counter[str] = Counter()
-    assert preprocess.strip_ado_macros(source, "page.md", stats).splitlines() == [
+    assert transforms.strip_ado_macros(source, "page.md", stats).splitlines() == [
         "",
         "",
         "",
