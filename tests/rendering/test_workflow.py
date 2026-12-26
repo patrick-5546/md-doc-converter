@@ -235,6 +235,30 @@ def test_githubs_math_and_alerts_are_drawn(tmp_path: Path) -> None:
     assert '<p class="markdown-alert-title">Warning</p>' in html
 
 
+def test_a_table_of_contents_links_to_every_heading(tmp_path: Path) -> None:
+    folder = tmp_path / "guide"
+    folder.mkdir()
+    (folder / "a.md").write_text(
+        "# Setup\n\n## Use `x`[^1]\n\n###### Deepest\n\n[^1]: Note.\n", encoding="utf-8"
+    )
+    (folder / "b.md").write_text("# Setup\n\nText\n", encoding="utf-8")
+    command(tmp_path, *CLI, "md-to-html", "guide", "--toc")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    contents = re.search(r'<nav id="TOC".*?</nav>', page, re.DOTALL)
+    assert contents is not None
+    links = re.findall(r'<a href="#([^"]+)"[^>]*>(.*?)</a>', contents[0])
+    assert links == [
+        ("setup", "Setup"),
+        ("use-x", "Use <code>x</code>"),
+        ("deepest", "Deepest"),
+        ("setup-1", "Setup"),
+    ]
+    assert re.findall(r'<h[1-6] id="([^"]+)"', page) == [target for target, _text in links]
+
+    command(tmp_path, *CLI, "md-to-html", "guide")
+    assert 'id="TOC"' not in (folder / "guide.html").read_text(encoding="utf-8")
+
+
 def test_a_document_from_elsewhere_cannot_read_local_files_into_its_output(
     tmp_path: Path,
 ) -> None:

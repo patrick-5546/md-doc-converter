@@ -91,6 +91,7 @@ class RenderOptions:
     download_images: bool = False
     # A language tag; None or blank selects the default.
     lang: str | None = None
+    toc: bool = False
 
 
 def pdf_timeout_seconds(value: str | None) -> int:
@@ -470,6 +471,8 @@ def render_markdown(
                 "--standalone",
                 # The HTML's language, which Chrome gives the PDF too.
                 f"--metadata=lang={lang}",
+                # Its depth is in the defaults file.
+                *(["--toc"] if options.toc else []),
                 "--include-in-header",
                 str(styles_file),
                 "-o",
@@ -585,6 +588,11 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
         help=f"Document language tag (default: ${LANG_VARIABLE}, or {LANG_DEFAULT})",
     )
     parser.add_argument(
+        "--toc",
+        action="store_true",
+        help="Start with a table of contents: a list of links to the headings",
+    )
+    parser.add_argument(
         "--extra-css",
         type=Path,
         metavar="FILE",
@@ -630,6 +638,7 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
         keep_intermediates=arguments.keep_intermediates,
         download_images=arguments.download_images,
         lang=os.environ.get(LANG_VARIABLE) if arguments.lang is None else arguments.lang,
+        toc=arguments.toc,
     )
     console = Console(f"md-to-{action}", arguments.verbosity)
     console.note(f"rendering {shown(arguments.input)}")

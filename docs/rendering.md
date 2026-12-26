@@ -222,6 +222,17 @@ See [margin at-rules](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference
 for the other boxes, and the `counter(page)` and `counter(pages)` values, which
 an extra stylesheet can use.
 
+## Table of contents
+
+`--toc` starts the document with a list of its headings, of every level, each a
+link to its heading:
+
+```sh
+md-doc-converter md-to-pdf docs --toc
+```
+
+The PDF has a bookmark for each heading with or without it.
+
 ## Document language
 
 The HTML and the PDF declare the document's language, which screen readers
