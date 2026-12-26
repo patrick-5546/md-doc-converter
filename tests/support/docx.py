@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import struct
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -600,3 +601,49 @@ def numbering_xml(
         number = ET.SubElement(numbering, W + "num", {W + "numId": identity})
         ET.SubElement(number, W + "abstractNumId", {W + "val": identity})
     return _ooxml.word_xml_bytes(numbering)
+
+
+def svg_document(content: str, dtd: str = "") -> str:
+    """An SVG of *content*, after the document type declaration *dtd*."""
+    return f'{dtd}<svg xmlns="http://www.w3.org/2000/svg">{content}</svg>'
+
+
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+
+
+def numbered_heading_styles() -> tuple[ET.Element, ET.Element]:
+    """Styles that give their paragraphs outline levels 1 and 2 and list 1's numbering; the
+    second, based on the first, takes the numbering over at its own list level."""
+    first = word_style("OutlineNumbered1", number="1")
+    second = word_style("OutlineNumbered2", based_on="OutlineNumbered1")
+    for style, level in ((first, "0"), (second, "1")):
+        properties = style.find(W + "pPr")
+        if properties is None:
+            properties = ET.SubElement(style, W + "pPr")
+            ET.SubElement(ET.SubElement(properties, W + "numPr"), W + "ilvl", {W + "val": level})
+        ET.SubElement(properties, W + "outlineLvl", {W + "val": level})
+    return first, second
+
+
+def with_note(content: ET.Element, number: int) -> ET.Element:
+    """The paragraph *content*, ending in a reference to footnote *number*."""
+    ET.SubElement(ET.SubElement(content, W + "r"), W + "footnoteReference", {W + "id": str(number)})
+    return content
+
+
+def footnotes(*texts: str) -> dict[str, bytes]:
+    """A footnotes part with a note of each of *texts*, numbered from 1."""
+    notes = ET.Element(W + "footnotes")
+    for number, text in enumerate(texts, 1):
+        ET.SubElement(notes, W + "footnote", {W + "id": str(number)}).append(paragraph(text))
+    return {"word/footnotes.xml": _ooxml.word_xml_bytes(notes)}
+
+
+def ruby(base: str, guide: str, text: Callable[[str], ET.Element] = _ooxml.word_run) -> ET.Element:
+    """A run with a phonetic guide above *base*."""
+    result = ET.Element(W + "r")
+    container = ET.SubElement(result, W + "ruby")
+    ET.SubElement(container, W + "rubyPr")
+    ET.SubElement(container, W + "rt").append(text(guide))
+    ET.SubElement(container, W + "rubyBase").append(text(base))
+    return result

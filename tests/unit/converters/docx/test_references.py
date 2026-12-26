@@ -22,11 +22,11 @@ from hypothesis import strategies as st
 from md_doc_converter.console import Console, activated
 from md_doc_converter.converters.docx import models as _models
 from md_doc_converter.converters.docx import navigation as _navigation
-from md_doc_converter.converters.docx import prepare as _prepare
 from md_doc_converter.converters.docx import reference as _reference
 from md_doc_converter.converters.docx import tables as _tables
 from md_doc_converter.converters.docx import timings as _timings
 from md_doc_converter.converters.docx import validation as _validation
+from md_doc_converter.converters.docx.prepare import links as _links
 from md_doc_converter.markdown import file_paths
 from md_doc_converter.markdown.document import READER
 from md_doc_converter.pandoc import JSONValue
@@ -316,9 +316,9 @@ class OnWindows(PureWindowsPath):
 def on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     """Links prepared, led and checked as on Windows, whose paths are OnWindows paths."""
     monkeypatch.setattr(file_paths, "WINDOWS", True)
-    for module in (_prepare, _navigation):
+    for module in (_links, _navigation):
         monkeypatch.setattr(module, "os", SimpleNamespace(path=ntpath))
-    for module in (_prepare, _navigation, _validation):
+    for module in (_links, _navigation, _validation):
         monkeypatch.setattr(module, "Path", OnWindows)
 
 
@@ -344,8 +344,8 @@ def test_on_windows_preparation_keeps_a_link_to_another_computers_share_without_
     folder: str, notes: str
 ) -> None:
     paths = conversion(folder)
-    assert [_prepare.rebase_link(target, paths) for target in ELSEWHERE] == ELSEWHERE
-    assert _prepare.rebase_link("notes.md#part", paths) == f"{notes}#part"
+    assert [_links.rebase_link(target, paths) for target in ELSEWHERE] == ELSEWHERE
+    assert _links.rebase_link("notes.md#part", paths) == f"{notes}#part"
 
 
 @pytest.mark.usefixtures("on_windows")

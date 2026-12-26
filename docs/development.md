@@ -31,7 +31,7 @@ tests/
 ```
 
 `converters/docx/pipeline.py` runs Word conversion's stages: `package.py`
-reads the Word package, `prepare.py` writes the copy that Pandoc reads,
+reads the Word package, `prepare/` writes the copy that Pandoc reads,
 `tree.py` reads it into Pandoc's document tree and writes GFM, `transforms.py`,
 `bookmarks.py`, `tables.py` and `media.py` rewrite the tree and publish the
 images, `normalization.py` repairs the Markdown, `navigation.py` settles heading
@@ -234,7 +234,7 @@ the text of Word documents, are [Hypothesis](https://hypothesis.readthedocs.io/)
 tests, which read the generated text back through Pandoc's GFM reader. They run
 50 examples each, or 5 where each converts a Word document;
 `HYPOTHESIS_PROFILE=thorough` runs 20 times as many. The Word conversions that
-`tests/integration/test_docx_workflow.py` runs in-process also check their
+`tests/integration/docx` runs in-process also check their
 Markdown with rumdl, against the rules in `tests/support/converted.rumdl.toml`.
 
 `make coverage` measures the core suite's line and branch coverage, including

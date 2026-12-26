@@ -12,9 +12,10 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from md_doc_converter.converters.docx import media as _media
+from md_doc_converter.converters.docx import drawings as _drawings
 from md_doc_converter.converters.docx import pipeline as _pipeline
 from md_doc_converter.converters.docx import reference as _reference
+from md_doc_converter.converters.docx import svg as _svg
 from tests.support.docx import bitmap_emf, image, synthetic_emf, text_emf, write_docx
 from tests.support.suites import poppler
 
@@ -50,7 +51,7 @@ def assert_cropped_to_the_drawing(source: Path, drawing: str = "diagram") -> Non
     """Assert that *drawing*'s SVG is cropped to the synthetic EMF, 10 mm square, which
     LibreOffice draws on a whole page."""
     path = source.parent / ".images" / source.stem / f"{drawing}.svg"
-    assert size_mm(_media.validate_svg(path)) == pytest.approx((10, 10), abs=0.1)
+    assert size_mm(_svg.validate_svg(path)) == pytest.approx((10, 10), abs=0.1)
 
 
 def test_real_synthetic_emf_conversion(source: Path) -> None:
@@ -101,7 +102,7 @@ def test_real_drawing_text_stays_searchable(tmp_path: Path) -> None:
         media={"diagram.emf": text_emf("Cache controller", "Request queue")},
     )
     _pipeline.convert_docx(source)
-    svg = _media.validate_svg(tmp_path / ".images" / source.stem / "diagram.svg")
+    svg = _svg.validate_svg(tmp_path / ".images" / source.stem / "diagram.svg")
     assert size_mm(svg) == pytest.approx((60, 20), abs=0.1)
     # The text is drawn as outlines; its only text elements are the invisible copy.
     [layer] = [group for group in svg.iter(SVG + "g") if group.get("fill-opacity") == "0"]
@@ -131,7 +132,7 @@ def test_real_drawings_that_libreoffice_cannot_export_as_svg_convert(tmp_path: P
         "space": (text_emf("Cache controller", space_glyph=True), ".emf"),
         "bitmap": (bitmap_emf(), ".emf"),
     }
-    results = _media._convert_vectors(drawings, tmp_path / "work")
+    results = _drawings._convert_vectors(drawings, tmp_path / "work")
     svgs: dict[str, ET.Element] = {}
     for name, (result, findings) in results.items():
         assert isinstance(result, bytes), result
@@ -148,16 +149,16 @@ def test_real_drawing_whose_svg_is_too_large_is_a_png_of_the_drawing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Every SVG is too large for these limits.
-    monkeypatch.setattr(_media, "_LARGE_SVG", 0)
-    monkeypatch.setattr(_media, "_SVG_GROWTH", 0)
+    monkeypatch.setattr(_drawings, "_LARGE_SVG", 0)
+    monkeypatch.setattr(_drawings, "_SVG_GROWTH", 0)
     work = tmp_path / "work"
-    [(png, findings)] = _media._convert_vectors(
+    [(png, findings)] = _drawings._convert_vectors(
         {"diagram": (synthetic_emf(), ".emf")}, work
     ).values()
     assert isinstance(png, bytes)
-    assert png.startswith(_media.PNG_SIGNATURE)
+    assert png.startswith(_drawings.PNG_SIGNATURE)
     assert len(findings) == 1
-    assert findings[0].startswith(_media._DRAWN_AS_PNG)
+    assert findings[0].startswith(_drawings.DRAWN_AS_PNG)
     # The IHDR chunk gives the width and height: the 10 mm drawing at 192 pixels per inch.
     assert struct.unpack(">II", png[16:24]) == (76, 76)
     # A part of the page as large without the drawing, at its top left, looks different.
@@ -191,7 +192,7 @@ def test_real_svg_that_could_run_a_script_is_a_png_of_its_plain_label(tmp_path: 
     _pipeline.convert_docx(source, keep_intermediates=work)
     assert "diagram.png" in source.with_suffix(".md").read_text(encoding="utf-8")
     png = (tmp_path / ".images" / source.stem / "diagram.png").read_bytes()
-    assert png.startswith(_media.PNG_SIGNATURE)
+    assert png.startswith(_drawings.PNG_SIGNATURE)
     # Twice the SVG's size, which some versions of LibreOffice round up.
     assert struct.unpack(">II", png[16:24]) == pytest.approx((160, 80), abs=2)
     [pdf] = work.rglob("*.pdf")

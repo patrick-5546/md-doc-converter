@@ -381,6 +381,121 @@ def _keep(work: Path, directory: Path) -> None:
         active().note(f"intermediates kept in {shown(directory)}")
 
 
+def _write_html(
+    prepared: PreparedDocument,
+    html: Path,
+    *,
+    source: Path,
+    title: str,
+    lang: str,
+    toc: bool,
+    head: str,
+    math_css: str,
+    environment: dict[str, str],
+    work: Path,
+) -> None:
+    """Have Pandoc write the *prepared* document to *html*, with *head* at the end of its
+    head, and put the embedded images' data in it. Warnings name *source*."""
+    # Pandoc reads the document as prepared, already parsed, as Pandoc JSON. Its HTML
+    # title is the title given, the level-1 heading that the document opens with, or else
+    # the name of this file.
+    document = work / "document" / f"{html.stem}.json"
+    document.parent.mkdir()
+    document.write_text(
+        json.dumps(titled(prepared.document, title)), encoding="utf-8", newline="\n"
+    )
+
+    styles_file = work / "page-styles.html"
+    styles_file.write_text(head, encoding="utf-8", newline="\n")
+    katex_file = work / "katex.css"
+    katex_file.write_text(math_css, encoding="utf-8", newline="\n")
+    pandoc_data = work / "pandoc-data"
+    pandoc_data.mkdir()
+    command = [
+        executables.resolve("pandoc", environment.get("PATH")),
+        # Read no file and fetch no URL that the document names; the images that it
+        # may show are embedded during preparation.
+        "--sandbox",
+        # Pandoc's own template and data files: the sandbox does not stop Pandoc from
+        # using a template in the user's data folder. Such a template could leave out
+        # the styles and the Content-Security-Policy in the HTML's head.
+        f"--data-dir={pandoc_data}",
+        "--defaults",
+        str(asset_path("pandoc-defaults.yaml")),
+        "--standalone",
+        # The HTML's language, which Chrome gives the PDF too.
+        f"--metadata=lang={lang}",
+        # After the filters in the defaults file, which draw a heading's math.
+        *([f"--lua-filter={asset_path('toc.lua')}"] if toc else []),
+        "--include-in-header",
+        str(styles_file),
+        "-o",
+        str(html),
+        str(document),
+    ]
+    active().status("rendering")
+    converted = subprocess.run(
+        command,
+        cwd=work,
+        env={**environment, KATEX_STYLESHEET_VARIABLE: str(katex_file)},
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    stderr = converted.stderr or ""
+    # The error that stops Pandoc is the render's, not a warning.
+    logged, error = _pandoc.failure(stderr) if converted.returncode else (stderr, "")
+    # Pandoc read the prepared document, not the Markdown, so its messages name no line.
+    for message in pandoc_messages(logged, prepared.unembedded):
+        active().warning(message, kind=_pandoc.message_kind(message), where=shown(source))
+    if converted.returncode:
+        raise RenderError(_failed_step(command, converted.returncode, _pandoc.messages(error)))
+    if prepared.images:
+        active().status("embedding images")
+        # Pandoc read a short placeholder for each embedded image's data.
+        written = html.read_bytes().decode("utf-8")
+        html.write_bytes(prepared.embed_images(written).encode("utf-8"))
+
+
+def _print_pdf(
+    html: Path,
+    pdf: Path,
+    *,
+    tools: Toolchain,
+    timeout: float,
+    environment: dict[str, str],
+    work: Path,
+) -> None:
+    """Print *html* to *pdf*."""
+    active().status("printing the PDF")
+    printer = [
+        executables.resolve("node", environment.get("PATH")),
+        str(PDF_PRINTER),
+        "--node-modules",
+        str(tools.node_modules),
+        "--timeout-seconds",
+        str(timeout),
+        "-o",
+        str(pdf),
+        str(html),
+    ]
+    printed = subprocess.run(
+        printer,
+        cwd=work,
+        env=environment,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    # The printer's messages, such as a time limit's, go through the console, which
+    # clears the status line for them.
+    messages = [line.rstrip() for line in (printed.stderr or "").splitlines() if line.strip()]
+    if printed.returncode:
+        raise RenderError(_failed_step(printer, printed.returncode, messages))
+    for message in messages:
+        active().warning(message)
+
+
 def render_markdown(
     source: Path,
     output_format: OutputFormat,
@@ -435,113 +550,32 @@ def render_markdown(
                 "TMPDIR must be outside the input directory for private preprocessing"
             )
         try:
-            name = destination.stem
-            # Pandoc reads the document as prepared, already parsed, as Pandoc JSON. Its HTML
-            # title is the title given, the level-1 heading that the document opens with, or else
-            # the name of this file.
-            document = work / "document" / f"{name}.json"
-            document.parent.mkdir()
             active().status("preparing the Markdown")
             prepared = _prepare_markdown(
                 source,
                 respect_gitignore=filter_gitignored,
                 download_images=options.download_images,
             )
-            document.write_text(
-                json.dumps(titled(prepared.document, options.title)), encoding="utf-8", newline="\n"
-            )
-
-            styles_file = work / "page-styles.html"
-            styles_file.write_text(
-                f"{CONTENT_SECURITY_POLICY}\n<style>\n{base_css.strip()}\n</style>\n{styles}",
-                encoding="utf-8",
-                newline="\n",
-            )
-            katex_file = work / "katex.css"
-            katex_file.write_text(math_css, encoding="utf-8", newline="\n")
             staged_dir = work / "render"
             staged_dir.mkdir()
-            html = staged_dir / f"{name}.html"
-            pandoc_data = work / "pandoc-data"
-            pandoc_data.mkdir()
-            command = [
-                executables.resolve("pandoc", environment.get("PATH")),
-                # Read no file and fetch no URL that the document names; the images that it
-                # may show are embedded during preparation.
-                "--sandbox",
-                # Pandoc's own template and data files: the sandbox does not stop Pandoc from
-                # using a template in the user's data folder. Such a template could leave out
-                # the styles and the Content-Security-Policy in the HTML's head.
-                f"--data-dir={pandoc_data}",
-                "--defaults",
-                str(asset_path("pandoc-defaults.yaml")),
-                "--standalone",
-                # The HTML's language, which Chrome gives the PDF too.
-                f"--metadata=lang={lang}",
-                # After the filters in the defaults file, which draw a heading's math.
-                *([f"--lua-filter={asset_path('toc.lua')}"] if options.toc else []),
-                "--include-in-header",
-                str(styles_file),
-                "-o",
-                str(html),
-                str(document),
-            ]
-            active().status("rendering")
-            converted = subprocess.run(
-                command,
-                cwd=work,
-                env={**environment, KATEX_STYLESHEET_VARIABLE: str(katex_file)},
-                stderr=subprocess.PIPE,
-                text=True,
-                check=False,
+            staged = staged_dir / f"{destination.stem}.html"
+            _write_html(
+                prepared,
+                staged,
+                source=source,
+                title=options.title,
+                lang=lang,
+                toc=options.toc,
+                head=f"{CONTENT_SECURITY_POLICY}\n<style>\n{base_css.strip()}\n</style>\n{styles}",
+                math_css=math_css,
+                environment=environment,
+                work=work,
             )
-            stderr = converted.stderr or ""
-            # The error that stops Pandoc is the render's, not a warning.
-            logged, error = _pandoc.failure(stderr) if converted.returncode else (stderr, "")
-            # Pandoc read the prepared document, not the Markdown, so its messages name no line.
-            for message in pandoc_messages(logged, prepared.unembedded):
-                active().warning(message, kind=_pandoc.message_kind(message), where=shown(source))
-            if converted.returncode:
-                raise RenderError(
-                    _failed_step(command, converted.returncode, _pandoc.messages(error))
-                )
-            if prepared.images:
-                active().status("embedding images")
-                # Pandoc read a short placeholder for each embedded image's data.
-                written = html.read_bytes().decode("utf-8")
-                html.write_bytes(prepared.embed_images(written).encode("utf-8"))
-            staged = html
             if pdf:
-                active().status("printing the PDF")
-                staged = staged_dir / f"{name}.pdf"
-                printer = [
-                    executables.resolve("node", environment.get("PATH")),
-                    str(PDF_PRINTER),
-                    "--node-modules",
-                    str(tools.node_modules),
-                    "--timeout-seconds",
-                    str(timeout),
-                    "-o",
-                    str(staged),
-                    str(html),
-                ]
-                printed = subprocess.run(
-                    printer,
-                    cwd=work,
-                    env=environment,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    check=False,
+                html, staged = staged, staged_dir / f"{destination.stem}.pdf"
+                _print_pdf(
+                    html, staged, tools=tools, timeout=timeout, environment=environment, work=work
                 )
-                # The printer's messages, such as a time limit's, go through the console, which
-                # clears the status line for them.
-                messages = [
-                    line.rstrip() for line in (printed.stderr or "").splitlines() if line.strip()
-                ]
-                if printed.returncode:
-                    raise RenderError(_failed_step(printer, printed.returncode, messages))
-                for message in messages:
-                    active().warning(message)
             if not staged.is_file():
                 raise RenderError(f"Renderer did not produce {staged.name}")
             validate_destinations((destination,), protected)

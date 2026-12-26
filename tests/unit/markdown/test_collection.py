@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from md_doc_converter.markdown import preprocess
+from md_doc_converter.markdown import collection, preprocess
 from md_doc_converter.markdown.document import MarkdownError
 from md_doc_converter.markdown.file_paths import url_path
 from md_doc_converter.markdown.headings import collect_headings
@@ -26,7 +26,7 @@ def write_tree(root: Path, files: dict[str, str]) -> None:
 
 
 def collected_titles(docs: Path) -> list[str]:
-    result = preprocess.collect_directory(docs, defaultdict(Counter))
+    result = collection.collect_directory(docs, defaultdict(Counter))
     blocks = result["blocks"]
     assert isinstance(blocks, list)
     return [heading.text for heading in collect_headings(blocks) if heading.level == 1]
@@ -180,7 +180,7 @@ def test_a_folder_with_no_markdown_to_render_is_an_error(
     write_tree(docs, files)
 
     with pytest.raises(MarkdownError, match=r"^no Markdown to render$"):
-        preprocess.collect_directory(docs, defaultdict(Counter))
+        collection.collect_directory(docs, defaultdict(Counter))
 
 
 def test_links_to_pages_and_folders_outside_the_root_are_skipped(
@@ -293,7 +293,7 @@ def test_a_link_in_another_case_leads_to_its_page_with_a_warning(
     docs = tmp_path / "docs"
     write_tree(docs, {"a.md": "# A\n\n[B](B.MD) [Top](b.MD#b)\n", "b.md": "# B\n"})
 
-    result = preprocess.collect_directory(docs, defaultdict(Counter))
+    result = collection.collect_directory(docs, defaultdict(Counter))
 
     assert "[B](#b) [Top](#b)" in documents.markdown(pandoc, result)
     # Azure DevOps finds such a page; GitHub tells B.MD from b.md.
@@ -316,7 +316,7 @@ if sys.platform == "linux":
         docs = tmp_path / "docs"
         write_tree(docs, {"a.md": "# A\n\n[B](B.MD)\n", "b.md": "# B\n", "B.md": "# B\n"})
 
-        result = preprocess.collect_directory(docs, defaultdict(Counter))
+        result = collection.collect_directory(docs, defaultdict(Counter))
 
         assert "# A\n\nB\n" in documents.markdown(pandoc, result)
         assert capsys.readouterr().err.splitlines() == [
@@ -359,7 +359,7 @@ def test_a_list_that_ends_a_page_does_not_run_on_into_the_next(tmp_path: Path) -
     docs = tmp_path / "docs"
     write_tree(docs, {"a.md": "# A\n\n- one\n- two\n", "b.md": "- three\n"})
 
-    result = preprocess.collect_directory(docs, defaultdict(Counter))
+    result = collection.collect_directory(docs, defaultdict(Counter))
 
     blocks = result["blocks"]
     assert isinstance(blocks, list)
