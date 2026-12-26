@@ -23,6 +23,7 @@ from itertools import chain
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
+from md_doc_converter.converters.docx import fields as _fields
 from md_doc_converter.converters.docx import media as _media
 from md_doc_converter.converters.docx import ooxml as _ooxml
 from md_doc_converter.converters.docx import publication as _publication
@@ -1444,7 +1445,7 @@ def _report_drifted_bookmarks(root: ET.Element, report: TransformReport) -> None
     links lead there, and so do the Markdown's, until the table of contents is updated and the
     cross-references are inserted again.
     """
-    linked = _ooxml.linked_bookmarks(root)
+    linked = _fields.linked_bookmarks(root)
     starts = {
         node.get(WORD + "id"): node
         for node in root.iter(WORD + "bookmarkStart")
@@ -1646,14 +1647,14 @@ def _report_fields(
 
     for where in places(kept):
         report.skipped("fields", _HIDDEN_RESULT, f"{where}: {_HIDDEN_RESULT}")
-    for where in places(chain.from_iterable(map(_ooxml.empty_sequences, texts))):
+    for where in places(chain.from_iterable(map(_fields.empty_sequences, texts))):
         report.warn(
             f"fields: {where}: Word caption number (SEQ field) shows nothing until the fields "
             "are updated; see Updating the fields in Word, in md-doc-converter's Word "
             "conversion guide",
             kind=EMPTY_SEQUENCE,
         )
-    for where in places(chain.from_iterable(map(_ooxml.zero_paragraph_references, texts))):
+    for where in places(chain.from_iterable(map(_fields.zero_paragraph_references, texts))):
         report.warn(
             f"fields: {where}: Word cross-reference to a paragraph number shows 0, as for a "
             "paragraph without a number; insert the cross-reference again in Word",
@@ -1851,7 +1852,7 @@ def prepare_document(
     _report_imported_documents(texts, numbers, report)
     with transform(report, "fields"):
         for part in parts:
-            problems, pages = _ooxml.normalize_hyperlink_fields(part.root, part.relationships)
+            problems, pages = _fields.normalize_hyperlink_fields(part.root, part.relationships)
             for problem in problems:
                 report.skipped(
                     "links", "Word hyperlink field could not be decoded; kept as text", problem
@@ -1866,7 +1867,7 @@ def prepare_document(
         if (name := node.get(WORD + "name", ""))
     }
     for text in texts:
-        for name in _ooxml.unlink_missing_references(text, known):
+        for name in _fields.unlink_missing_references(text, known):
             report.skipped(
                 "links",
                 MISSING_BOOKMARK,
@@ -1874,18 +1875,18 @@ def prepare_document(
             )
     with transform(report, "fields"):
         for text in texts:
-            report.applied("fields", "simple field(s) kept", _ooxml.expand_simple_fields(text))
+            report.applied("fields", "simple field(s) kept", _fields.expand_simple_fields(text))
         kept: list[ET.Element] = []
         for text in texts:
-            repairs, found = _ooxml.repair_fields(text)
+            repairs, found = _fields.repair_fields(text)
             for detail, count in repairs.items():
                 report.applied("fields", detail, count)
             kept.extend(found)
         _report_fields(texts, kept, numbers, report)
         for text in texts:
-            report.applied("fields", "check box(es) shown", _ooxml.form_check_boxes(text))
+            report.applied("fields", "check box(es) shown", _fields.form_check_boxes(text))
             report.applied(
-                "fields", "page number(s) kept as text", _ooxml.unlink_page_references(text)
+                "fields", "page number(s) kept as text", _fields.unlink_page_references(text)
             )
     with transform(report, "hidden-text"):
         report.applied(
