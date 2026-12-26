@@ -894,6 +894,54 @@ def test_only_the_cells_that_a_worksheet_stores_are_read(
     assert shown.call_count < 10
 
 
+@pytest.mark.parametrize("command", ["excel-to-md", "excel-to-csv"])
+@pytest.mark.parametrize(
+    ("cells", "named"),
+    [
+        pytest.param(["XFD1000"], "XFD1000", id="one-stray"),
+        pytest.param(["B1048576", "XFD2"], "B1048576 and XFD2", id="two-strays"),
+    ],
+)
+def test_a_worksheet_whose_text_is_far_apart_is_refused(
+    tmp_path: Path, command: str, cells: list[str], named: str
+) -> None:
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Far"
+    for cell in ("A1", *cells):
+        sheet[cell] = "x"
+    source = tmp_path / "far.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    with pytest.raises(SystemExit) as stopped:
+        main([command, str(source)])
+
+    assert stopped.value.code == (
+        f"{command}: error: the text of worksheet 'Far' is too far apart, with more than "
+        f"5,000,000 empty cells between; clear its farthest cells, {named}, if they are strays"
+    )
+    assert list(tmp_path.iterdir()) == [source]
+
+
+def test_only_the_empty_cells_of_a_worksheet_are_limited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(excel_to_csv, "_MAX_EMPTY_CELLS", 2)
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Full"
+    for row in (["a", "b", "c"], ["d", None, "f"], ["g", "h", None]):
+        sheet.append(row)
+    source = tmp_path / "full.xlsx"
+    workbook.save(source)
+    workbook.close()
+
+    assert main(["excel-to-csv", str(source)]) == 0
+
+
 def test_a_worksheet_of_many_rows_is_read_in_seconds(tmp_path: Path) -> None:
     # Finding the table's columns again for each row once took time in the square of the rows.
     workbook = openpyxl.Workbook(write_only=True)
