@@ -301,6 +301,8 @@ GitHub:
   "What's new?".
 - Equations are written as with `--math dollars`, unless `--math` says
   otherwise.
+- Phonetic guides are in parentheses after their text, since the wiki shows the
+  tags of HTML ruby.
 
 The wiki gives repeated headings one ID, so a link to a later one cannot work
 (reported). `--qualify-duplicate-headings` makes the headings differ.

@@ -50,13 +50,15 @@ def _tree_markdown(
     stager: _media.ImageStager,
     report: TransformReport,
     math: _tree.MathSyntax,
+    target: _navigation.Target,
 ) -> tuple[str, DocumentNavigation, dict[str, int]]:
     """The Markdown of the prepared document as Pandoc reads it, with each transform applied."""
     prepared = _prepare.prepare_document(package, paths, work, report)
     tree = _tree.read_docx(prepared.path, work / "pandoc-media", pandoc)
     blocks, api = _tree.items(tree["blocks"]), tree["pandoc-api-version"]
     _transforms.drop_counters(blocks, prepared.counter_marker)
-    _transforms.write_ruby(blocks, prepared.ruby_marker)
+    # Azure DevOps Wiki shows the tags of HTML ruby as text.
+    _transforms.write_ruby(blocks, prepared.ruby_marker, html=target == "github")
     with _diagnostics.transform(report, "lists"):
         _transforms.place_list_content(blocks, prepared.list_marker, report)
     with _diagnostics.transform(report, "symbols"):
@@ -136,7 +138,7 @@ def _convert_in_work(
             raise ConversionError(_NEEDS_PANDOC)
         stager = _media.ImageStager(work, package)
         markdown, navigation, stats = _tree_markdown(
-            paths, work, package, pandoc, stager, report, math
+            paths, work, package, pandoc, stager, report, math, target
         )
         with _diagnostics.transform(report, "cleanup"):
             # Pandoc pads ordered list markers to four columns; Markdown linters expect one space.
