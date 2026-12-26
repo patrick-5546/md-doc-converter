@@ -250,15 +250,9 @@ A table wider than the page is printed smaller instead, as
 [Table styling](#table-styling) describes; the page size and margins that the
 stylesheet's `@page` rules give count.
 
-For A4 pages rather than US Letter, or any other size that CSS knows:
-
-```css
-@page { size: A4; }
-```
-
 The shared styles provide:
 
-- US Letter pages with one-inch margins;
+- US Letter pages with one-inch margins; `@page { size: A4; }` makes them A4;
 - page numbering and the optional header and footer text;
 - headings kept on the page of the text they introduce;
 - headings printed whole on the page that they start, and with the spaces where
