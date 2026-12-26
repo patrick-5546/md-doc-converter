@@ -300,7 +300,10 @@ def test_extra_cells_fail_before_existing_output_is_changed(tmp_path: Path) -> N
     output = source.with_suffix(".md")
     output.write_text("existing markdown", encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, "-m", "md_doc_converter", "csv-to-md", str(source)],
+        [
+            *(sys.executable, "-m", "md_doc_converter"),
+            *("csv-to-md", str(source), "--replace-generated"),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -830,7 +833,7 @@ def values_csv(
     source = folder / "values.xlsx"
     workbook.save(source)
     workbook.close()
-    excel_to_csv.excel_to_csv(str(source))
+    excel_to_csv.excel_to_csv(str(source), replace_generated=True)
     with (folder / "Values.csv").open(newline="", encoding="utf-8") as stream:
         header, *rows = csv.reader(stream)
     assert header == ["Shown"]
@@ -1469,6 +1472,63 @@ def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
         f"csv-to-md: error: {tmp_path / 'b'}",
         f"csv-to-md: error: {tmp_path / 'c'}",
     ]
+
+
+@pytest.mark.parametrize(
+    ("command", "suffix"),
+    [
+        pytest.param(["excel-to-md"], ".md", id="excel-to-md"),
+        pytest.param(["excel-to-md", "--dry-run"], ".md", id="excel-to-md-dry-run"),
+        pytest.param(["excel-to-csv"], ".csv", id="excel-to-csv"),
+        pytest.param(["csv-to-md"], ".md", id="csv-to-md"),
+        pytest.param(["csv-to-md", "--dry-run"], ".md", id="csv-to-md-dry-run"),
+    ],
+)
+def test_existing_files_are_replaced_only_on_request(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: list[str], suffix: str
+) -> None:
+    """None of the files is written when one of them exists."""
+    source = tmp_path / "in"
+    source.mkdir()
+    names = ["First", "Second", "Third"]
+    if command[0] == "csv-to-md":
+        for name in names:
+            (source / f"{name}.csv").write_text("Name\nvalue\n", encoding="utf-8")
+    else:
+        workbook = openpyxl.Workbook()
+        workbook.remove(workbook.worksheets[0])
+        for name in names:
+            workbook.create_sheet(name).append(["Name"])
+        source /= "book.xlsx"
+        workbook.save(source)
+    output = tmp_path / "out"
+    output.mkdir()
+    first, second, third = (output / f"{name}{suffix}" for name in names)
+    second.write_text("by hand", encoding="utf-8")
+    arguments = [*command, str(source), "-o", str(output)]
+
+    with pytest.raises(SystemExit) as stopped:
+        main(arguments)
+    assert stopped.value.code == (
+        f"{command[0]}: error: output already exists: {second}; "
+        "use --replace-generated to replace it"
+    )
+    assert capsys.readouterr().out == ""
+    assert list(output.iterdir()) == [second]
+
+    third.write_text("by hand", encoding="utf-8")
+    with pytest.raises(SystemExit) as stopped:
+        main(arguments)
+    assert stopped.value.code == (
+        f"{command[0]}: error: 2 outputs already exist; use --replace-generated to replace them:"
+        f"\n  {second}\n  {third}"
+    )
+
+    assert main([*arguments, "--replace-generated"]) == 0
+    listed = capsys.readouterr().out.splitlines()
+    assert [line.partition(": ")[2] for line in listed] == [str(first), str(second), str(third)]
+    replaced = second.read_text(encoding="utf-8") != "by hand"
+    assert replaced == ("--dry-run" not in command)
 
 
 def test_an_unknown_delimiter_name_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
