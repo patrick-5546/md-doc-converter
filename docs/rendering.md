@@ -238,9 +238,10 @@ each a link to its heading:
 md-doc-converter md-to-pdf docs --title "Design guide" --toc
 ```
 
-The list is below the title.
+The list is below the title. Without `--title`, a level-1 heading that starts the
+document is its title if it is the only one; otherwise, the list comes first.
 
-The PDF has a bookmark for each heading with or without it.
+The PDF has a bookmark for each heading with or without the list.
 
 ## Document language
 

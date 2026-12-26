@@ -478,8 +478,8 @@ def render_markdown(
                 "--standalone",
                 # The HTML's language, which Chrome gives the PDF too.
                 f"--metadata=lang={lang}",
-                # Its depth is in the defaults file.
-                *(["--toc"] if options.toc else []),
+                # After the filters in the defaults file, which draw a heading's math.
+                *([f"--lua-filter={asset_path('toc.lua')}"] if options.toc else []),
                 "--include-in-header",
                 str(styles_file),
                 "-o",
