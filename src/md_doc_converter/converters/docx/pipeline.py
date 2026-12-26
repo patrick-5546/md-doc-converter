@@ -32,7 +32,7 @@ from md_doc_converter.converters.docx.models import (
     WordPackage,
 )
 
-_NEEDS_PANDOC = "Word conversion needs Pandoc, which is not installed; run md-doc-converter setup"
+NEEDS_PANDOC = "Word conversion needs Pandoc, which is not installed; run md-doc-converter setup"
 
 
 def _phase(report: TransformReport, name: str, status: str = "") -> None:
@@ -133,7 +133,7 @@ def _convert_in_work(
         package = _package.read_package(paths)
         pandoc = executables.which("pandoc")
         if pandoc is None:
-            raise ConversionError(_NEEDS_PANDOC)
+            raise ConversionError(NEEDS_PANDOC)
         stager = _media.ImageStager(work, package)
         markdown, navigation, stats = _tree_markdown(
             paths, work, package, pandoc, stager, report, math

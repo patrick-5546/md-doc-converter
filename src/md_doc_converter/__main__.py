@@ -13,7 +13,7 @@ COMMANDS = {
     "excel-to-md": "convert each worksheet of Excel workbooks to a Markdown page",
     "excel-to-csv": "write each worksheet of Excel workbooks as a CSV file",
     "csv-to-md": "convert CSV files to Markdown tables",
-    "docx-to-md": "convert a Word document to Markdown, with its images",
+    "docx-to-md": "convert Word documents to Markdown, with their images",
     "md-to-html": "render Markdown to a standalone HTML file",
     "md-to-pdf": "render Markdown to a paged PDF",
     "setup": "install the toolchain (Pandoc; for rendering Mermaid, KaTeX, Puppeteer)",

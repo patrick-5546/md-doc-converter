@@ -81,6 +81,7 @@ Node.js, and `doctor --no-render` checks only what conversion needs.
 
 ```sh
 md-doc-converter docx-to-md docs/spec.docx      # docs/spec.md and docs/.images/spec/
+md-doc-converter docx-to-md docs                # the same for every Word document in docs/
 md-doc-converter md-to-html docs/spec.md        # docs/spec.html
 md-doc-converter md-to-pdf docs/spec.md --header "Design review"   # docs/spec.pdf
 md-doc-converter md-to-pdf docs                 # docs/docs.pdf, from every page in docs/
