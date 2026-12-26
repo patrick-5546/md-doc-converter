@@ -12,6 +12,14 @@ import { pathToFileURL } from "node:url";
 
 // The Font Awesome icons that each prefix names, as in fab:fa-github.
 const ICONS = { fa: "solid", fas: "solid", far: "regular", fab: "brands" };
+// Their license asks for this credit, which Font Awesome's own files hold. Mermaid leaves it out
+// of the SVG; if it adds the credit of an icon pack one day, remove this.
+const CREDIT =
+	"<!-- Font Awesome Free by @fontawesome - https://fontawesome.com " +
+	"License - https://fontawesome.com/license/free (Icons: CC BY 4.0) " +
+	"Copyright Fonticons, Inc. -->";
+// An icon in a diagram: fa:fa-car, or in a mind map, fa fa-car.
+const ICON = /\bfa[brs]?(?::| fa-)/;
 
 async function draw(mermaid, diagram) {
 	const { svg, width, height, warnings } = await mermaid.render("diagram", diagram);
@@ -19,9 +27,10 @@ async function draw(mermaid, diagram) {
 	if (image) {
 		throw new Error(`An image in a diagram must be a data: URL, not ${image}`);
 	}
+	// Mermaid makes some types of diagram as wide as the page, which leaves an image no size.
+	const sized = svg.replace(/^(<svg [^>]*?)width="100%"/, `$1width="${width}" height="${height}"`);
 	return {
-		// Mermaid makes some types of diagram as wide as the page, which leaves an image no size.
-		svg: svg.replace(/^(<svg [^>]*?)width="100%"/, `$1width="${width}" height="${height}"`),
+		svg: ICON.test(diagram) ? sized.replace(/^<svg [^>]*>/, `$&${CREDIT}`) : sized,
 		warnings: warnings.map((warning) => warning.message),
 	};
 }

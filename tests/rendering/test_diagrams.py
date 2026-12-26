@@ -176,6 +176,8 @@ def test_what_mermaid_leaves_to_other_packages_is_drawn(tmp_path: Path) -> None:
     assert len(drawn) == len(sources)
     assert "warning" not in messages
     assert not [svg for svg in drawn if "$$" in svg or "fa-" in svg]
+    # Only the last two have icons, and so their credit.
+    assert [svg.count("<!-- Font Awesome Free") for svg in drawn] == [0, 0, 0, 0, 0, 1, 1]
     assert "Größe" in drawn[-2]
 
 
