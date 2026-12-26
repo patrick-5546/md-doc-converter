@@ -121,7 +121,8 @@ bookmark, and the figure's alt text is its caption's title.
 - Text that Markdown would read as markup, such as `<speeds>`, a backtick, a
   leading `#` or a line of `---`, stays text. A backslash escapes only what
   Markdown would read, as in `\<speeds>`, so `bits [3:0]`, `a -> b` and
-  `x <= 4` stay as typed.
+  `x <= 4` stay as typed. Only GitHub still shows an emoji code such as
+  `:smile:` as an emoji.
 
 ### Links
 
