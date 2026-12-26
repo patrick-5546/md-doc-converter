@@ -365,45 +365,82 @@ def fake_fc_match(fakes: FakeTools, families: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("families", "check"),
+    ("check", "families", "expected"),
     [
-        pytest.param("Calibri", checks.Check("fonts", "ok", "Calibri"), id="calibri"),
-        pytest.param("Carlito", checks.Check("fonts", "ok", "Carlito, for Calibri"), id="carlito"),
         pytest.param(
+            checks.check_calibri,
+            "Calibri",
+            checks.Check("calibri", "ok", "Calibri"),
+            id="calibri",
+        ),
+        pytest.param(
+            checks.check_calibri,
+            "Carlito",
+            checks.Check("calibri", "ok", "Carlito, for Calibri"),
+            id="carlito",
+        ),
+        pytest.param(
+            checks.check_calibri,
             "DejaVu Sans,DejaVu Sans Condensed",
             checks.Check(
-                "fonts",
+                "calibri",
                 "warn",
-                "neither Calibri nor Carlito; text in Calibri, which Office documents and "
-                "drawings use, is drawn in another font",
+                "no Calibri or Carlito; text in Calibri, which Office documents and drawings use, "
+                "is drawn in another font",
                 checks.CARLITO_FIX,
             ),
-            id="another-font",
+            id="no-calibri",
+        ),
+        pytest.param(
+            checks.check_arial,
+            "Liberation Sans",
+            checks.Check("arial", "ok", "Liberation Sans, for Arial"),
+            id="liberation",
+        ),
+        pytest.param(
+            checks.check_arial,
+            "DejaVu Sans",
+            checks.Check(
+                "arial",
+                "warn",
+                "no Arial, Liberation Sans or Arimo; a long label in a Mermaid diagram may not "
+                "fit its box",
+                checks.LIBERATION_FIX,
+            ),
+            id="no-arial",
         ),
     ],
 )
-def test_doctor_checks_that_text_in_calibri_has_its_font(
-    fakes: FakeTools, families: str, check: checks.Check
+def test_doctor_checks_that_text_has_a_font_of_its_width(
+    fakes: FakeTools, check: Callable[[], checks.Check], families: str, expected: checks.Check
 ) -> None:
     fake_fc_match(fakes, families)
-    assert checks.check_fonts() == check
+    assert check() == expected
 
 
-def test_without_fc_match_the_fonts_cannot_be_checked(fakes: FakeTools) -> None:
-    assert checks.check_fonts() == checks.Check(
-        "fonts", "warn", "no fc-match; Calibri and Carlito cannot be checked", checks.FONTCONFIG_FIX
+@pytest.mark.usefixtures("fakes")
+def test_without_fc_match_the_fonts_cannot_be_checked() -> None:
+    assert checks.check_calibri() == checks.Check(
+        "calibri", "warn", "no fc-match; the Calibri font cannot be checked", checks.FONTCONFIG_FIX
     )
 
 
-@pytest.mark.parametrize("linux", [True, False])
+@pytest.mark.parametrize(
+    ("linux", "render", "fonts"),
+    [
+        pytest.param(True, True, ["calibri", "arial"], id="linux"),
+        pytest.param(True, False, ["calibri"], id="linux-conversion-only"),
+        pytest.param(False, True, [], id="elsewhere"),
+    ],
+)
 @pytest.mark.usefixtures("fakes")
 def test_doctor_checks_the_fonts_on_linux_only(
-    linux: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    linux: bool, render: bool, fonts: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Windows has Calibri; fontconfig, which finds Carlito in its place, is Linux's.
+    # Windows has both; fontconfig, which finds the others in their place, is Linux's.
     monkeypatch.setattr(checks, "LINUX", linux)
-    names = [check.name for check in checks.doctor_checks(Toolchain(tmp_path / "home"))]
-    assert ("fonts" in names) == linux
+    report = checks.doctor_checks(Toolchain(tmp_path / "home"), render=render)
+    assert [check.name for check in report if check.name in {"calibri", "arial"}] == fonts
 
 
 def test_versions_are_checked(fakes: FakeTools) -> None:
