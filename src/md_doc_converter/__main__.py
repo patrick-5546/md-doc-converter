@@ -10,8 +10,8 @@ from md_doc_converter.resources import package_version
 from md_doc_converter.toolchain.environment import prefer_installed_tools
 
 COMMANDS = {
-    "excel-to-md": "convert each worksheet of an Excel workbook to a Markdown page",
-    "excel-to-csv": "write each worksheet of an Excel workbook as a CSV file",
+    "excel-to-md": "convert each worksheet of Excel workbooks to a Markdown page",
+    "excel-to-csv": "write each worksheet of Excel workbooks as a CSV file",
     "csv-to-md": "convert CSV files to Markdown tables",
     "docx-to-md": "convert a Word document to Markdown, with its images",
     "md-to-html": "render Markdown to a standalone HTML file",

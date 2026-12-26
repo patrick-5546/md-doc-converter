@@ -85,7 +85,7 @@ md-doc-converter md-to-html docs/spec.md        # docs/spec.html
 md-doc-converter md-to-pdf docs/spec.md --header "Design review"   # docs/spec.pdf
 md-doc-converter md-to-pdf docs                 # docs/docs.pdf, from every page in docs/
 md-doc-converter excel-to-md data/pins.xlsx     # one Markdown page per worksheet, beside it
-md-doc-converter csv-to-md data                 # one Markdown page beside each CSV
+md-doc-converter csv-to-md data                 # one Markdown page beside each CSV in data/
 ```
 
 Every command writes next to its input unless `-o` selects another location,
