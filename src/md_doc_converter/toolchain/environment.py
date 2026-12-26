@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from md_doc_converter import executables
-from md_doc_converter.resources import asset_path
 
 HOME_VARIABLE = "MD_DOC_CONVERTER_HOME"
 MANIFEST_DIR = Path(__file__).resolve().parent
@@ -30,8 +29,6 @@ NODE_MINIMUM = (22, 21, 0)
 PANDOC_VERSION = "3.15"
 # The one browser that setup installs, shared by Mermaid and the PDF printer.
 BROWSER = "chrome-headless-shell"
-# The npm package of Mermaid's command line, mmdc.
-MERMAID_CLI = "@mermaid-js/mermaid-cli"
 
 
 @dataclass(frozen=True)
@@ -211,12 +208,8 @@ def render_environment(tools: Toolchain, base: Mapping[str, str] | None = None) 
         search.append(environment["PATH"])
     environment["PATH"] = os.pathsep.join(search)
     environment["PUPPETEER_CACHE_DIR"] = str(tools.puppeteer_cache)
-    # For assets/mermaid.lua, which runs mermaid-cli's script with Node.js, and assets/katex.lua,
-    # which runs assets/katex-render.mjs with it.
+    # For assets/mermaid.lua and assets/katex.lua, which run their scripts with Node.js, and for
+    # the scripts, which load the packages.
     environment["MD_DOC_CONVERTER_NODE"] = executables.which("node", environment["PATH"]) or ""
-    mmdc = tools.node_script(MERMAID_CLI, "mmdc")
-    environment["MD_DOC_CONVERTER_MMDC"] = "" if mmdc is None else str(mmdc)
     environment["MD_DOC_CONVERTER_NODE_MODULES"] = str(tools.node_modules)
-    environment["MD_DOC_CONVERTER_MERMAID_CONFIG"] = str(asset_path("mermaid-config.json"))
-    environment["MD_DOC_CONVERTER_PUPPETEER_CONFIG"] = str(asset_path("puppeteer-config.json"))
     return environment

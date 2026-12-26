@@ -23,7 +23,6 @@ from unittest import mock
 
 import pytest
 
-from md_doc_converter.resources import asset_path
 from md_doc_converter.toolchain import checks, install
 from md_doc_converter.toolchain.environment import (
     LINUX,
@@ -233,14 +232,8 @@ def test_render_environment_puts_the_toolchain_first(fake_tools: FakeTools, tmp_
     environment = render_environment(tools, base)
     assert environment["PATH"].split(os.pathsep) == [str(tools.bin_dir), str(fake_tools.bin)]
     assert environment["PUPPETEER_CACHE_DIR"] == str(tools.puppeteer_cache)
-    # mermaid.lua runs mermaid-cli's script with Node.js, found on that PATH.
+    # The Pandoc filters run their scripts with Node.js, found on that PATH.
     assert environment["MD_DOC_CONVERTER_NODE"] == str(fake_tools.path("node"))
-    mmdc = tools.node_modules / "@mermaid-js" / "mermaid-cli" / "src" / "cli.js"
-    assert environment["MD_DOC_CONVERTER_MMDC"] == str(mmdc)
-    assert environment["MD_DOC_CONVERTER_MERMAID_CONFIG"] == str(asset_path("mermaid-config.json"))
-    assert environment["MD_DOC_CONVERTER_PUPPETEER_CONFIG"] == str(
-        asset_path("puppeteer-config.json")
-    )
     assert environment["MD_DOC_CONVERTER_NODE_MODULES"] == str(tools.node_modules)
     assert environment["OTHER"] == "kept"
     assert base["PATH"] == str(fake_tools.bin)
@@ -267,14 +260,6 @@ def test_an_npm_command_is_the_script_its_package_names(
     expected = None if script is None else package / script
     assert tools.node_script("@scope/tool", "tool") == expected
     assert tools.node_script("@scope/absent", "tool") is None
-
-
-def test_rendering_needs_mermaid_cli_command(fakes: FakeTools, tmp_path: Path) -> None:
-    fakes.write()
-    tools = fakes.toolchain(tmp_path / "home")
-    (tools.node_modules / "@mermaid-js" / "mermaid-cli" / "src" / "cli.js").unlink()
-    problems = checks.render_problems(tools, pdf=False)
-    assert problems == [f"npm packages: missing mmdc. {checks.REINSTALL_FIX}"]
 
 
 def test_stamp_tracks_the_bundled_manifests(tmp_path: Path) -> None:

@@ -37,16 +37,11 @@ updates:
       renderer:
         update-types: [minor, patch]
     ignore:
-      # mermaid-cli renders with the one Mermaid that npm installs, so Mermaid takes a new major
-      # only with a mermaid-cli release that needs it.
+      # Mermaid and its layout take a new major together, by hand: npm refuses a Mermaid outside
+      # the majors that the layout and ZenUML's package accept.
       - dependency-name: mermaid
         update-types: ["version-update:semver-major"]
-      # A new major of the layout can need a new major of Mermaid, as 13 does.
       - dependency-name: "@mermaid-js/layout-tidy-tree"
-        update-types: ["version-update:semver-major"]
-      # npm refuses a Puppeteer outside the majors that mermaid-cli accepts as its peer, so
-      # Puppeteer takes a new major only with a mermaid-cli release that accepts it.
-      - dependency-name: puppeteer
         update-types: ["version-update:semver-major"]
     # These change what setup installs, so the release notes list them.
     labels: [dependencies, renderer]

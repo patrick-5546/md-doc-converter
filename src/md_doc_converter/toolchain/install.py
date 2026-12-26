@@ -126,8 +126,7 @@ def install_packages(tools: Toolchain, npm: str, *, force: bool) -> bool:
     print(f"npm packages: installing into {tools.node_modules}", flush=True)
     # No package needs its install scripts; Puppeteer's would download browsers that
     # rendering does not use. Nor are the optional packages used: ZenUML's canvas, for one,
-    # draws in Node.js, while Mermaid draws in the browser. The tidy-tree layout, optional for
-    # mermaid-cli, is a direct dependency, so it is installed.
+    # draws in Node.js, while Mermaid draws in the browser.
     command = [npm, "ci", "--ignore-scripts", "--omit=optional", "--no-audit", "--no-fund"]
     try:
         subprocess.run(command, cwd=tools.node_dir, env=environment, check=True)

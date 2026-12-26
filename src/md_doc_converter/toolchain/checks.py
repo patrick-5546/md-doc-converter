@@ -14,7 +14,6 @@ from md_doc_converter import executables
 from md_doc_converter.resources import package_version
 from md_doc_converter.toolchain.environment import (
     BROWSER,
-    MERMAID_CLI,
     NODE_MINIMUM,
     PANDOC_VERSION,
     PLATFORMS,
@@ -71,10 +70,9 @@ CARLITO_FIX = "Install Carlito (`fonts-crosextra-carlito` in Debian and Ubuntu)"
 FONTCONFIG_FIX = "Install fontconfig"
 SETUP_FIX = "Run `md-doc-converter setup`"
 REINSTALL_FIX = "Run `md-doc-converter setup --force`"
-# The npm commands that the Pandoc filters run with Node.js, by package.
-FILTER_COMMANDS = ((MERMAID_CLI, "mmdc"),)
-# Packages that every render reads: KaTeX for math, and the GitHub Markdown stylesheet.
-RENDER_PACKAGES = ("katex", "github-markdown-css")
+# Rendering's main packages: Mermaid for diagrams, KaTeX for math, and the GitHub Markdown
+# stylesheet.
+RENDER_PACKAGES = ("mermaid", "katex", "github-markdown-css")
 # The PDF printer's package.
 PDF_PACKAGE = "puppeteer"
 
@@ -204,13 +202,8 @@ def check_packages(tools: Toolchain, *, pdf: bool = True) -> Check:
         return Check(
             "npm packages", "error", f"not installed or out of date in {tools.node_dir}", SETUP_FIX
         )
-    missing = [
-        command
-        for package, command in FILTER_COMMANDS
-        if tools.node_script(package, command) is None
-    ]
     packages = [*RENDER_PACKAGES, *([PDF_PACKAGE] if pdf else [])]
-    missing += [
+    missing = [
         name for name in packages if not (tools.node_modules / name / "package.json").is_file()
     ]
     if missing:

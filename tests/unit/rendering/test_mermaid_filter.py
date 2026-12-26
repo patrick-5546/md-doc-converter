@@ -1,7 +1,7 @@
-"""The Mermaid Lua filter, which renders every diagram with mermaid-cli into an inline SVG image.
+"""The Mermaid Lua filter, which makes every diagram an inline SVG image.
 
-The tests run the pinned Pandoc with the filter and a fake mmdc, which writes each diagram's text
-as its SVG, or a diagram that is SVG as it is, and fails on a diagram that contains FAIL.
+The tests run the pinned Pandoc with the filter and a fake Node.js, which draws each diagram as
+its text, or a diagram that is SVG as it is, and fails on a diagram that contains FAIL.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import os
 import re
 import subprocess
 from collections.abc import Callable
-from pathlib import Path
 
 import pytest
 
@@ -20,7 +19,7 @@ from md_doc_converter.resources import asset_path
 from tests.support.fake_tools import FakeTools
 
 DATA_URI = "data:image/svg+xml;base64,"
-Convert = Callable[[str, Path], subprocess.CompletedProcess[str]]
+Convert = Callable[[str], subprocess.CompletedProcess[str]]
 
 
 def plain(inlines: object) -> str:
@@ -51,58 +50,32 @@ def images(document: object) -> list[dict[str, object]]:
     return found
 
 
-def mmdc_calls(fake_tools: FakeTools) -> list[list[str]]:
-    """The arguments of each recorded mmdc run."""
-    calls: list[list[str]] = []
-    for call in fake_tools.calls():
-        arguments = call["arguments"]
-        assert isinstance(arguments, list)
-        calls.append([str(argument) for argument in arguments])
-    return calls
-
-
-@pytest.fixture
-def mmdc(tmp_path: Path) -> Path:
-    """A fake mermaid-cli script, which the fake node runs as mmdc, recorded by fake_tools."""
-    script = tmp_path / "mmdc.js"
-    script.write_text("fake:mmdc", encoding="utf-8")
-    return script
-
-
 @pytest.fixture
 def convert(pandoc: str, fake_tools: FakeTools) -> Convert:
-    """Convert Markdown to Pandoc JSON through the filter, which runs the given mmdc script with
-    the fake node."""
+    """Convert Markdown to Pandoc JSON through the filter, which runs its script with the fake
+    node."""
     fake_tools.write("node")
+    return lambda markdown: run_filter(pandoc, markdown, str(fake_tools.path("node")))
 
-    def run(markdown: str, mmdc: Path) -> subprocess.CompletedProcess[str]:
-        environment = {
-            **os.environ,
-            "MD_DOC_CONVERTER_NODE": str(fake_tools.path("node")),
-            "MD_DOC_CONVERTER_MMDC": str(mmdc),
-            "MD_DOC_CONVERTER_MERMAID_CONFIG": "/config/mermaid.json",
-            "MD_DOC_CONVERTER_PUPPETEER_CONFIG": "/config/puppeteer.json",
-        }
-        return subprocess.run(
-            [pandoc, "--from=markdown", "--to=json", f"--lua-filter={asset_path('mermaid.lua')}"],
-            input=markdown,
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
 
-    return run
+def run_filter(pandoc: str, markdown: str, node: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [pandoc, "--from=markdown", "--to=json", f"--lua-filter={asset_path('mermaid.lua')}"],
+        input=markdown,
+        env={**os.environ, "MD_DOC_CONVERTER_NODE": node},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def test_all_diagrams_render_in_one_run_and_keep_their_place(
-    convert: Convert, mmdc: Path, fake_tools: FakeTools
+    convert: Convert, fake_tools: FakeTools
 ) -> None:
     result = convert(
         "```mermaid\nflowchart LR\n  A --> B\n```\n\n"
         "```python\nprint('kept')\n```\n\n"
-        "- item\n\n  ```{.mermaid #sequence}\n  sequenceDiagram\n    A->>B: Hi\n  ```\n",
-        mmdc,
+        "- item\n\n  ```{.mermaid #sequence}\n  sequenceDiagram\n    A->>B: Hi\n  ```\n"
     )
     assert result.returncode == 0, result.stderr
     document = json.loads(result.stdout)
@@ -121,79 +94,37 @@ def test_all_diagrams_render_in_one_run_and_keep_their_place(
         },
     ]
     assert document["blocks"][1]["t"] == "CodeBlock"
-    [call] = mmdc_calls(fake_tools)
-    assert call[call.index("--configFile") + 1] == "/config/mermaid.json"
-    assert call[call.index("--puppeteerConfigFile") + 1] == "/config/puppeteer.json"
-    assert "--quiet" in call
-    assert "--artefacts" in call
+    [call] = fake_tools.calls("node")
+    assert call["diagrams"] == ["flowchart LR\n  A --> B", "sequenceDiagram\n  A->>B: Hi"]
 
 
-def test_documents_without_diagrams_need_no_mmdc(convert: Convert, tmp_path: Path) -> None:
-    # The mmdc given does not exist: running it would fail the conversion.
-    result = convert("```python\nprint('kept')\n```\n", tmp_path / "missing")
+def test_documents_without_diagrams_need_no_node(pandoc: str) -> None:
+    result = run_filter(pandoc, "```python\nprint('kept')\n```\n", node="")
     assert result.returncode == 0, result.stderr
     assert images(json.loads(result.stdout)) == []
 
 
-def test_missing_mmdc_names_setup(convert: Convert, tmp_path: Path) -> None:
-    result = convert("```mermaid\nflowchart LR\n```\n", tmp_path / "missing")
+def test_missing_node_is_named(pandoc: str) -> None:
+    result = run_filter(pandoc, "```mermaid\nflowchart LR\n```\n", node="")
     assert result.returncode != 0
-    assert "mermaid-cli (mmdc) is not installed" in result.stderr
-    assert "md-doc-converter setup" in result.stderr
+    assert "Node.js, which draws the diagrams, was not found on PATH" in result.stderr
 
 
-def test_missing_node_is_named(pandoc: str, mmdc: Path) -> None:
-    environment = {**os.environ, "MD_DOC_CONVERTER_NODE": "", "MD_DOC_CONVERTER_MMDC": str(mmdc)}
-    result = subprocess.run(
-        [pandoc, "--from=markdown", "--to=json", f"--lua-filter={asset_path('mermaid.lua')}"],
-        input="```mermaid\nflowchart LR\n```\n",
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode != 0
-    assert "Node.js, which runs mermaid-cli, was not found on PATH" in result.stderr
-
-
-def test_a_failing_diagram_is_named_with_the_mermaid_message(
-    convert: Convert, mmdc: Path, fake_tools: FakeTools
-) -> None:
+def test_a_failing_diagram_is_named_with_the_mermaid_message(convert: Convert) -> None:
     result = convert(
         "```mermaid\nflowchart LR\n  A --> B\n```\n\n"
-        "```mermaid\n---\ntitle: Broken\n---\ngraph TD\n  FAIL\n```\n",
-        mmdc,
+        "```mermaid\n---\ntitle: Broken\n---\ngraph TD\n  FAIL\n```\n"
     )
     assert result.returncode != 0
     assert "Mermaid diagram 2 of 2 (graph TD) could not be rendered:" in result.stderr
     assert "Error: Parse error on line 2" in result.stderr
-    assert "file:///mermaid.mjs" not in result.stderr
-    calls = mmdc_calls(fake_tools)
-    assert len(calls) == 3
-    assert "--artefacts" in calls[0]
-    assert all("--artefacts" not in call for call in calls[1:])
 
 
-@pytest.mark.parametrize(
-    "diagram",
-    [
-        pytest.param("flowchart LR\n```", id="fence-line"),
-        pytest.param("flowchart LR\n  %% a ratio of 1:::\n  A --> B", id="ending-in-colons"),
-        pytest.param("flowchart LR\n  %% quoted with ```\n  A --> B", id="ending-in-backticks"),
-    ],
-)
-def test_a_diagram_with_a_line_that_ends_like_a_fence_renders_on_its_own(
-    diagram: str, convert: Convert, mmdc: Path, fake_tools: FakeTools
-) -> None:
-    result = convert(f"````mermaid\n{diagram}\n````\n\n```mermaid\nflowchart TD\n```\n", mmdc)
-    assert result.returncode == 0, result.stderr
-    assert [image["svg"] for image in images(json.loads(result.stdout))] == [
-        f"<svg>{diagram}</svg>",
-        "<svg>flowchart TD</svg>",
-    ]
-    batch, alone = mmdc_calls(fake_tools)
-    assert "--artefacts" in batch
-    assert "--artefacts" not in alone
+def test_a_failing_script_is_reported(convert: Convert, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_TOOL_FAIL", "node")
+    result = convert("```mermaid\nflowchart LR\n```\n")
+    assert result.returncode != 0
+    assert "mermaid.lua: cannot draw the diagrams:" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -251,8 +182,8 @@ def test_a_diagram_with_a_line_that_ends_like_a_fence_renders_on_its_own(
         ),
     ],
 )
-def test_images_have_alt_text(convert: Convert, mmdc: Path, diagram: str, alt: str) -> None:
-    result = convert(f"```mermaid\n{diagram}\n```\n", mmdc)
+def test_images_have_alt_text(convert: Convert, diagram: str, alt: str) -> None:
+    result = convert(f"```mermaid\n{diagram}\n```\n")
     assert result.returncode == 0, result.stderr
     [image] = images(json.loads(result.stdout))
     assert image["alt"] == alt

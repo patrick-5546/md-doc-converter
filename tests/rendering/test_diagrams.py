@@ -1,4 +1,4 @@
-"""Mermaid diagrams drawn by the installed mermaid-cli, with the packages that it loads."""
+"""Mermaid diagrams drawn by the installed Mermaid, with the packages that it loads."""
 
 from __future__ import annotations
 
@@ -166,10 +166,26 @@ def test_diagrams_have_alt_text_in_the_html_and_the_pdf(printed: Printed) -> Non
 
 
 def test_math_in_a_diagram_is_drawn_with_katex(tmp_path: Path) -> None:
-    # mermaid-cli, Mermaid and the math filter share one KaTeX, which Mermaid draws math with.
+    # Mermaid and the math filter share one KaTeX, whose stylesheet the diagram keeps.
     [svg] = diagrams('```mermaid\nflowchart LR\n  A["$$x^2 + y_i$$"] --> B[Plain]\n```\n', tmp_path)
     assert "<math" in svg
     assert "$$" not in svg
+    assert ".katex {" in svg
+
+
+def test_a_diagram_embeds_the_fonts_that_it_uses(tmp_path: Path) -> None:
+    icons, journey, plain = diagrams(
+        "```mermaid\nflowchart LR\n  A[fa:fa-car Größe] --> B[End]\n```\n\n"
+        "```mermaid\njourney\n  title Day\n  section Work\n    Write: 5: Me\n```\n\n"
+        "```mermaid\nflowchart LR\n  A --> B\n```\n",
+        tmp_path,
+    )
+    fonts = re.compile(r'@font-face \{ font-family: "([^"]+)"[^}]*url\("data:font/woff2;base64,')
+    assert set(fonts.findall(icons)) == {"Font Awesome 7 Free"}
+    assert ".fa-car" in icons
+    assert "Größe" in icons
+    assert set(fonts.findall(journey)) == {"Open Sans"}
+    assert "@font-face" not in plain
 
 
 def test_zenuml_diagrams_are_drawn(tmp_path: Path) -> None:
@@ -193,13 +209,18 @@ def test_diagrams_request_no_url(web: WebServer, tmp_path: Path) -> None:
     assert web.requests == []
 
 
-def test_an_image_shape_cannot_show_an_image_by_url(web: WebServer, tmp_path: Path) -> None:
-    # Mermaid sizes the shape from its image, which it cannot download.
+@pytest.mark.parametrize("scheme", ["http", "file"])
+def test_an_image_shape_cannot_show_an_image_by_url(
+    scheme: str, web: WebServer, tmp_path: Path
+) -> None:
+    # Mermaid sizes the shape from its image, which it cannot load.
     web.files["/shape.png"] = (PNG, "image/png")
+    (tmp_path / "shape.png").write_bytes(PNG)
+    folder = web.url if scheme == "http" else tmp_path.as_uri()
     source = tmp_path / "page.md"
     source.write_text(
         "```mermaid\nflowchart LR\n"
-        f'  A@{{ img: "{web.url}/shape.png", label: "Shape", pos: "t", w: 40, h: 40 }}\n```\n',
+        f'  A@{{ img: "{folder}/shape.png", label: "Shape", pos: "t", w: 40, h: 40 }}\n```\n',
         encoding="utf-8",
     )
     result = subprocess.run(

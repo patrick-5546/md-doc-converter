@@ -210,8 +210,8 @@ The core suite needs Git and the pinned Pandoc, which `make test` installs
 first, because some converter tests compare exact Pandoc output. On Windows, it
 also needs permission to create symbolic links, which administrators have, as do
 other users in Developer Mode. It needs nothing else: command-line and pipeline
-tests use fake `pandoc`, `node` and `npm` executables, fake scripts for the
-`mmdc` and `puppeteer` commands that the fake `node` runs, and a fake toolchain,
+tests use fake `pandoc`, `node` and `npm` executables, a fake script for
+the `puppeteer` command that the fake `node` runs, and a fake toolchain,
 and drawings are converted with LibreOffice and Poppler mocked. The render
 suite runs the real tools: the installed toolchain, Node.js, LibreOffice
 (`libreoffice` or `soffice`) and Poppler's `pdftocairo`, `pdfinfo`,
@@ -258,22 +258,14 @@ update by hand:
   `make lock-npm`; the next `setup` reinstalls the packages. When a package
   needs a newer Node.js, raise `NODE_MINIMUM` in `toolchain/environment.py`,
   which `setup` and `doctor` check, and the version in CI's `render-linux` job.
-  The manifest lists Mermaid, so that
-  Dependabot updates it: Dependabot updates only the manifest's own npm
-  packages, and mermaid-cli accepts any newer Mermaid of its major. Dependabot
-  leaves the major updates of Mermaid and its tidy-tree layout to a mermaid-cli
-  update that needs them, which must raise both too. Dependabot leaves
-  Puppeteer's major updates alone as well: `npm ci` refuses a Puppeteer outside
-  the majors that mermaid-cli accepts as its peer. A mermaid-cli update that
-  accepts a new major must raise Puppeteer too. Tests check that every package
-  resolves from `registry.npmjs.org`, that the lock holds one Mermaid, the one
-  that mermaid-cli renders with, that it holds the newest Puppeteer major that
-  mermaid-cli accepts, and that the manifest keeps:
+  Dependabot leaves out the major updates of Mermaid and its tidy-tree layout,
+  which move together, by hand: npm refuses a Mermaid outside the majors that
+  the layout and ZenUML's package accept. A test checks that every package
+  resolves from `registry.npmjs.org`. Keep in the manifest:
   - the override that gives every package the math filter's KaTeX, so that
     Mermaid draws math as KaTeX's stylesheet expects;
-  - a direct dependency on each package that rendering needs but that is
-    optional elsewhere, such as Mermaid's tidy-tree layout, since `setup`
-    installs no optional packages.
+  - a direct dependency on each package that `assets/mermaid-render.mjs` loads
+    beside Mermaid.
 - **Pandoc:** update `PANDOC_VERSION` in `toolchain/environment.py` and the
   checksums in `PANDOC_ARCHIVES` in `toolchain/install.py`, one for each
   platform's release archive, which
