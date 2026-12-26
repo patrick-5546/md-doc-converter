@@ -312,7 +312,7 @@ def test_doctor_lists_a_fix_for_each_missing_part(capsys: pytest.CaptureFixture[
     assert checks.main([]) == 1
     report = capsys.readouterr().out
     assert "-> Run `md-doc-converter setup`, or `setup --no-render`" in report
-    assert "Install Node.js 22.13 or newer" in report
+    assert "Install Node.js 22.21 or newer" in report
     assert "-> Run `md-doc-converter setup`\n" in report
     assert "Not ready to render" in report
 
@@ -402,7 +402,7 @@ def test_versions_are_checked(fakes: FakeTools) -> None:
     node = checks.check_node()
     pandoc = checks.check_pandoc()
     assert node.status == "error"
-    assert "20.11.1 is older than 22.13" in node.detail
+    assert "20.11.1 is older than 22.21" in node.detail
     assert pandoc.status == "warn"
     assert f"3.1.9 ({fakes.path('pandoc')}); md-doc-converter is tested with" in pandoc.detail
     assert PANDOC_VERSION in pandoc.detail
