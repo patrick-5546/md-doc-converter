@@ -3,6 +3,7 @@
 ```sh
 md-doc-converter docx-to-md docs/spec.docx                     # docs/spec.md, docs/.images/spec/
 md-doc-converter docx-to-md docs/spec.docx -o wiki/review.md   # wiki/review.md, wiki/.images/review/
+md-doc-converter docx-to-md docs -o wiki                       # the same for each document in docs/
 ```
 
 `docx-to-md` writes the Markdown, as GitHub Flavored Markdown, beside the Word
@@ -12,6 +13,10 @@ the names Git records on macOS. It needs Pandoc, and LibreOffice and Poppler for
 EMF and WMF drawings and some SVG images; see
 [Requirements](../README.md#requirements). This guide explains the options that
 need more than a line.
+
+Given a folder, it converts every `.docx` file in it and its subfolders, as the
+Excel and CSV commands do; see [Folders](excel-and-csv.md#folders). Each
+document gets its own report, and the exit status is 1 if any of them fails.
 
 ## What the Markdown holds
 
@@ -281,8 +286,10 @@ an option is invalid.
 
 An earlier conversion's output is replaced only with permission: a Markdown
 file at the default output needs `-o` naming it or `--replace-generated`, and a
-nonempty images folder always needs `--replace-generated`. A document without
-images gets no images folder, and converting it again removes an earlier one.
+nonempty images folder always needs `--replace-generated`. For a folder of
+documents, so does each file in the `-o` folder, and nothing is converted while
+one is in the way. A document without images gets no images folder, and
+converting it again removes an earlier one.
 
 Every output is prepared and checked before any is replaced. If replacing one
 fails, the earlier outputs are restored; if that fails too, the message names
