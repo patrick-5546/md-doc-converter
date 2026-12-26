@@ -13,6 +13,7 @@ from pathlib import Path
 
 from md_doc_converter import gitignore
 from md_doc_converter.console import Console, activated, active
+from md_doc_converter.converters import outputs
 from md_doc_converter.markdown.tables import table_page, trim_empty_edges
 
 # The delimiters that detection chooses from, by name; on a tie the first wins.
@@ -94,6 +95,7 @@ def convert(
     dry_run: bool = False,
     delimiter: str | None = None,
     respect_gitignore: bool | None = None,
+    replace_generated: bool = False,
 ) -> None:
     src = Path(input_path)
     if not src.exists():
@@ -130,6 +132,8 @@ def convert(
         if other != csv_path:
             raise ValueError(f"{other} and {csv_path} would both become {md_path}")
         pages.append((csv_path, md_path))
+    if not replace_generated:
+        outputs.refuse_existing(md_path for _csv_path, md_path in pages)
 
     failed = False
     for csv_path, md_path in pages:
@@ -176,6 +180,7 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Show what would be written without creating files",
     )
+    outputs.add_option(parser)
     parser.add_argument(
         "--delimiter",
         choices=DELIMITERS,
@@ -187,6 +192,13 @@ def main(argv: list[str] | None = None) -> None:
 
     with activated(Console("csv-to-md")):
         try:
-            convert(args.input, args.output_dir, args.dry_run, delimiter, args.respect_gitignore)
+            convert(
+                args.input,
+                args.output_dir,
+                args.dry_run,
+                delimiter,
+                args.respect_gitignore,
+                args.replace_generated,
+            )
         except (OSError, UnicodeError, csv.Error, ValueError) as error:
             sys.exit(f"csv-to-md: error: {error}")

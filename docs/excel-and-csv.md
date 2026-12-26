@@ -11,6 +11,10 @@ beside the input unless `-o` names a folder. Each command lists the files it
 writes; with `--dry-run`, `excel-to-md` and `csv-to-md` list them without
 writing.
 
+If any of those files exists, the command names it and writes nothing. To
+convert again, or to replace another file of that name, pass
+`--replace-generated`.
+
 ## Workbooks
 
 `excel-to-md` writes a page for each worksheet, and `excel-to-csv` a CSV file,
@@ -106,6 +110,6 @@ a cell or a file, and those of `HYPERLINK` formulas keep only the cell's text.
 ## After converting
 
 Check empty rows and columns and the file names. It is usually easiest to
-correct problems in the workbook and convert again. Regenerate the Markdown
-whenever the workbook or a CSV changes, since readers see the Markdown, not the
-workbook.
+correct problems in the workbook and convert again, with `--replace-generated`.
+Regenerate the Markdown whenever the workbook or a CSV changes, since readers
+see the Markdown, not the workbook.
