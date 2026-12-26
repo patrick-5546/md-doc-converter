@@ -1524,6 +1524,23 @@ def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
     ]
 
 
+def test_csv_to_md_converts_the_other_files_of_a_folder_after_a_page_cannot_be_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / f"{name}.csv").write_text("Name\nvalue\n", encoding="utf-8")
+    # Like a page that another program holds on Windows, it cannot be opened for writing.
+    (tmp_path / "b.md").mkdir()
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["csv-to-md", str(tmp_path), "--replace-generated"])
+
+    assert stopped.value.code == 1
+    printed = capsys.readouterr()
+    assert printed.out == f"Written: {tmp_path / 'a.md'}\nWritten: {tmp_path / 'c.md'}\n"
+    assert re.fullmatch(r"csv-to-md: error: \[Errno \d+\] .*b\.md'\n", printed.err)
+
+
 @pytest.mark.parametrize(
     ("command", "suffix"),
     [

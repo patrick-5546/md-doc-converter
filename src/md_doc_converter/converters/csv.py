@@ -113,22 +113,19 @@ def convert(
     for csv_path, md_path in pages:
         try:
             md_text = csv_to_md(csv_path, delimiter)
+            if not md_text:
+                print(f"Skipped (empty): {csv_path}")
+            elif dry_run:
+                print(f"Would write: {md_path}")
+            else:
+                md_path.parent.mkdir(parents=True, exist_ok=True)
+                md_path.write_text(md_text, encoding="utf-8", newline="\n")
+                print(f"Written: {md_path}")
         except (OSError, ValueError) as error:
             if not src.is_dir():
                 raise
             active().error(str(error))
             failed = True
-            continue
-        if not md_text:
-            print(f"Skipped (empty): {csv_path}")
-            continue
-
-        if dry_run:
-            print(f"Would write: {md_path}")
-        else:
-            md_path.parent.mkdir(parents=True, exist_ok=True)
-            md_path.write_text(md_text, encoding="utf-8", newline="\n")
-            print(f"Written: {md_path}")
     if failed:
         sys.exit(1)
 
