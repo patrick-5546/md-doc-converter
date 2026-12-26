@@ -67,6 +67,22 @@ def test_order_keeps_a_title_page_with_its_directory(
     assert titles == ["Topic", "Child", "A", "Z"]
 
 
+def test_a_page_named_in_capitals_keeps_its_order_and_its_folder(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    write_tree(
+        docs,
+        {
+            ".order": "zulu\ntopic\n",
+            "alpha.md": "# Alpha\n",
+            "topic.MD": "# Topic\n",
+            "topic/child.md": "# Child\n",
+            "zulu.MD": "# Zulu\n",
+        },
+    )
+
+    assert collected_titles(docs) == ["Zulu", "Topic", "Child", "Alpha"]
+
+
 def test_order_keeps_a_directory_listed_before_the_first_file(tmp_path: Path) -> None:
     docs = tmp_path / "docs"
     write_tree(

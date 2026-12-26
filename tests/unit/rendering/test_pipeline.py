@@ -1041,6 +1041,20 @@ def test_render_command_reports_preprocessing_errors(
     assert not (tmp_path / "latin-1.html").exists()
 
 
+@pytest.mark.usefixtures("fake")
+def test_markdown_nested_too_deeply_is_reported_in_one_line(
+    source: Path,
+    tools: Toolchain,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MD_DOC_CONVERTER_HOME", str(tools.root))
+    monkeypatch.setattr(render, "_prepare_markdown", mock.Mock(side_effect=RecursionError))
+    assert render.main([str(source)], action="html") == 1
+    message = "the Markdown nests quotes or lists too deeply to render"
+    assert capsys.readouterr().err.splitlines()[1:] == [f"md-to-html: error: {message}"]
+
+
 def test_katex_stylesheet_without_woff2_fonts_is_rejected(tmp_path: Path) -> None:
     tools = Toolchain(tmp_path)
     write_packages(tools)

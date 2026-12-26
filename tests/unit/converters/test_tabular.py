@@ -1376,6 +1376,8 @@ if sys.platform == "linux":
             id="semicolon-outnumbers-a-comma",
         ),
         pytest.param(b"Name\nalpha\n", "| Name |", id="one-column"),
+        pytest.param(b"sep=;\r\nName;a,b,c\r\nx;1\r\n", "| Name | a,b,c |", id="sep-line"),
+        pytest.param(b"\xef\xbb\xbfSEP=|\nName|Value\nx|1\n", "| Name | Value |", id="sep-bar"),
     ],
 )
 def test_csv_encoding_and_delimiter_are_detected(
@@ -1443,6 +1445,29 @@ def test_csv_to_md_converts_every_csv_file_of_a_folder_outside_git(
     assert sorted(path.relative_to(output).as_posix() for path in output.rglob("*.md")) == [
         "kept.md",
         "nested/deeper/also kept.md",
+    ]
+
+
+def test_csv_to_md_converts_the_other_files_of_a_folder_after_one_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, content in (
+        ("a", b"Name\nx\n"),
+        ("b", b"Name\nx,y\n"),
+        ("c", b"\xb0\n"),
+        ("d", b"Z\nz"),
+    ):
+        (tmp_path / f"{name}.csv").write_bytes(content)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["csv-to-md", str(tmp_path)])
+
+    assert stopped.value.code == 1
+    assert sorted(path.name for path in tmp_path.glob("*.md")) == ["a.md", "d.md"]
+    errors = capsys.readouterr().err.splitlines()
+    assert [error.partition(".csv: ")[0] for error in errors] == [
+        f"csv-to-md: error: {tmp_path / 'b'}",
+        f"csv-to-md: error: {tmp_path / 'c'}",
     ]
 
 

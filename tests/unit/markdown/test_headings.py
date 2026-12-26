@@ -211,7 +211,7 @@ def test_same_file_anchor_warning_uses_renderer_ids(capsys: pytest.CaptureFixtur
 def test_links_may_lead_to_html_anchors_and_element_ids(capsys: pytest.CaptureFixture[str]) -> None:
     markdown = (
         "[a](#ref-spec) [b](#named) [c](#div-id) [d](#in-table)\n"
-        "[e](#commented) [f](#missing)\n\n"
+        "[e](#commented) [f](#missing) [g](#top) [h](#Top)\n\n"
         '<a id="ref-spec"></a>Spec, <a name="named">named</a>\n\n'
         '<div id="div-id">\nInside\n</div>\n\n'
         '| Cell |\n| --- |\n| <a id="in-table"></a>In a table |\n\n'

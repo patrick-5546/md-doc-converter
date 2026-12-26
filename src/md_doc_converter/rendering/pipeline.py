@@ -640,6 +640,10 @@ def main(argv: list[str] | None = None, *, action: Literal["html", "pdf"]) -> in
             console.finish()
             console.error(str(error))
             return 1
+        except RecursionError:
+            console.finish()
+            console.error("the Markdown nests quotes or lists too deeply to render")
+            return 1
     console.finish()
     console.result(f"rendered {shown(arguments.input)} -> {shown(destination)}")
     return 0
