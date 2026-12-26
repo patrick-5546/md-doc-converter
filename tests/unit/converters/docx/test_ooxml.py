@@ -438,12 +438,22 @@ def test_the_nearest_latin_font_decides_whether_text_is_monospace(
     assert code_fonts.monospace(own, _styled(style)) == expected
 
 
-def test_the_document_defaults_can_make_text_monospace() -> None:
-    defaults = ET.Element(W + "styles")
-    ET.SubElement(ET.SubElement(defaults, W + "docDefaults"), W + "rPrDefault").append(
-        _fonts(ascii="Lucida Console")
-    )
-    assert _ooxml.RunProperties(defaults).monospace(None, _styled(None))
+@pytest.mark.parametrize("source", ["normal-style", "document-defaults"])
+def test_text_in_the_normal_font_of_the_document_is_not_monospace(source: str) -> None:
+    styles = ET.Element(W + "styles")
+    if source == "normal-style":
+        normal = word_style("Normal")
+        normal.set(W + "default", "1")
+        normal.append(_fonts(ascii="Courier New"))
+        styles.append(normal)
+    else:
+        ET.SubElement(ET.SubElement(styles, W + "docDefaults"), W + "rPrDefault").append(
+            _fonts(ascii="Courier New")
+        )
+    properties = _ooxml.RunProperties(styles)
+    assert not properties.monospace(None, _styled(None))
+    assert not properties.monospace(_fonts(ascii="courier new"), _styled(None))
+    assert properties.monospace(_fonts(ascii="Consolas"), _styled(None))
 
 
 def test_code_text_keeps_layout_and_loses_word_typography() -> None:

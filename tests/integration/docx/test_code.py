@@ -16,6 +16,7 @@ from tests.support.docx import (
     paragraph_of,
     row,
     table,
+    word_style,
 )
 
 
@@ -51,6 +52,21 @@ def test_monospace_paragraphs_become_a_fenced_code_block(convert: Converter) -> 
         in report.summary()
     )
     assert report.status("checks") == "applied", warnings
+
+
+def test_a_document_typed_in_a_monospace_font_is_not_code(convert: Converter) -> None:
+    normal = word_style("Normal")
+    normal.set(W + "default", "1")
+    normal.append(ET.Element(W + "rPr"))
+    ET.SubElement(normal[-1], W + "rFonts", {W + "ascii": "Courier New"})
+    result, _stats = convert(
+        [
+            paragraph("The \u201cspring\u201d plan \u2013 it moved."),
+            paragraph_of(_ooxml.word_run("Run "), code_run("make all", font="Consolas")),
+        ],
+        styles=(normal,),
+    )
+    assert result == "The \u201cspring\u201d plan \u2013 it moved.\n\nRun `make all`\n"
 
 
 def test_a_one_cell_monospace_table_becomes_a_code_block(convert: Converter) -> None:

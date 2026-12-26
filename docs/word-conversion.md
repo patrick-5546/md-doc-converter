@@ -107,7 +107,8 @@ bookmark, and the figure's alt text is its caption's title.
 
 - Text in a monospace font, such as Consolas, becomes code: whole paragraphs of
   it, or a one-cell table of them, a fenced `text` block, and shorter runs
-  inline code.
+  inline code. Text in the document's normal font, which its Normal style sets,
+  does not, even if that font is monospace.
 - A note reference stays between inline code spans rather than inside a code
   block.
 - Curly quotes and dashes in code become ASCII.
