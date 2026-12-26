@@ -11,6 +11,6 @@
     "@mermaid-js/mermaid-max": "^13.0.0",
     "github-markdown-css": "^5.9.0",
     "katex": "^0.19.1",
-    "puppeteer": "^25.19.0"
+    "puppeteer": "^26.3.0"
   }
 }
