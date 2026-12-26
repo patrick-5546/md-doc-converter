@@ -4,7 +4,7 @@ Convert Word, Excel and CSV documents to Markdown, and render Markdown to HTML
 and PDF.
 
 - **Word to Markdown:** converts with [Pandoc](https://pandoc.org/), keeping
-  images with their captions as alt text, tables, lists, links, bookmarks,
+  images with their alt text or captions, tables, lists, links, bookmarks,
   footnotes, equations and heading levels as Markdown can show them.
 - **Excel and CSV to Markdown:** a table page per worksheet or CSV file, with
   cell contents kept literal.

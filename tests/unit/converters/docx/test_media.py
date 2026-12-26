@@ -277,7 +277,15 @@ def _described(*content: ET.Element) -> list[tuple[str | None, bool]]:
     ]
 
 
-def test_caption_title_wins_over_word_alt_text() -> None:
+@pytest.mark.parametrize(
+    "generated",
+    [
+        "A diagram of a computer. AI-generated content may be incorrect.",
+        "A picture containing text\n\nDescription automatically generated",
+        "C:\\Pictures\\bus interface.png",
+    ],
+)
+def test_caption_title_wins_over_alt_text_that_the_author_did_not_write(generated: str) -> None:
     caption = _caption(
         "Figure ",
         (" STYLEREF 1 \\s ", "14"),
@@ -285,8 +293,13 @@ def test_caption_title_wins_over_word_alt_text() -> None:
         (" SEQ Figure \\* ARABIC \\s 1 ", "13"),
         ": Bus Interface",
     )
-    generated = "A diagram of a computer. AI-generated content may be incorrect."
     assert _described(image(alt=generated), caption) == [("Bus Interface", True)]
+
+
+def test_the_alt_text_that_the_author_wrote_wins_over_the_caption() -> None:
+    assert _described(image(alt="A pump with two hoses"), _figure(": Overview")) == [
+        ("A pump with two hoses", False)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -353,9 +366,10 @@ def test_table_and_equation_captions_do_not_describe_images(caption: ET.Element)
     assert _described(image(), caption) == [("Diagram", False)]
 
 
-def test_without_a_caption_word_alt_text_is_kept() -> None:
-    assert _described(image(), paragraph("Body text"), image(alt=None)) == [
+def test_without_a_caption_any_word_alt_text_is_kept() -> None:
+    assert _described(image(), paragraph("Body text"), image(alt="pump.png"), image(alt=None)) == [
         ("Diagram", False),
+        ("pump.png", False),
         (None, False),
     ]
 

@@ -55,7 +55,8 @@ Figure 1: Block diagram
 The Title paragraph is the only `#` heading, and the other headings moved down
 a level; `Reset`, a level 3 heading in a level 1 section, keeps its level, and
 the report names it. The cross-reference leads to the section that holds its
-bookmark, and the figure's alt text is its caption's title.
+bookmark, and the figure, which has no alt text in Word, takes its caption's
+title.
 
 ### Headings
 
@@ -107,7 +108,8 @@ bookmark, and the figure's alt text is its caption's title.
 
 - Text in a monospace font, such as Consolas, becomes code: whole paragraphs of
   it, or a one-cell table of them, a fenced `text` block, and shorter runs
-  inline code.
+  inline code. Text in the document's normal font, which its Normal style sets,
+  does not, even if that font is monospace.
 - A note reference stays between inline code spans rather than inside a code
   block.
 - Curly quotes and dashes in code become ASCII.
@@ -195,8 +197,10 @@ bookmark, and the figure's alt text is its caption's title.
 ### Images
 
 - Images keep their place, but not Word's display size.
-- An image's alt text is the title of its figure caption, or else Word's alt
-  text; without either, it is empty (reported).
+- An image's alt text is the one that its author wrote in Word, or else the
+  title of its figure caption; without either, it is empty (reported). The
+  caption also replaces a file name, and a description that Word generated in
+  English.
 - EMF and WMF drawings, which Word keeps for drawings pasted from Visio and
   other programs, become SVG cropped to the drawing. Their text is drawn as
   shapes, with an invisible copy that a search of a PDF of the page finds.

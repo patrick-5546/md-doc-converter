@@ -297,6 +297,7 @@ class RunProperties:
             None,
         )
         self.defaults = styles.find(f"./{WORD}docDefaults/{WORD}rPrDefault/{WORD}rPr")
+        self._normal_font = self._font(None, None)
 
     def _chain(self, identity: str | None) -> Iterator[ET.Element]:
         for _identity, style in style_chain(identity, self.styles):
@@ -327,17 +328,23 @@ class RunProperties:
         return False
 
     def monospace(self, own: ET.Element | None, paragraph: ET.Element | None) -> bool:
-        """Whether the Latin font is a monospace one; a theme font is not."""
+        """Whether the Latin font is a monospace one that sets the text apart, which the
+        document's normal font does not."""
+        font = self._font(own, paragraph)
+        return font in MONOSPACE_FONTS and font != self._normal_font
+
+    def _font(self, own: ET.Element | None, paragraph: ET.Element | None) -> str | None:
+        """The name of the Latin font, in lowercase; None for a theme font."""
         for properties in self.settings(own, paragraph):
             fonts = properties.find(WORD + "rFonts")
             if fonts is None:
                 continue
             if fonts.get(WORD + "asciiTheme") or fonts.get(WORD + "hAnsiTheme"):
-                return False
+                return None
             name = fonts.get(WORD + "ascii") or fonts.get(WORD + "hAnsi")
             if name:
-                return name.strip().casefold() in MONOSPACE_FONTS
-        return False
+                return name.strip().casefold()
+        return None
 
     def underlined(self, own: ET.Element | None, paragraph: ET.Element | None) -> bool:
         """Whether the text is underlined, in any style; as for Pandoc, w:u needs a w:val."""

@@ -108,6 +108,13 @@ _CAPTION_SEPARATORS = ":.-\u2011\u2013\u2014 "
 _FIGURE_NUMBER = re.compile(
     r"\s*(?i:figure|fig\.)\s*(?:\d+|[A-Z]|[IVXLC]+)(?:[.\-\u2011\u2013]\d+)*(?![\w\u2011-])"
 )
+# What ends the alt text that Word generates in English, and a file name, which some programs
+# write as the alt text of a picture.
+_NOT_BY_THE_AUTHOR = re.compile(
+    r".*(?:description automatically generated|AI-generated content may be incorrect)\.?"
+    r"|[^\s].*\.(?:bmp|emf|gif|jpe?g|png|svg|tiff?|webp|wmf)",
+    re.IGNORECASE,
+)
 _OTHER_CAPTION = re.compile(r"\s*(?i:table|equation)\s*(?:\d|[A-Z]\b)")
 
 
@@ -162,8 +169,9 @@ def image_descriptions(
     units: list[ET.Element] | None = None,
     numbers: dict[ET.Element, int] | None = None,
 ) -> list[ImageDescription]:
-    """Describe each image by its figure caption, or else by Word's alt text, and by the
-    number of its paragraph: the one in *numbers* if given, else its index outside text boxes.
+    """Describe each image by the alt text that its author wrote, or else by its figure caption,
+    or else by any other alt text, and by the number of its paragraph: the one in *numbers* if
+    given, else its index outside text boxes.
 
     A caption is the nearest paragraph with text above or below a paragraph with one image,
     in the same table cell or body. An image with a caption on both sides takes the one on
@@ -244,6 +252,8 @@ def image_descriptions(
     result: list[ImageDescription] = []
     for index, (paragraph, description) in enumerate(zip(image_paragraphs, metadata, strict=True)):
         title = titles[chosen[index]] if index in chosen else None
+        if description and not _NOT_BY_THE_AUTHOR.fullmatch(description):
+            title = None
         result.append(
             ImageDescription(
                 title or description,

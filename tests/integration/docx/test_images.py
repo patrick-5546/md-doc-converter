@@ -138,12 +138,12 @@ def test_a_picture_word_hides_in_a_field_is_left_out(convert: Converter) -> None
     )
 
 
-def test_caption_replaces_word_alt_text_and_is_reported(convert: Converter) -> None:
+def test_caption_replaces_generated_alt_text_and_is_reported(convert: Converter) -> None:
     boxed = paragraph("Note")
     boxed.extend(list(text_box("Box label", legacy=True)))
     result, report, _warnings = convert.reported(
         [
-            image(alt="Generated description"),
+            image(alt="Boxes. Description automatically generated"),
             paragraph("Figure 3: Request flow", "Caption"),
             boxed,
         ],
