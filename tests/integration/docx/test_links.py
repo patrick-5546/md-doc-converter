@@ -848,7 +848,7 @@ def test_a_missing_local_target_keeps_its_path_wherever_the_markdown_goes(
         # resolved.
         "Escaped": "missing/a%2Fb.docx#Part%202",
         "Dotted": "./missing/../other/./notes.docx",
-        "URL": "file:///missing/notes.docx",
+        "URL": "file:///C:/missing/notes.docx",
     }
     output = tmp_path / "wiki" / "pages" / "guide.md"
     result, report, _warnings = convert.reported(
