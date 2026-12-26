@@ -398,14 +398,25 @@ def resolve_links(
     return result
 
 
+# The start of an ID that Azure DevOps Wiki takes for a work item's number, with the # before it.
+_WORK_ITEM = re.compile(r"[0-9](?=[0-9]{0,9}(?:[.)-]|$))")
+
+
 def azure_devops_id(title: str) -> str:
-    """The ID that Azure DevOps Wiki gives a heading, from its text *title* as the Markdown has it:
-    lowercase, with a hyphen for each space, and percent-encoded as JavaScript's encodeURIComponent
-    does. Unlike GitHub, the wiki keeps punctuation and markup, and gives repeated headings one ID.
+    """The ID that Azure DevOps Wiki gives a heading, as a link to it has it, from its text *title*
+    as the Markdown has it: lowercase, with a hyphen for each space, and percent-encoded as
+    JavaScript's encodeURIComponent does. Unlike GitHub, the wiki keeps punctuation and markup, and
+    gives repeated headings one ID.
+
+    Before the wiki reads the Markdown, it replaces each work item's number, such as #4, even in a
+    link such as [Setup](#4.-setup). The first digit of such an ID is percent-encoded too.
 
     This is what the wiki's own scripts do; Microsoft's guide to its Markdown says otherwise.
     """
-    return urllib.parse.quote(title.lower().replace(" ", "-"), safe="!*'()")
+    identifier = urllib.parse.quote(title.lower().replace(" ", "-"), safe="!*'()")
+    if _WORK_ITEM.match(identifier):
+        return f"%{ord(identifier[0]):X}{identifier[1:]}"
+    return identifier
 
 
 def _azure_devops_links(
@@ -428,7 +439,7 @@ def _azure_devops_links(
         identifier = urllib.parse.unquote(target[1:])
         if not target.startswith("#") or identifier not in theirs:
             continue
-        if leads.get(azure_devops_id(identifier)) != identifier:
+        if leads.get(azure_devops_id(identifier)) != identifier or _WORK_ITEM.match(target[1:]):
             other = theirs[identifier]
             yield link, identifier, other if leads[other] == identifier else None
 

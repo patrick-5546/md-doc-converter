@@ -143,7 +143,7 @@ bookmark, and the figure's alt text is its caption's title.
   the bookmark marks, or else to the section that holds it (reported).
 - Links to headings work on GitHub. On Azure DevOps Wiki, one does not work if
   its heading has punctuation or symbols other than `-` and `_`, has formatting,
-  or repeats an earlier heading (reported); see
+  starts with a number, or repeats an earlier heading (reported); see
   [Azure DevOps Wiki](#azure-devops-wiki).
 - For a bookmark in a footnote or endnote, that section is the one containing
   the note reference.
@@ -307,7 +307,9 @@ md-doc-converter docx-to-md docs/spec.docx --target azure-devops
 GitHub:
 
 - Links to headings use the wiki's heading IDs, such as `#what's-new%3F` for
-  "What's new?".
+  "What's new?". The first digit of an ID that starts with a number is encoded,
+  as in `#%32026-plans` for "2026 plans", or the wiki would link `#2026` to a
+  work item.
 - Equations are written as with `--math dollars`, unless `--math` says
   otherwise. The wiki draws them with an old version of KaTeX, so one with a
   brace, an arrow or a wide hat over it, for example, or with a character

@@ -17,6 +17,12 @@ from md_doc_converter.converters.docx.diagnostics import TransformReport
         pytest.param("A & B", "a-%26-b", id="ampersand"),
         pytest.param("**Bold** text", "**bold**-text", id="bold"),
         pytest.param("Résumé_2 a-b", "r%C3%A9sum%C3%A9_2-a-b", id="letters"),
+        pytest.param("4. Setup", "%34.-setup", id="number-and-period"),
+        pytest.param("2026 plans", "%32026-plans", id="number-and-space"),
+        pytest.param("7", "%37", id="number"),
+        pytest.param("4) Setup", "%34)-setup", id="number-and-parenthesis"),
+        pytest.param("3V3 rail", "3v3-rail", id="digit-in-a-word"),
+        pytest.param("12345678901", "12345678901", id="more-digits-than-a-work-item"),
     ],
 )
 def test_azure_devops_wiki_makes_an_id_of_a_headings_text_as_written(
@@ -48,6 +54,27 @@ def test_a_link_to_a_heading_with_another_id_on_azure_devops_wiki_is_reported(pa
         "Link 'Bold' to #bold-text works on Azure DevOps Wiki only as #**bold**-text",
         "Link 'In a table' to #wait works on Azure DevOps Wiki only as #wait...",
     ]
+
+
+def test_a_link_that_azure_devops_wiki_takes_for_a_work_item_is_reported_and_rewritten(
+    pandoc: str,
+) -> None:
+    headings = "# 4. Setup\n\n# 2026 plans\n\n# 3V3 rail\n\n"
+    markdown = (
+        f"{headings}[Setup](#4-setup) [Plans](#2026-plans) [Rail](#3v3-rail)\n\n"
+        '<table><tr><td><a href="#2026-plans">Plans</a></td></tr></table>\n'
+    )
+    plans = "Link 'Plans' to #2026-plans works on Azure DevOps Wiki only as #%32026-plans"
+    assert reported(markdown, pandoc) == [
+        "Link 'Setup' to #4-setup works on Azure DevOps Wiki only as #%34.-setup",
+        plans,
+        plans,
+    ]
+    page = _reference.pandoc_html(markdown, pandoc)
+    assert _navigation.link_for_azure_devops(markdown, page) == (
+        f"{headings}[Setup](#%34.-setup) [Plans](#%32026-plans) [Rail](#3v3-rail)\n\n"
+        '<table><tr><td><a href="#%32026-plans">Plans</a></td></tr></table>\n'
+    )
 
 
 def test_repeated_headings_are_told_apart_only_as_azure_devops_wiki_tells_them(
