@@ -76,7 +76,7 @@ def imports() -> dict[str, set[str]]:
     return graph
 
 
-def test_root_contains_only_the_project_manifests_readme_and_license() -> None:
+def test_root_contains_only_the_project_manifests_readme_and_policies() -> None:
     result = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=PROJECT_ROOT,
@@ -95,6 +95,7 @@ def test_root_contains_only_the_project_manifests_readme_and_license() -> None:
         "LICENSE",
         "Makefile",
         "README.md",
+        "SECURITY.md",
         "pyproject.toml",
         "uv.lock",
     }
