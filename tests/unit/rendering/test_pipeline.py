@@ -468,6 +468,19 @@ def test_the_title_is_the_level_1_heading_that_the_document_opens_with(
     ]
 
 
+def test_a_given_title_is_the_documents_on_one_line_and_a_blank_one_is_none(
+    fake: FakeRenderer, source: Path, tools: Toolchain
+) -> None:
+    heading: JSONValue = {"t": "Header", "c": [1, ["a", [], []], [{"t": "Str", "c": "A"}]]}
+    fake.preparation = preprocess.PreparedDocument(document(heading))
+    for title in (" Design\n& *guide* ", " "):
+        render.render_markdown(source, FORMAT.HTML, options=Options(title=title), tools=tools)
+    assert fake.metas == [
+        {"title": {"t": "MetaString", "c": "Design & *guide*"}},
+        {"pagetitle": {"t": "MetaString", "c": "A"}},
+    ]
+
+
 def test_the_title_keeps_words_in_html(pandoc: str) -> None:
     heading = '# The <span class="underline">main</span> unit\n'
     document = MarkdownDocument(heading, pandoc=pandoc).ast

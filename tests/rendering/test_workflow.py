@@ -255,8 +255,15 @@ def test_a_table_of_contents_links_to_every_heading(tmp_path: Path) -> None:
     ]
     assert re.findall(r'<h[1-6] id="([^"]+)"', page) == [target for target, _text in links]
 
+    command(tmp_path, *CLI, "md-to-html", "guide", "--toc", "--title", "Design & *guide*")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    assert "<title>Design &amp; *guide*</title>" in page
+    assert page.index('<h1 class="title">Design &amp; *guide*</h1>') < page.index('id="TOC"')
+
     command(tmp_path, *CLI, "md-to-html", "guide")
-    assert 'id="TOC"' not in (folder / "guide.html").read_text(encoding="utf-8")
+    page = (folder / "guide.html").read_text(encoding="utf-8")
+    assert 'id="TOC"' not in page
+    assert 'class="title"' not in page
 
 
 def test_a_document_from_elsewhere_cannot_read_local_files_into_its_output(

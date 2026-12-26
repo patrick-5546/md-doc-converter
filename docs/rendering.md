@@ -50,9 +50,10 @@ A link to a local file that is not part of the output, such as a spreadsheet
 or, for a file input, another page, keeps only its text, since other readers do
 not have the file. A warning names each such link.
 
-The title of the HTML, and of the PDF, is the text of the level-1 heading that
-the document opens with, such as `# Cache controller`; without one, it is the
-output's name without its extension, such as `spec`.
+The title of the HTML, and of the PDF, is the one that
+[`--title`](#title-and-table-of-contents) gives, or else the text of the level-1
+heading that the document opens with, such as `# Cache controller`; without
+either, it is the output's name without its extension, such as `spec`.
 
 ## Messages
 
@@ -227,14 +228,17 @@ See [margin at-rules](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference
 for the other boxes, and the `counter(page)` and `counter(pages)` values, which
 an extra stylesheet can use.
 
-## Table of contents
+## Title and table of contents
 
-`--toc` starts the document with a list of its headings, of every level, each a
-link to its heading:
+`--title` puts a title above the document, such as one for a folder, whose pages
+keep their own headings. `--toc` adds a list of the headings, of every level,
+each a link to its heading:
 
 ```sh
-md-doc-converter md-to-pdf docs --toc
+md-doc-converter md-to-pdf docs --title "Design guide" --toc
 ```
+
+The list is below the title.
 
 The PDF has a bookmark for each heading with or without it.
 
