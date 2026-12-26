@@ -29,7 +29,7 @@ from md_doc_converter.converters.docx.models import (
     SourceHeading,
 )
 from md_doc_converter.converters.docx.tree import MathSyntax
-from md_doc_converter.markdown import file_paths
+from md_doc_converter.markdown import addresses, file_paths
 from md_doc_converter.markdown.headings import Heading, HeadingError, collect_headings
 from md_doc_converter.markdown.syntax import split_lines, transform_outside_code
 from md_doc_converter.pandoc import JSONValue, PandocError, ParsedMarkdown, run_all
@@ -127,35 +127,6 @@ def _rewrite_ast(value: JSONValue, rewrite: Callable[[str], str]) -> None:
             _rewrite_ast(item, rewrite)
 
 
-# A web or e-mail address in Word text that is not a link, which markdownlint's MD034
-# reports; trailing punctuation stays outside, as in GFM's extended autolinks.
-_LINK_CONTEXTS = frozenset({"Link", "Image", "Code", "CodeBlock", "RawInline", "RawBlock", "Math"})
-
-
-def _link_bare_addresses(value: JSONValue) -> int:
-    """Make each bare web or e-mail address in prose an autolink; return how many."""
-    linked = 0
-    if isinstance(value, list):
-        index = 0
-        while index < len(value):
-            item = value[index]
-            if isinstance(item, dict) and item.get("t") == "Str":
-                pieces = _reference.linked_addresses(_reference.json_string(item.get("c")))
-                if pieces is not None:
-                    value[index : index + 1] = pieces
-                    linked += sum(
-                        isinstance(piece, dict) and piece.get("t") == "Link" for piece in pieces
-                    )
-                    index += len(pieces)
-                    continue
-            linked += _link_bare_addresses(item)
-            index += 1
-    elif isinstance(value, dict) and value.get("t") not in _LINK_CONTEXTS:
-        for item in value.values():
-            linked += _link_bare_addresses(item)
-    return linked
-
-
 def _local_file(path: str, output: Path) -> Path | None:
     """The file that the URL path *path* names from the folder of *output*, resolved; None for
     one on a share other than *output*'s, which is not looked at."""
@@ -242,7 +213,7 @@ def rewrite_references(
     except PandocError as error:
         raise ConversionError(str(error)) from error
     _rewrite_ast(data, rewrite)
-    count = _link_bare_addresses(data)
+    count = addresses.link_addresses(data)
     if linked is not None:
         linked.append(count)
     if isinstance(data, dict):

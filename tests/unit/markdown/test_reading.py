@@ -50,7 +50,7 @@ def rendered(pandoc: str, markdown: str) -> str:
         pytest.param("See [A].\n\n# A\n", "<p>See [A].</p>", id="heading-in-brackets"),
         pytest.param(
             "https://example.test/a.<br>b\n",
-            "<p>https://example.test/a.<br>b</p>",
+            '<p><a href="https://example.test/a" class="uri">https://example.test/a</a>.<br>b</p>',
             id="address-before-a-tag",
         ),
         pytest.param(
