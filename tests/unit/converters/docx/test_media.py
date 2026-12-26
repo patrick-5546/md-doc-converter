@@ -683,8 +683,9 @@ def test_characters_that_no_font_draws_are_left_out_of_the_layer() -> None:
     assert _media._text_layer(words_page([(100.0, 100.0, 110.0, 110.0, "\uf0b7")])) == ""
 
 
+@pytest.mark.parametrize("wiki", [False, True], ids=["github", "wiki"])
 def test_a_drawing_s_notes_are_reported_by_kind(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    wiki: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     notes = [
         f"{_media._WHOLE_PAGE}: synthetic reason",
@@ -700,16 +701,19 @@ def test_a_drawing_s_notes_are_reported_by_kind(
     monkeypatch.setattr(_media, "_convert_vectors", convert_vectors)
     drawing = synthetic_emf()
     report = TransformReport()
-    stager = _media.ImageStager(tmp_path, _package({"word/media/drawing.emf": drawing}))
+    stager = _media.ImageStager(tmp_path, _package({"word/media/drawing.emf": drawing}), wiki=wiki)
     try:
         stager.publish("part:word/media/drawing.emf", drawing, PurePosixPath("d.emf"), report)
     finally:
         stager.close()
-    assert report.findings == [f"d.emf: {note}" for note in notes]
+    # Only an Azure DevOps wiki leaves out what <use> elements show.
+    shown = notes if wiki else notes[:-1]
+    assert report.findings == [f"d.emf: {note}" for note in shown]
     # The whole page and the kept <use> elements show in the Markdown; the unsearchable text is
     # a detail.
-    assert report.kinds == {_media._WHOLE_PAGE: 1, _media._KEPT_USES: 1}
-    assert report.sections == {_media._WHOLE_PAGE: "markdown", _media._KEPT_USES: "markdown"}
+    kinds = [_media._WHOLE_PAGE, *([_media._KEPT_USES] if wiki else [])]
+    assert report.kinds == dict.fromkeys(kinds, 1)
+    assert report.sections == dict.fromkeys(kinds, "markdown")
 
 
 def test_a_drawing_drawn_as_a_png_is_published_as_one(
