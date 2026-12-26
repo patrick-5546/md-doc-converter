@@ -1,4 +1,4 @@
-# rumdl's rules for the Markdown that docx-to-md writes, which tests/integration/test_docx_workflow.py
+# rumdl's rules for the Markdown that docx-to-md writes, which tests/integration/docx
 # checks after each conversion that it runs in-process.
 
 [global]

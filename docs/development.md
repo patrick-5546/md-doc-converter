@@ -234,7 +234,7 @@ the text of Word documents, are [Hypothesis](https://hypothesis.readthedocs.io/)
 tests, which read the generated text back through Pandoc's GFM reader. They run
 50 examples each, or 5 where each converts a Word document;
 `HYPOTHESIS_PROFILE=thorough` runs 20 times as many. The Word conversions that
-`tests/integration/test_docx_workflow.py` runs in-process also check their
+`tests/integration/docx` runs in-process also check their
 Markdown with rumdl, against the rules in `tests/support/converted.rumdl.toml`.
 
 `make coverage` measures the core suite's line and branch coverage, including
