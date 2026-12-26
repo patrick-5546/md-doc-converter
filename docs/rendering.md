@@ -252,7 +252,7 @@ stylesheet's `@page` rules give count.
 
 The shared styles provide:
 
-- US Letter pages with one-inch margins;
+- US Letter pages with one-inch margins; `@page { size: A4; }` makes them A4;
 - page numbering and the optional header and footer text;
 - headings kept on the page of the text they introduce;
 - headings printed whole on the page that they start, and with the spaces where
