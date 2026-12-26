@@ -238,7 +238,7 @@ def check_git() -> Check:
     return _optional(
         "git",
         executables.which("git"),
-        "Git-ignored files are included when rendering a folder",
+        "Git-ignored files are included when a folder is converted or rendered",
         GIT_FIX,
     )
 
@@ -332,14 +332,13 @@ def render_problems(tools: Toolchain, *, pdf: bool) -> list[str]:
     ]
 
 
-def doctor_checks(tools: Toolchain) -> list[Check]:
+def doctor_checks(tools: Toolchain, *, render: bool = True) -> list[Check]:
+    """The checks of every prerequisite, or without *render*, of those for conversion."""
+    rendering = [check_node(), check_npm(tools), check_packages(tools), check_browser(tools)]
     return [
         check_platform(),
         check_pandoc(),
-        check_node(),
-        check_npm(tools),
-        check_packages(tools),
-        check_browser(tools),
+        *(rendering if render else []),
         check_git(),
         check_libreoffice(),
         check_poppler(),
@@ -352,9 +351,14 @@ def main(argv: list[str] | None = None) -> int:
         prog="md-doc-converter doctor",
         description="Check the prerequisites for conversion and rendering.",
     )
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--no-render",
+        action="store_true",
+        help="Check only what conversion needs, as `setup --no-render` installs it",
+    )
+    render = not parser.parse_args(argv).no_render
     tools = toolchain()
-    report = doctor_checks(tools)
+    report = doctor_checks(tools, render=render)
     print(f"md-doc-converter {package_version()} (Python {platform.python_version()})")
     print(f"Toolchain: {tools.root}")
     print()
@@ -366,7 +370,9 @@ def main(argv: list[str] | None = None) -> int:
     print()
     errors = sum(check.status == "error" for check in report)
     if errors:
-        print(f"Not ready to render: {errors} problem(s) listed above.")
+        print(
+            f"Not ready to {'render' if render else 'convert'}: {errors} problem(s) listed above."
+        )
         return 1
-    print("Ready: conversion and rendering prerequisites are installed.")
+    print(f"Ready: conversion {'and rendering ' if render else ''}prerequisites are installed.")
     return 0

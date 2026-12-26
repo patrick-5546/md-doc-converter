@@ -75,7 +75,7 @@ md-doc-converter doctor
 ```
 
 For Word conversion only, `setup --no-render` installs just Pandoc and needs no
-Node.js.
+Node.js, and `doctor --no-render` checks only what conversion needs.
 
 ## Quick start
 
