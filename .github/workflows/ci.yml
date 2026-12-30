@@ -85,6 +85,7 @@ jobs:
       # package files are cached, keyed by the exact files that apt resolves.
       - name: List the LibreOffice and Poppler packages
         id: packages
+        shell: bash # With pipefail, unlike the default.
         run: |
           sudo apt-get update
           sudo apt-get install --print-uris -qq --no-install-recommends \
@@ -217,6 +218,7 @@ jobs:
         # As other build front ends would, without uv's tool.uv.sources.
         run: uv build --no-sources
       - name: Check the wheel and sdist contents
+        shell: bash # With pipefail, unlike the default.
         run: |
           python3 -m zipfile -l dist/*.whl > wheel-contents.txt
           # The wheel holds each file that Git tracks in the package, but npm's settings, which
