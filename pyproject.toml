@@ -38,7 +38,7 @@ md-doc-converter = "md_doc_converter.__main__:main"
 
 [dependency-groups]
 dev = [
-    "actionlint-py>=1.7.12.25",
+    "arbitre>=3.1.0",
     # Makes the tests' fake tools programs that Windows can run.
     "distlib>=0.4.4; sys_platform == 'win32'",
     "hypothesis>=6.170.1",
@@ -53,7 +53,6 @@ dev = [
     "ty>=0.0.56",
     "types-openpyxl>=3.1.5.20261017",
     "typos>=1.51.1",
-    "zizmor>=1.31.1",
 ]
 links = [
     "lychee-bin>=0.24.2",
@@ -146,6 +145,8 @@ extend-exclude = ["uv.lock", "src/md_doc_converter/toolchain/package-lock.json"]
 extend-ignore-re = ["Caf(?:&eacute;|\\\\xe9)", "SOURCEBS\\w*"]
 
 [tool.typos.default.extend-words]
+# arbitre, a linter for GitHub workflows.
+arbitre = "arbitre"
 # OpenDocument (ODF) and its XSL-FO attributes; Word's FILLIN field.
 ODF = "ODF"
 fo = "fo"

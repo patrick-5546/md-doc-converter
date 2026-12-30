@@ -17,10 +17,14 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P7D"
 
 [[package]]
-name = "actionlint-py"
-version = "1.7.12.25"
+name = "arbitre"
+version = "3.1.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/33/75/36ee89db39bb3620d1e46fe1f6ec77d6000d30ff45345699e51b4c850e83/actionlint_py-1.7.12.25.tar.gz", hash = "sha256:83f83be4cd317c79b15cbb7022787513a6994f00bfb2dd8da02fa4e62b4f640d", size = 12438, upload-time = "2026-09-22T16:24:42.477Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d4/32/0994e0d502c97510a72cd68004ba1a8ae6d97c20d0cb2e7d5b1cf4b6863b/arbitre-3.1.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:c12bb56fa8a6201a573dcdea5fb4958deecc52cad6a932300f014f1b052f53fe", size = 8597432, upload-time = "2026-12-18T23:02:59.148Z" },
+    { url = "https://files.pythonhosted.org/packages/07/db/f69366791cae75b5730fe9cad10186029d6aed700b1efe3d982d3ed95236/arbitre-3.1.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:d05cdd668f9e2c4f9ab58ead12f74df6f48ee4edb5107c783abe7a3d04037b7a", size = 9740771, upload-time = "2026-12-18T23:03:03.994Z" },
+    { url = "https://files.pythonhosted.org/packages/63/06/5e7fd46ceea8a13255b455df357711d89498ae75e806f4d4cc98cccd398e/arbitre-3.1.0-py3-none-win_amd64.whl", hash = "sha256:10e89d78d318a824dea47f3d45d5a3cb69c3461d69564aa6867ee6abd261ba6e", size = 9119508, upload-time = "2026-12-18T23:03:06.346Z" },
+]
 
 [[package]]
 name = "colorama"
@@ -125,7 +129,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "actionlint-py" },
+    { name = "arbitre" },
     { name = "distlib", marker = "sys_platform == 'win32'" },
     { name = "hypothesis" },
     { name = "pyrefly" },
@@ -139,7 +143,6 @@ dev = [
     { name = "ty" },
     { name = "types-openpyxl" },
     { name = "typos" },
-    { name = "zizmor" },
 ]
 links = [
     { name = "lychee-bin" },
@@ -150,7 +153,7 @@ requires-dist = [{ name = "openpyxl", specifier = ">=3.1.5" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "actionlint-py", specifier = ">=1.7.12.25" },
+    { name = "arbitre", specifier = ">=3.1.0" },
     { name = "distlib", marker = "sys_platform == 'win32'", specifier = ">=0.4.4" },
     { name = "hypothesis", specifier = ">=6.170.1" },
     { name = "pyrefly", specifier = ">=1.1.1" },
@@ -164,7 +167,6 @@ dev = [
     { name = "ty", specifier = ">=0.0.56" },
     { name = "types-openpyxl", specifier = ">=3.1.5.20261017" },
     { name = "typos", specifier = ">=1.51.1" },
-    { name = "zizmor", specifier = ">=1.31.1" },
 ]
 links = [{ name = "lychee-bin", specifier = ">=0.24.2" }]
 
@@ -350,16 +352,4 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a2/09/e7ce75dd072b8a7ac02d26752c0faea19451a8c881e6aa23c23ade950b8f/typos-1.53.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:c4bb011a3f73e7dcea6d5a8e753e5922219ac965df8a92973689c7c5644dcd74", size = 7942061, upload-time = "2026-12-01T03:38:42.817Z" },
     { url = "https://files.pythonhosted.org/packages/9d/cc/87c5c0c1b344c5d1ee052dbd6fa32bad92c146764509bb814d4e863ec849/typos-1.53.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:d90fdb159bf42bc52b891d5a28e571815f5f42d105da4c553dbd663d4c06a2f0", size = 8313967, upload-time = "2026-12-01T03:38:45.718Z" },
     { url = "https://files.pythonhosted.org/packages/b3/fd/fe9ccd10f96cf2411e8bb94210bf63813ff21b6657229062429b1d821e42/typos-1.53.0-py3-none-win_amd64.whl", hash = "sha256:83c395d4ffd12a025e79be2259f05cdc33e14a3ff72f01237ff051bb0ffa5e61", size = 3390546, upload-time = "2026-12-01T03:38:47.294Z" },
-]
-
-[[package]]
-name = "zizmor"
-version = "1.33.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3d/70/a269633902781427600109dbf311a30d789d22a2f63d7a1731bfe87d2b22/zizmor-1.33.1.tar.gz", hash = "sha256:d4ec8974b3cbd6e997ceac7cd788b0d49392d1683bb509cd4a897fcccf79c71a", size = 611913, upload-time = "2026-11-22T22:27:13.979Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/fa/6e0fe9169c5675614767b120a0d34f42c30f7858beb3b2121d9fd798275d/zizmor-1.33.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:eaaeb5c4c4947fe4a29d69e90f45cd31bd68a7cb99f3171e4d32199761cb8aba", size = 9933389, upload-time = "2026-11-22T22:26:53.042Z" },
-    { url = "https://files.pythonhosted.org/packages/49/bf/89961bcb9034e7c25af39f6e9d65d37eff9314b49034c2e2bb70ae42d818/zizmor-1.33.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151", size = 10623554, upload-time = "2026-11-22T22:26:59.065Z" },
-    { url = "https://files.pythonhosted.org/packages/da/a7/de6527426732bf3bb701fdbddb31e124dec00b861b98a9f5d39d0c735c9a/zizmor-1.33.1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015195d7cfccf336", size = 10719283, upload-time = "2026-11-22T22:27:05.311Z" },
-    { url = "https://files.pythonhosted.org/packages/35/ee/24f1d8f12ea4df22658978dfbe3d6cdfb01b5420f17a56c1735130f6342f/zizmor-1.33.1-py3-none-win_amd64.whl", hash = "sha256:1ebbb1111f5d98e6d0a3643afed1d808f880c7b7cbe671b0d08f37a26f0b7b0b", size = 9996007, upload-time = "2026-11-22T22:27:10.168Z" },
 ]

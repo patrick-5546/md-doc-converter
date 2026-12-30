@@ -135,7 +135,7 @@ directory. `.gitattributes` gives every file LF line endings, on Windows too.
 ```sh
 make              # lists every task
 make format       # format Python, and fix what rumdl can in Markdown
-make lint         # Ruff, ty, Pyrefly, rumdl, typos, actionlint and zizmor
+make lint         # Ruff, ty, Pyrefly, rumdl, typos and arbitre
 make test         # core suite; installs the pinned Pandoc first
 make test-render  # render suite; installs the toolchain first
 make links        # links to other sites, with lychee
