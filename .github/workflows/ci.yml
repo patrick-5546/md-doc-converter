@@ -62,7 +62,8 @@ jobs:
         uses: $/.github/actions/install-locked-packages
       - name: Lint
         env:
-          # zizmor's online audits check the pinned actions against GitHub.
+          # arbitre's online checks look up the pinned actions on GitHub.
+          ARBITRE_ONLINE: "1"
           GH_TOKEN: ${{ github.token }}
         run: make lint
       - name: Core tests

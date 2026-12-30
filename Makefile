@@ -47,8 +47,7 @@ format: ## Format Python with Ruff, and fix what rumdl can in Markdown
 	$(UV_RUN) ruff format src tests
 	$(UV_RUN) rumdl fmt .
 
-# actionlint also runs shellcheck on the workflow's scripts. zizmor audits the workflow's
-# security, including the online audits when GH_TOKEN is set.
+# arbitre also runs shellcheck on the workflows' scripts. ARBITRE_ONLINE=1 adds its online checks.
 lint: ## Python (Ruff, ty, Pyrefly), Markdown, spelling and the GitHub workflow
 	$(UV_RUN) ruff format --check src tests
 	$(UV_RUN) ruff check src tests
@@ -56,8 +55,7 @@ lint: ## Python (Ruff, ty, Pyrefly), Markdown, spelling and the GitHub workflow
 	$(UV_RUN) pyrefly check
 	$(UV_RUN) rumdl check .
 	$(UV_RUN) typos
-	$(UV_RUN) actionlint
-	$(UV_RUN) zizmor --quiet $(if $(filter undefined,$(origin GH_TOKEN)),--offline) .github
+	$(UV_RUN) arbitre
 
 # lychee is large, so it has its own dependency group. This task installs that group alone, so a
 # download that only the other tools need can't fail it.
