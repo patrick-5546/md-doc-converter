@@ -58,8 +58,6 @@ jobs:
           # Pandoc alone: setup --no-render installs nothing else in bin/.
           path: .toolchain/bin
           key: pandoc-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/install.py') }}
-      - name: Install the locked packages
-        uses: $/.github/actions/install-locked-packages
       - name: Lint
         env:
           # arbitre's online checks look up the pinned actions on GitHub.
@@ -127,8 +125,6 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
-      - name: Install the locked packages
-        uses: $/.github/actions/install-locked-packages
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
@@ -168,8 +164,6 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
-      - name: Install the locked packages
-        uses: $/.github/actions/install-locked-packages
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
@@ -195,8 +189,6 @@ jobs:
         with:
           path: .toolchain
           key: toolchain-${{ runner.os }}-${{ hashFiles('src/md_doc_converter/toolchain/package.json', 'src/md_doc_converter/toolchain/package-lock.json', 'src/md_doc_converter/toolchain/environment.py', 'src/md_doc_converter/toolchain/install.py') }}
-      - name: Install the locked packages
-        uses: $/.github/actions/install-locked-packages
       - name: Rendering tests
         # Runs setup first, which installs whatever the cache did not restore.
         run: make test-render
