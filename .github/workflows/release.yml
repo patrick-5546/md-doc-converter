@@ -9,8 +9,10 @@ on:
 # Each job asks for what it needs.
 permissions: {}
 
-# No concurrency group: ci.yml's, which it names after this workflow and the tag, would deadlock
-# with it.
+concurrency:
+  # ci.yml, which this workflow calls, must not use the same group: they would deadlock.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   version:
