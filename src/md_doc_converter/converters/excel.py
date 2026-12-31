@@ -33,7 +33,7 @@ from md_doc_converter.converters.packages import Reader, TooLarge, is_compound_f
 from md_doc_converter.markdown.tables import LinkedText, table_page
 
 if TYPE_CHECKING:
-    from openpyxl.cell.cell import Cell, MergedCell
+    from openpyxl.cell.read_only import ReadOnlyCell
     from openpyxl.styles.cell_style import StyleArray
     from openpyxl.workbook.workbook import Workbook
     from openpyxl.worksheet._read_only import ReadOnlyWorksheet
@@ -369,7 +369,7 @@ def _time(value: datetime.datetime | datetime.time, number_format: str) -> str:
     return text[: len(text) - 3 + decimals] if decimals else text
 
 
-def _unread(cell: Cell | MergedCell, text: str, unread: dict[str, list[str]]) -> str:
+def _unread(cell: ReadOnlyCell, text: str, unread: dict[str, list[str]]) -> str:
     """*text*, which *cell* shows in the General format, noting in *unread* that its own cannot be
     read."""
     name = f"'{cell.parent.title}'!{cell.coordinate}"
@@ -377,7 +377,7 @@ def _unread(cell: Cell | MergedCell, text: str, unread: dict[str, list[str]]) ->
     return text
 
 
-def _shown(cell: Cell | MergedCell, unread: dict[str, list[str]]) -> str:
+def _shown(cell: ReadOnlyCell, unread: dict[str, list[str]]) -> str:
     """The text of *cell*, as docs/excel-and-csv.md's "Cell contents" describes. When its number
     format cannot be read, its name, such as 'Pins'!B2, is added to *unread*, by format."""
     value = cell.value
@@ -411,14 +411,14 @@ def _cells(sheet: ReadOnlyWorksheet, unread: dict[str, list[str]]) -> list[list[
     Only the cells that the workbook stores are read, not every cell of the worksheet's extent,
     which a formatted cell far from the others extends, and which Excel can save larger still.
     """
+    from openpyxl.cell.read_only import ReadOnlyCell
     from openpyxl.utils import get_column_letter
 
     sheet.reset_dimensions()
     shown: dict[tuple[int, int], str] = {}
-    # openpyxl's type stubs give a read-only worksheet's rows the cells of a full one.
     for row in sheet.rows:
         for cell in row:
-            if cell.value is not None and (text := _shown(cell, unread)):
+            if isinstance(cell, ReadOnlyCell) and (text := _shown(cell, unread)):
                 shown[cell.row, cell.column] = text
     if not shown:
         return []
